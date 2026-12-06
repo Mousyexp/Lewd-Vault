@@ -69,7 +69,37 @@ static void save_trail(int fresh, const char *fmt, ...) {
   if (n > (int)sizeof b - 2) n = (int)sizeof b - 2;
   b[n++] = '\n';
   SceUID f = sceIoOpen(DATA "/save_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (fresh ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
+  if (f >= 0) { sceIoWrite(f, b, n); sceIoSyncByFd(f, 0); sceIoClose(f); } // (on the card for sure, even if the Vita itself goes down)
+}
+
+// (each video fetched, written to the card as it happens: ux0:data/LWDV00001/video_trail.txt, kept short)
+static void vid_trail(const char *fmt, ...) {
+  char b[400];
+  struct tm l; lv_local_tm(time(NULL), &l);
+  int n = snprintf(b, sizeof b, "%02d:%02d:%02d f%u ", l.tm_hour, l.tm_min, l.tm_sec, frame_no);
+  va_list ap; va_start(ap, fmt); n += vsnprintf(b + n, sizeof b - n - 1, fmt, ap); va_end(ap);
+  if (n > (int)sizeof b - 2) n = (int)sizeof b - 2;
+  b[n++] = '\n';
+  SceIoStat st;
+  int big = sceIoGetstat(DATA "/video_trail.txt", &st) >= 0 && st.st_size > 48 * 1024;
+  SceUID f = sceIoOpen(DATA "/video_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (big ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
   if (f >= 0) { sceIoWrite(f, b, n); sceIoClose(f); }
+}
+// A downloaded "video" that's really one: an MP4's boxes or a WebM's header at its start, and more
+// than a stub's size (a site that won't hand it over sends a page, or a tiny placeholder clip)
+static int video_file_ok(const char *path, long long least, char *why, size_t cap) {
+  SceIoStat st;
+  if (sceIoGetstat(path, &st) < 0) { snprintf(why, cap, "The video wasn't written"); return 0; }
+  uint8_t h[16] = {0};
+  SceUID f = sceIoOpen(path, SCE_O_RDONLY, 0);
+  int n = f >= 0 ? sceIoRead(f, h, sizeof h) : -1;
+  if (f >= 0) sceIoClose(f);
+  int mp4 = n >= 8 && (!memcmp(h + 4, "ftyp", 4) || !memcmp(h + 4, "moov", 4) || !memcmp(h + 4, "mdat", 4) || !memcmp(h + 4, "free", 4) || !memcmp(h + 4, "wide", 4) || !memcmp(h + 4, "skip", 4));
+  int webm = n >= 4 && h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3;
+  vid_trail("  file %s: %lld bytes, starts %02x%02x%02x%02x %02x%02x%02x%02x (%s)", path, (long long)st.st_size, h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], mp4 ? "mp4" : webm ? "webm" : "not a video");
+  if (!mp4 && !webm) { snprintf(why, cap, "The site sent a page, not the video"); return 0; }
+  if (st.st_size < least) { snprintf(why, cap, "The site sent only a stub of the video"); return 0; }
+  return 1;
 }
 
 // the full view's job: a sample to fetch, or a save to prepare
@@ -596,6 +626,7 @@ static void prepare_save(LvHttp *h, const LvPost *p, uint8_t *raw, size_t rawn, 
 }
 
 static char video_path[256];
+static char save_src[256]; // (a video save's own file: the slot's whole download, or saving.mp4; the save thread's alone)
 // (the video downloading now, played as it comes: its post, its search, its slot's file and progress)
 static LvGrow dl_grow[2];
 static int slot_post[2] = {-1, -1}; static unsigned slot_gen[2]; // (which post each slot's file is, and of which search)
@@ -626,10 +657,10 @@ static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char 
   const char *ppage = post->page ? post->page : "";
   LvNew nw = {.name = d->name, .category = d->cat, .kind = video ? "video" : gif ? "gif" : "image", .tags = ptags,
               .source = ppage, .added = d->when, .nsfw = nsfw >= 0 ? nsfw : RATING_NSFW[ri], .quality = stars, .width = d->w, .height = d->h,
-              .from = d->a ? NULL : video_path};
+              .from = d->a ? NULL : save_src};
   saver_flush(); // (a rewrite of index.csv waiting to be written goes first: this appends to it)
   size_t need = d->a ? d->an : 0;
-  if (!d->a) { struct stat st; if (stat(video_path, &st) == 0) need = (size_t)st.st_size; d->an = need; }
+  if (!d->a) { struct stat st; if (stat(save_src, &st) == 0) need = (size_t)st.st_size; d->an = need; }
   pthread_mutex_lock(&vmx);
   if (vgen_asked != vgen || !loaded_vault) {
     pthread_mutex_unlock(&vmx);
@@ -774,17 +805,27 @@ static void *sample_main(void *arg) {
       //  The slot's file could be another video's, or cut short by a swipe: copied, that was a wrong
       //  or broken file in the vault)
       char save_tmp[256] = "";
+      save_src[0] = 0;
       if (!d.err[0] && !(*cancelp) && lv_post_is_video(&post)) {
         int okslot = -1;
         for (int s2 = 0; s2 < 2; s2++) if (slot_post[s2] == p && slot_gen[s2] == (unsigned)gen && dl_grow[s2].done && !dl_grow[s2].failed) okslot = s2;
-        if (okslot >= 0) snprintf(video_path, sizeof video_path, "%s", dl_path[okslot]);
-        else {
+        if (okslot < 0) {
           LvGrow tg; memset(&tg, 0, sizeof tg);
           snprintf(save_tmp, sizeof save_tmp, DATA "/saving.%s", post.ext[0] ? post.ext : "mp4");
           const char *err = NULL;
+          lv_http_set_referer(h, post.page);
+          vid_trail("save: %s (page %s)", post.file, post.page ? post.page : "-");
           int st = lv_http_stream_file(h, post.file, save_tmp, 1536u * 1024 * 1024, cancelp, &big_progress, &tg.have, &tg.total, &err);
-          if (st == 200) snprintf(video_path, sizeof video_path, "%s", save_tmp);
-          else snprintf(d.err, sizeof d.err, "%s", (*cancelp) ? "The save was stopped" : err && err[0] ? err : "The video didn't download");
+          lv_http_set_referer(h, NULL);
+          vid_trail("  -> %d, %lld bytes, '%s'", st, (long long)tg.have, err ? err : "");
+          if (st != 200) snprintf(d.err, sizeof d.err, "%s", (*cancelp) ? "The save was stopped" : err && err[0] ? err : "The video didn't download");
+        }
+        // (what's copied: this post's own whole file, checked to be a video. The path kept here, not
+        //  the shared video_path, which the full view may point elsewhere meanwhile)
+        if (!d.err[0]) {
+          snprintf(save_src, sizeof save_src, "%s", okslot >= 0 ? dl_path[okslot] : save_tmp);
+          char why[96];
+          if (!video_file_ok(save_src, kvs ? 300 * 1024 : 4 * 1024, why, sizeof why)) snprintf(d.err, sizeof d.err, "%s", why);
         }
       }
       if (!d.err[0] && (*cancelp)) snprintf(d.err, sizeof d.err, "Cancelled");
@@ -793,7 +834,7 @@ static void *sample_main(void *arg) {
       else { free(raw); raw = NULL; }
       save_trail(0, "worker: prepared %dx%d thumb %u bytes, err '%s'", d.w, d.h, (unsigned)d.bn, d.err);
       if (!d.err[0]) write_save(&post, &d, vgen_asked, cat, req_nsfw, req_stars, req_notags, site_of_post);
-      if (save_tmp[0]) { sceIoRemove(save_tmp); video_path[0] = 0; }
+      if (save_tmp[0]) sceIoRemove(save_tmp);
       // (the file is on the card now: its bytes needn't wait in memory)
       free(d.a); d.a = NULL;
       free(d.b); d.b = NULL;
@@ -835,6 +876,8 @@ static void *sample_main(void *arg) {
         dl_slot = slot;
         __sync_synchronize();
         dl_post = p; dl_gen = gen;
+        lv_http_set_referer(h, post.page);
+        vid_trail("view: %s (page %s)", post.file, post.page ? post.page : "-");
         st = lv_http_stream_file(h, post.file, video_path, cap, cancelp, &big_progress, &g->have, &g->total, &err);
         // (its 480p copy not there: the site's smaller one)
         char alt[1024];
@@ -842,6 +885,10 @@ static void *sample_main(void *arg) {
           g->have = 0; g->total = 0;
           st = lv_http_stream_file(h, alt, video_path, cap, cancelp, &big_progress, &g->have, &g->total, &err);
         }
+        lv_http_set_referer(h, NULL);
+        vid_trail("  -> %d, %lld bytes, '%s'", st, (long long)g->have, err ? err : "");
+        static char vwhy[96];
+        if (st == 200 && !video_file_ok(dl_path[slot], kvs ? 300 * 1024 : 4 * 1024, vwhy, sizeof vwhy)) { st = -2; err = vwhy; }
         if (st == 200) g->done = 1; else g->failed = 1;
         n = (size_t)g->have;
         dl_post = -1;
@@ -1567,9 +1614,12 @@ static void web_take_results(void) {
         if (ok && d->added.uid[0] && !cfg.notags) otag_begin(d->added.uid); // (your own tags for it)
         save_trail(0, "main: tags window %s", cfg.notags ? "off" : "opened");
         char m[160];
-        snprintf(m, sizeof m, "Saved to %s (%zu KB)%s", d->cat, d->an / 1024, ok ? "" : ": it shows when the vault is opened again");
+        snprintf(m, sizeof m, "Saved to %s (%u KB)%s", d->cat, (unsigned)(d->an / 1024), ok ? "" : ": it shows when the vault is opened again");
+        save_trail(0, "main: message made");
         sfx(SFX_SAVED);
+        save_trail(0, "main: sound");
         say(m);
+        save_trail(0, "main: said");
       }
       save_trail(0, "main: handled");
       trail_frames = 12;
@@ -3785,6 +3835,7 @@ static void draw_webview(void) {
     static int rescued = -1; static unsigned rescued_gen;
     if (rescued != wv || rescued_gen != wgen) {
       rescued = wv; rescued_gen = wgen;
+      vid_trail("our player stalled (pos %llu ms): the system player instead", (unsigned long long)lv_video_pos(wv_vid));
       video_close_later(wv_vid); wv_vid = NULL;
       web_video_open_async(video_path, wv, 1);
     }

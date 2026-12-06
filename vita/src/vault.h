@@ -108,6 +108,7 @@ int lv_vault_save_index(LvVault *v);
 void lv_backup_today_root(const char *root);
 // The item's file (and its own thumbnail and clip) into the vault's _trash folder, as the PC does
 // for an Untraceable vault, and its row out of index.csv (saved). 0 on success.
+extern int lv_delete_for_good; // (1: lv_vault_delete removes the files instead of moving them to _trash)
 int lv_vault_delete(LvVault *v, int i, int save); // (save 0: several in a row, then lv_vault_save_index)
 char *lv_index_csv(const LvVault *v); // (malloc'd)
 

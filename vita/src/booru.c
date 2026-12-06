@@ -758,6 +758,55 @@ int lv_video_fallback(const char *url, char *out, size_t cap) {
   return -1;
 }
 
+// A KVS site's "function/0/<url>": the 32-letter hash in its path shuffled by the page's license_code
+// (as the site's own player un-shuffles it; asked as it was, the server sends a stub of a file)
+static int kvs_license_token(const char *lic, int *tok, int cap) {
+  char d[40]; int n = 0;
+  for (const char *c = lic; *c && n < (int)sizeof d - 1; c++) if (*c >= '0' && *c <= '9') d[n++] = *c; else if (*c != '$') break;
+  d[n] = 0;
+  if (n < 4) return -1;
+  char m[40]; memcpy(m, d, (size_t)n + 1);
+  for (int k = 0; k < n; k++) if (m[k] == '0') m[k] = '1';
+  int center = n / 2;
+  long long front = 0, back = 0;
+  for (int k = 0; k <= center && k < n; k++) front = front * 10 + (m[k] - '0');
+  for (int k = center; k < n; k++) back = back * 10 + (m[k] - '0');
+  long long diff = front - back; if (diff < 0) diff = -diff;
+  char s[48]; snprintf(s, sizeof s, "%lld", 4 * diff);
+  int sl = (int)strlen(s); if (sl > center + 1) sl = center + 1;
+  int nt = 0;
+  for (int i = 0; i < sl; i++)
+    for (int off = 0; off < 4; off++) {
+      if (i + off >= n || nt >= cap) return -1;
+      tok[nt++] = ((d[i + off] - '0') + (s[i] - '0')) % 10;
+    }
+  return nt;
+}
+int lv_kvs_real_url(const char *wrapped, const char *license, char *out, size_t cap) {
+  const char *u = wrapped;
+  if (strncmp(u, "function/0/", 11)) { if (strlen(u) >= cap) return -1; strcpy(out, u); return 0; }
+  u += 11;
+  if (strlen(u) >= cap) return -1;
+  strcpy(out, u);
+  int tok[64], nt = license ? kvs_license_token(license, tok, 64) : -1;
+  if (nt < 32) return -1;
+  // the path's fourth part (after the host: "", get_file, 1, <hash>...)
+  char *p = strstr(out, "://");
+  if (!p) return -1;
+  p = strchr(p + 3, '/');
+  for (int part = 0; p && part < 2; part++) p = strchr(p + 1, '/');
+  if (!p) return -1;
+  char *h = p + 1;
+  if (strlen(h) < 32) return -1;
+  int idx[32];
+  for (int k = 0; k < 32; k++) idx[k] = k;
+  int acc = 0;
+  for (int src = 31; src >= 0; src--) { acc += tok[src]; int dst = (src + acc) % 32, t = idx[src]; idx[src] = idx[dst]; idx[dst] = t; }
+  char orig[32]; memcpy(orig, h, 32);
+  for (int k = 0; k < 32; k++) h[k] = orig[idx[k]];
+  return 0;
+}
+
 int lv_kvs_video(const char *html, char *out, size_t cap, int *nev) {
   *nev = 0;
   out[0] = 0;
@@ -793,11 +842,21 @@ int lv_kvs_video(const char *html, char *out, size_t cap, int *nev) {
     const char *e = strchr(v + 1, q);
     if (!e) continue;
     const char *u = v + 1;
-    if (!strncmp(u, "function/0/", 11)) u += 11; // (some KVS sites wrap it)
     size_t n = (size_t)(e - u);
-    if (n >= cap || strncmp(u, "http", 4)) continue;
-    memcpy(out, u, n);
-    out[n] = 0;
+    char raw[1200];
+    if (n >= sizeof raw) continue;
+    memcpy(raw, u, n);
+    raw[n] = 0;
+    if (!strncmp(raw, "function/0/", 11)) { // (some KVS sites wrap it: its hash shuffled by the page's license_code)
+      char lic[64] = "";
+      const char *l = strstr(html, "license_code:");
+      if (l) { l += 13; while (*l == ' ') l++; if (*l == '\'' || *l == '"') { char lq = *l++; size_t k = 0; while (l[k] && l[k] != lq && k < sizeof lic - 1) { lic[k] = l[k]; k++; } lic[k] = 0; } }
+      if (lv_kvs_real_url(raw, lic, out, cap) != 0) { out[0] = 0; continue; }
+    } else {
+      if (n >= cap) continue;
+      memcpy(out, raw, n + 1);
+    }
+    if (strncmp(out, "http", 4)) { out[0] = 0; continue; }
     return 0;
   }
   return -1;

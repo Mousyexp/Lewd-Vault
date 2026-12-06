@@ -947,14 +947,31 @@ static void set_category(int i, int d) {
   }
   if (c != vault.hot[i].cat && lv_item_set(&vault, i, "category", vault.cats[c]) == 0) edited();
 }
-// the delete: the first press arms it (3 s), the second does it
+// (the Settings' delete-everything rows only: the first press arms it (3 s), the second does it.
+//  An item, or the chosen ones, are deleted at once)
 static int delete_confirmed(void) {
   if (delete_armed && frame_no - delete_armed_at < 180) { delete_armed = 0; return 1; }
   delete_armed = 1;
   delete_armed_at = frame_no;
   sfx(SFX_ERROR);
-  say("Press again to move it to the vault's trash");
+  say("Press again to delete them for good");
   return 0;
+}
+// the chosen ones, deleted for good (the bar's Delete, the sheet's)
+static void library_shrank(void);
+static void delete_picked(void) {
+  saver_flush(); // (a queued write mustn't land after this one)
+  pthread_mutex_lock(&vmx);
+  int n = 0;
+  for (int i = vault.n - 1; i >= 0; i--) if (picked && picked[i] && lv_vault_delete(&vault, i, 0) == 0) n++;
+  int r = lv_vault_save_index(&vault);
+  pthread_mutex_unlock(&vmx);
+  sfx(r == 0 ? SFX_DELETE : SFX_ERROR);
+  char m[64]; snprintf(m, sizeof m, r == 0 ? "%d deleted" : "The index couldn't be written", n);
+  say(m);
+  selecting = 0;
+  lsheet = LS_NONE;
+  library_shrank();
 }
 // After items left the vault: everything that was by position starts again (the thumbnails reload).
 static void library_shrank(void) {
@@ -1036,7 +1053,7 @@ static void draw_quick_sheet(void) {
   rrect(x + 20, y + 206, w / 2 - 30, 40, 20, lsheet_sel == Q_SELECT ? ACC : SURF2);
   text_center(x + 20 + (w / 2 - 30) / 2, y + 232, lsheet_sel == Q_SELECT ? RGBA(20, 12, 16, 255) : TEXT, 16, "Select");
   rrect(x + w / 2 + 10, y + 206, w / 2 - 30, 40, 20, lsheet_sel == Q_DELETE ? RGBA(220, 70, 80, 255) : SURF2);
-  text_center(x + w / 2 + 10 + (w / 2 - 30) / 2, y + 232, TEXT, 16, delete_armed ? "Press again" : "Delete");
+  text_center(x + w / 2 + 10 + (w / 2 - 30) / 2, y + 232, TEXT, 16, "Delete");
   text_center(W / 2, y + h - 18, FAINT, 12, "↑↓ choose  ←→ change  ○ done");
   int act = 0;
   if (hit(x + 20, y + 206, w / 2 - 30, 40)) { lsheet_sel = Q_SELECT; act = 1; }
@@ -1051,10 +1068,10 @@ static void draw_quick_sheet(void) {
   if ((in.pressed & SCE_CTRL_CROSS) || act) {
     if (lsheet_sel == Q_SELECT) {
       if (!picked) picked = calloc(vault.n + 64, 1);
-      if (picked) { selecting = 1; picked[i] = 1; npicked = 1; sfx(SFX_SELECT); }
+      if (picked) { selecting = 1; picked[i] = 1; npicked = 1; pick_anim(i); sfx(SFX_SELECT); }
       lsheet = LS_NONE;
       save_edits_now();
-    } else if (lsheet_sel == Q_DELETE && delete_confirmed()) {
+    } else if (lsheet_sel == Q_DELETE) {
       lsheet = LS_NONE;
       save_edits_now();
       delete_item(i);
@@ -1088,7 +1105,7 @@ static void draw_batch_sheet(void) {
       case B_COLL: sheet_row(k, x, ry, w, rh, "Put them in a collection…", ""); break;
       case B_SHOW: sheet_row(k, x, ry, w, rh, "A slideshow of them", ""); break;
       case B_ALL: sheet_row(k, x, ry, w, rh, npicked < nshown ? "Choose all shown" : "Choose none", ""); break;
-      case B_DELETE: sheet_row(k, x, ry, w, rh, delete_armed ? "Press again to delete them" : "Delete them", ""); break;
+      case B_DELETE: sheet_row(k, x, ry, w, rh, "Delete them", ""); break;
     }
   }
   if (in.pressed & (SCE_CTRL_DOWN | SCE_CTRL_UP)) sfx(SFX_TICK);
@@ -1136,18 +1153,7 @@ static void draw_batch_sheet(void) {
       }
     }
     else if (lsheet_sel == B_DELETE) {
-      if (delete_confirmed()) {
-        saver_flush(); // (a queued write mustn't land after this one)
-        pthread_mutex_lock(&vmx);
-        for (int i = vault.n - 1; i >= 0; i--) if (picked && picked[i]) lv_vault_delete(&vault, i, 0);
-        int r = lv_vault_save_index(&vault);
-        pthread_mutex_unlock(&vmx);
-        sfx(r == 0 ? SFX_DELETE : SFX_ERROR);
-        say(r == 0 ? "Moved to the vault's trash" : "The index couldn't be written");
-        selecting = 0;
-        lsheet = LS_NONE;
-        library_shrank();
-      }
+      delete_picked();
     } else {
       for (int i = 0; i < vault.n; i++) {
         if (!picked || !picked[i]) continue;
@@ -1219,7 +1225,7 @@ static int lib_long_press_card(int k) {
   // (held: its actions straight away, Delete among them; the peek needed a drag down to reach them,
   //  which nobody found)
   if (in.touching && !in.moved && frame_no - in.down_frame == 24 && k >= 0 && k < nshown) {
-    if (selecting) { picked[shown[k]] ^= 1; npicked += picked[shown[k]] ? 1 : -1; sfx(SFX_TOGGLE); return 1; }
+    if (selecting) { picked[shown[k]] ^= 1; npicked += picked[shown[k]] ? 1 : -1; pick_anim(shown[k]); sfx(SFX_TOGGLE); return 1; }
     sfx(SFX_OPEN);
     quick_item = shown[k];
     lsheet = LS_QUICK;

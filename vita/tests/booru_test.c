@@ -262,6 +262,12 @@ int main(void) {
     CHECK(lv_kvs_video(bad, mp4, sizeof mp4, &nev) != 0 && nev, "never-shown tags block the video");
     free(bad);
     free(html);
+    // a wrapped address: its hash un-shuffled by the license code (checked against yt-dlp's way)
+    char real[512];
+    CHECK(lv_kvs_real_url("function/0/https://example.com/get_file/1/0123456789abcdef0123456789abcdefXYZ/4762000/4762964/4762964_480p.mp4/?br=1&rnd=1700000000", "$518401827061934", real, sizeof real) == 0 &&
+          !strcmp(real, "https://example.com/get_file/1/592265a73af80efd49cbd17c46eb3081XYZ/4762000/4762964/4762964_480p.mp4/?br=1&rnd=1700000000"), "kvs license un-shuffle %s", real);
+    const char *wrapped = "<script>var flashvars = { license_code: '$518401827061934', video_url: 'function/0/https://example.com/get_file/1/0123456789abcdef0123456789abcdefXYZ/4762000/4762964/4762964_480p.mp4/?br=1&rnd=1700000000', video_url_text: '480p' };</script>";
+    CHECK(lv_kvs_video(wrapped, mp4, sizeof mp4, &nev) == 0 && !strcmp(mp4, real), "kvs wrapped page %s", mp4);
   }
   // working out what kind a site added by hand is, from its answers
   {

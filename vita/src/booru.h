@@ -84,6 +84,7 @@ int lv_item_check(const LvSite *s, LvPost *post, const char *html);
 // A KVS video page: the address of its MP4 (the 480p one, else the first it names), and 1
 // in *never when its tags carry one of the never-shown words. 0, or -1 when there's no video.
 int lv_kvs_video(const char *html, char *out, size_t cap, int *never);
+int lv_kvs_real_url(const char *wrapped, const char *license, char *out, size_t cap); // ("function/0/...": the hash un-shuffled by the license_code)
 // A video's address that didn't answer (its 480p copy missing): the site's smaller copy. 0, or -1.
 int lv_video_fallback(const char *url, char *out, size_t cap);
 int lv_xv_video(const char *html, char *out, size_t cap, int *never);

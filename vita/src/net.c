@@ -275,9 +275,10 @@ int lv_net_online(void) {
   return last;
 }
 
-struct LvHttp { CURL *c; int gen, open; }; // (open: a request made since the connection was last let go)
+struct LvHttp { CURL *c; int gen, open; char referer[512]; }; // (open: a request made since the connection was last let go)
 static volatile int net_gen;
 void lv_net_reset(void) { net_gen++; }
+void lv_http_set_referer(LvHttp *h, const char *url) { if (h) snprintf(h->referer, sizeof h->referer, "%s", url ? url : ""); }
 static volatile int no_compress;
 LvHttp *lv_http_new(void) {
   lv_net_init(); // (libcurl ready before its first handle: on the worker that asks)
@@ -503,6 +504,7 @@ static int perform(LvHttp *h, const char *url, Sink *sp, const char **err, const
   curl_easy_setopt(c, CURLOPT_URL, url);
   curl_easy_setopt(c, CURLOPT_USERAGENT, UA);
   curl_easy_setopt(c, CURLOPT_COOKIEFILE, ""); // (cookies kept per connection, in memory: a video page's cookie for its file)
+  if (h->referer[0]) curl_easy_setopt(c, CURLOPT_REFERER, h->referer); // (a video's file: the page it's on, as a browser says; some sites send a stub without it)
   curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
   curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
   curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https,http");

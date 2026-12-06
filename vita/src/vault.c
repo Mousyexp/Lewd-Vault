@@ -1093,10 +1093,12 @@ int lv_vault_save_index(LvVault *v) {
   return r;
 }
 
+int lv_delete_for_good; // (1: a deleted item's files are removed, not kept in _trash)
 static void to_trash(LvVault *v, const char *path) {
   if (!path || !path[0]) return;
   struct stat st;
   if (stat(path, &st) != 0) return;
+  if (lv_delete_for_good) { remove(path); return; }
   char bin[700], to[1400];
   snprintf(bin, sizeof bin, "%s/_trash", v->root);
   mkdir(bin, 0777);

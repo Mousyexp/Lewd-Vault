@@ -139,6 +139,7 @@ struct LvVideo {
   volatile int64_t seek_target;
   pthread_t vdec_thread; int vdec_started; volatile int vdec_done, eof;
   volatile int64_t played_at;     // (when the last block of sound went out: the clock between blocks)
+  double sm_ms; int64_t sm_at;     // (the screen's clock: real time, steady, eased toward the sound's; the drawing thread's own)
   uint8_t *avc_hdr; int avc_hdr_n, avc_nal; // (SPS and PPS with start codes; the packets' length size: 0 start codes already)
   uint8_t *avc_buf; size_t avc_cap;
   int64_t avc_pts[32]; int avc_npts; // (the times of the frames sent and not yet out: the earliest is the next shown)
@@ -892,8 +893,18 @@ static vita2d_texture *sw_frame(LvVideo *v) {
     // (the latest of those whose time has come; ones that came too late are passed over. The very
     //  first is shown at once)
     int pick = -1;
+    // (the clock the frames are picked by: it moves on by the real time between two screens, eased a
+    //  little toward the sound's each time; the sound's alone moves in steps as its thread wakes, and
+    //  frames picked by it came one screen early, then one late: the judder)
+    int64_t raw = sw_clock(v), tnow = now_us();
+    if (v->paused || !v->sm_at || v->seek_to >= 0) { v->sm_ms = (double)raw; v->sm_at = tnow; }
+    else {
+      double pred = v->sm_ms + (double)(tnow - v->sm_at) * (v->speed > 0 ? v->speed : 100) / 100000.0, err = (double)raw - pred;
+      v->sm_ms = (err > 150 || err < -150) ? (double)raw : pred + err * 0.04; // (a jump, a stall: taken at once)
+      v->sm_at = tnow;
+    }
     if (v->avc_qn && (v->avc_front < 0 || v->seek_to >= 0)) pick = 0;
-    else if (!v->paused) { int64_t clk = sw_clock(v); while (pick + 1 < v->avc_qn && v->avc_fpts[v->avc_q[pick + 1]] <= clk + 8) pick++; }
+    else if (!v->paused) { int64_t clk = (int64_t)v->sm_ms; while (pick + 1 < v->avc_qn && v->avc_fpts[v->avc_q[pick + 1]] <= clk + 8) pick++; }
     if (pick >= 0) {
       int s = v->avc_q[pick];
       memmove(v->avc_q, v->avc_q + pick + 1, (size_t)(v->avc_qn - pick - 1) * sizeof *v->avc_q);
@@ -995,8 +1006,10 @@ int lv_video_height(const LvVideo *v) { return v ? (v->sw && v->rgb ? v->pix_h :
 int lv_video_failed(const LvVideo *v) {
   if (!v) return 0;
   if (v->failed) return 1;
-  // (FFmpeg's way, six seconds open, not paused, and its time still at the start: not playing)
-  return v->sw && v->avc && !v->paused && !v->moved && v->opened_us && now_us() - v->opened_us > 6000000;
+  // (FFmpeg's way, ten seconds open, not paused, and not one picture yet: not playing. A picture
+  //  shown that hasn't moved yet is a slow start, not a failure: handing it to the system player
+  //  then lost a video that was about to play)
+  return v->sw && v->avc && !v->paused && !v->moved && !v->has_frame && v->opened_us && now_us() - v->opened_us > 10000000;
 }
 int lv_video_sys_only; // (Settings › Video player: the system player for MP4s)
 LvVideo *lv_video_open_sys(const char *path, const uint8_t *key, int loop) { return video_open2(path, key, loop, 0); }

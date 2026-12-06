@@ -18,6 +18,7 @@ void lv_http_progress_bytes(volatile float *p, int64_t *now, int64_t *total);
 void lv_http_progress_reset(volatile float *p);
 typedef struct LvHttp LvHttp;
 LvHttp *lv_http_new(void);
+void lv_http_set_referer(LvHttp *h, const char *url); // (sent with each request until set again; NULL or "": none)
 void lv_http_free(LvHttp *h);
 // Its connection let go (a worker with nothing to do for a while: a socket, its TLS state and its
 // buffers back to the Vita's small network pool); the next request opens one again.

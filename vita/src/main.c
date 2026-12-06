@@ -6,7 +6,7 @@
 // into its views.csv, like on the PC, so copying the folder back carries them home.
 //
 // Touch works as on the phone (tap, drag, swipe, pinch); the buttons do it all too:
-//   Library  D-pad/stick move · ✕ open (hold: quick actions) · L/R category · △ sort · □ filters ·
+//   Library  D-pad/stick move · ✕ open (hold: quick actions) · L/R category · △ choose · □ filters ·
 //            START slideshow · ○ next tab · SELECT cover
 //   Viewer   ←/→ or L/R previous/next · ✕ play/pause or zoom · △ details · □ heart · ○ back
 //   Video    ←/→ 10 s · stick scrubs · ↑ 2×/4× · ↓ A-B loop · L/R previous/next
@@ -948,7 +948,9 @@ static void now_iso(char *out, size_t cap) {
 // Thumbnails are cached small as WebP in ux0:data/LWDV00001/cache (encrypted for an Untraceable
 // vault, with its key), so a card costs a few milliseconds after the first time.
 typedef struct { int item; vita2d_texture *tex; unsigned used, at; } Slot; // (at: when its picture came, for its fade-in)
-static unsigned lib_fill_at, lib_sel_at, lib_pop_at; static int lib_pop_item = -1; // (the grid's animations: filling, the chosen one, one just saved)
+static unsigned lib_fill_at, lib_sel_at, lib_pop_at, pick_anim_at; static int lib_pop_item = -1, pick_anim_item = -1; // (pick_anim: the card just chosen or let go, its squeeze and its check popping)
+static void pick_anim(int i) { pick_anim_item = i; pick_anim_at = frame_no; }
+// // (the grid's animations: filling, the chosen one, one just saved)
 static Slot slots[SLOTS];
 static signed char *tstate; // per item: 0 nothing, 1 asked, 2 in a slot, 3 failed
 static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER;
@@ -2349,11 +2351,21 @@ static void draw_bar(void) {
 #undef PILL_H
 #define PILL_W pw
 #define PILL_H ph
-  // a soft shadow, the glassy body, a light rim along its top
-  rrect_round(px - 4, py + 2, PILL_W + 8, PILL_H + 8, (PILL_H + 8) / 2, RGBA(0, 0, 0, 50));
-  rrect_round(px - 1, py + 3, PILL_W + 2, PILL_H + 2, (PILL_H + 2) / 2, RGBA(0, 0, 0, 70));
-  rrect_round(px, py, PILL_W, PILL_H, PILL_H / 2, with_alpha(SURF2, 238));
-  rrect_round(px + 2, py + 1, PILL_W - 4, PILL_H / 2, PILL_H / 2 - 2, with_alpha(TEXT, 12));
+  // glass: a soft wide shadow, a thin bright rim all round, a cool see-through body, a sheen over its
+  // top half, a bright highlight along the top edge (brightest in the middle) and light caught along
+  // the bottom
+  {
+    float r = PILL_H / 2.0f;
+    const unsigned WHITE = RGBA(255, 255, 255, 255), TINT = RGBA(176, 190, 214, 255);
+    for (int s = 3; s >= 1; s--) rrect_round(px - s * 3, py + 4 - s, PILL_W + s * 6, PILL_H + s * 5, r + s * 3, RGBA(0, 0, 0, 22 + (3 - s) * 12));
+    rrect_round(px - 1.5f, py - 1.5f, PILL_W + 3, PILL_H + 3, r + 1.5f, with_alpha(WHITE, 95)); // (the rim)
+    rrect_round(px, py, PILL_W, PILL_H, r, with_alpha(mix_col(BG, TINT, 0.30f), 205));          // (the body, the screen faintly through it)
+    rrect_round(px, py, PILL_W, PILL_H, r, with_alpha(TINT, 34));
+    rrect_round(px + 1, py + 1, PILL_W - 2, PILL_H * 0.56f, r - 1, with_alpha(WHITE, 26));       // (the sheen)
+    rrect_round(px + 3, py + 2, PILL_W - 6, PILL_H * 0.28f, r * 0.6f, with_alpha(WHITE, 18));
+    for (int s = 0; s < 3; s++) { float ins = r * 0.55f + s * PILL_W * 0.12f; rrect(px + ins, py - 0.5f, PILL_W - 2 * ins, 1.6f, 0.8f, with_alpha(WHITE, 80)); } // (the top's highlight)
+    rrect(px + r, py + PILL_H - 2.2f, PILL_W - 2 * r, 1.2f, 0.6f, with_alpha(WHITE, 40));       // (light along the bottom)
+  }
   static const char *labels[] = {"Library", "Browser", "Slideshow", "Settings"};
   static const char *icons[][2] = {{"library", "library_fill"}, {"compass", "compass_fill"}, {"play", "play_fill"}, {"gear", "gear_fill"}};
   int sel_tab = tab_of_screen();
@@ -2875,11 +2887,11 @@ static void draw_library(void) {
     if (!in.touching) painting = 0;
     else if (selecting && picked && !painting && in.moved && fabsf((float)(in.tx - in.down_x)) > 14 && fabsf((float)(in.tx - in.down_x)) > 1.5f * fabsf((float)(in.ty - in.down_y))) {
       int k0 = lib_card_at(in.down_x, in.down_y);
-      if (k0 >= 0) { painting = 1; paint_val = !picked[shown[k0]]; picked[shown[k0]] = paint_val; npicked += paint_val ? 1 : -1; sfx(SFX_TOGGLE); }
+      if (k0 >= 0) { painting = 1; paint_val = !picked[shown[k0]]; picked[shown[k0]] = paint_val; npicked += paint_val ? 1 : -1; pick_anim(shown[k0]); sfx(SFX_TOGGLE); }
     }
     if (painting) {
       int k = lib_card_at(in.tx, in.ty);
-      if (k >= 0 && picked[shown[k]] != paint_val) { picked[shown[k]] = paint_val; npicked += paint_val ? 1 : -1; sfx(SFX_TICK); }
+      if (k >= 0 && picked[shown[k]] != paint_val) { picked[shown[k]] = paint_val; npicked += paint_val ? 1 : -1; pick_anim(shown[k]); sfx(SFX_TICK); }
       in.drag_dy = 0; in.flicked = 0; in.tap = 0;
     }
   }
@@ -2968,6 +2980,22 @@ static void draw_library(void) {
     if (i == lib_pop_item && !lib_pop_at) lib_pop_at = frame_no ? frame_no : 1; // (its bounce when it's first seen)
     int popping = i == lib_pop_item && frame_no - lib_pop_at < 40;
     if (popping) { float pp = (frame_no - lib_pop_at) / 40.0f, pop = sinf(pp * 3.14159f * 2.5f) * (1 - pp) * 0.12f, gx = cw * pop / 2, gy = ch * pop / 2; x -= gx; y -= gy; cw += 2 * gx; ch += 2 * gy; }
+    // (chosen while choosing: a little smaller, an accent glow breathing around it; just tapped: a
+    //  squeeze and a spring back)
+    int chosen = selecting && picked && picked[i];
+    if (selecting) {
+      float pa = i == pick_anim_item ? fminf(1, (frame_no - pick_anim_at) / 16.0f) : 1;
+      float target = chosen ? 0.06f : 0, from = chosen ? 0 : 0.06f;
+      float ease = 1 - (1 - pa) * (1 - pa) * (1 - pa);
+      float shrink = from + (target - from) * ease + (pa < 1 ? sinf(pa * 3.14159f) * 0.05f : 0); // (the squeeze, then the spring)
+      float gx = cw * shrink / 2, gy = ch * shrink / 2;
+      x += gx; y += gy; cw -= 2 * gx; ch -= 2 * gy;
+      if (chosen) {
+        float br = 0.75f + 0.25f * sinf(frame_no * 0.09f + k * 0.7f), ga = ease * br;
+        for (int g = 4; g >= 1; g--) rrect_round(x - grow - g * 3, y - grow - g * 3, cw + 2 * grow + g * 6, ch + 2 * grow + g * 6, 10 + g * 3, with_alpha(ACC, (int)(ga * (70 - g * 14))));
+        if (i == pick_anim_item && pa < 1) { float rp = pa, rr = 4 + rp * 14; rrect_round(x - grow - rr, y - grow - rr, cw + 2 * grow + 2 * rr, ch + 2 * grow + 2 * rr, 10 + rr, with_alpha(ACC, (int)(90 * (1 - rp)))); } // (a ring going out)
+      }
+    }
     if (on) { fr_x = x - grow; fr_y = y - grow; fr_w = cw + 2 * grow; fr_h = ch + 2 * grow; }
     // (in All a comic is a plain card like the rest: the book's look is the Comics shelf's)
     if (book_shelf) { // (the pages' edges behind it, a book's thickness)
@@ -3053,8 +3081,17 @@ static void draw_library(void) {
       textf(x + cw / 2 - text_w(13, "Level 10") / 2, y + ch / 2 + 18, DIM, 13, "Level %d", it->nsfw);
     }
     if (!it->path) { rrect(x + 6, y + 6, 20, 20, 10, RGBA(0, 0, 0, 160)); text_center(x + 16, y + 21, ACC2, 14, "!"); }
-    if (selecting && picked && picked[i]) { circle(x + cw - 16, y + 16, 11, ACC); text_center((int)(x + cw - 16), (int)y + 22, RGBA(20, 12, 16, 255), 14, "\u2713"); }
-    else if (selecting) circle(x + cw - 16, y + 16, 10, with_alpha(TEXT, 90));
+    if (chosen) {
+      // (an accent wash and a rim on it, the check popping in with an overshoot)
+      float pa = i == pick_anim_item ? fminf(1, (frame_no - pick_anim_at) / 14.0f) : 1;
+      float sc = pa < 1 ? (pa < 0.6f ? pa / 0.6f * 1.25f : 1.25f - (pa - 0.6f) / 0.4f * 0.25f) : 1;
+      rrect_round(x - grow, y - grow, cw + 2 * grow, ch + 2 * grow, 9, with_alpha(ACC, 40));
+      ring9(x - grow - 2, y - grow - 2, cw + 2 * grow + 4, ch + 2 * grow + 4, with_alpha(ACC, 230));
+      circle(x + cw - 16, y + 16, 13 * sc, RGBA(255, 255, 255, 230));
+      circle(x + cw - 16, y + 16, 11 * sc, ACC);
+      if (sc > 0.6f) text_center((int)(x + cw - 16), (int)y + 22, RGBA(20, 12, 16, 255), (int)(14 * fminf(sc, 1.1f)), "\u2713");
+    }
+    else if (selecting) { circle(x + cw - 16, y + 16, 11, with_alpha(RGBA(255, 255, 255, 255), 150)); circle(x + cw - 16, y + 16, 9, RGBA(0, 0, 0, 110)); }
     if (cfg.datediv && (cfg.sort == 0 || cfg.sort == 1) && !book_shelf) { // (where a day, week or month begins: a small label on its first card)
       char g1[32], g0[32] = "";
       date_group(it->added, g1, sizeof g1);
@@ -3073,7 +3110,7 @@ static void draw_library(void) {
     if (in.touching && in.tx >= x && in.tx < x + cw && in.ty >= y && in.ty < y + ch && lib_long_press_card(k)) { sel = k; }
     if (hit((int)x, (int)y, (int)cw, (int)ch) && in.tap_y > TOP && in.tap_y < (selecting ? H - BAR - 58 : H - BAR)) { // (choosing: not under its bar)
       sel = k;
-      if (selecting) { picked[i] ^= 1; npicked += picked[i] ? 1 : -1; sfx(SFX_TOGGLE); }
+      if (selecting) { picked[i] ^= 1; npicked += picked[i] ? 1 : -1; pick_anim(i); sfx(SFX_TOGGLE); }
       else { lib_open(k); in = saved_in; return; }
     }
   }
@@ -3146,7 +3183,13 @@ static void draw_library(void) {
   }
   if (!book_inside) {
     sx -= head_button(sx, "sort", SORTS[cfg.sort], SURF2, &hb) + 8;
-    if (hb || (!selecting && (in.pressed & SCE_CTRL_TRIANGLE))) { sfx(SFX_OPEN); lsheet = LS_SORT; lsheet_sel = cfg.sort; }
+    if (hb) { sfx(SFX_OPEN); lsheet = LS_SORT; lsheet_sel = cfg.sort; }
+    // (△: choosing starts, with the one the cursor is on picked)
+    else if (!selecting && (in.pressed & SCE_CTRL_TRIANGLE) && nshown && sel >= 0 && sel < nshown) {
+      if (!picked) picked = calloc(vault.n + 64, 1);
+      if (picked) { selecting = 1; picked[shown[sel]] = 1; npicked = 1; pick_anim(shown[sel]); sfx(SFX_SELECT); }
+      in.pressed &= ~SCE_CTRL_TRIANGLE;
+    }
   }
   if (nf) { // (one tap clears them all)
     int cx2 = sx - 40, cy2 = HDR_Y + 8;
@@ -3226,14 +3269,14 @@ static void draw_library(void) {
       rrect(x, by, bw, bh, 17, b == 0 ? with_alpha(RGBA(220, 70, 80, 255), on ? 255 : 90) : b == 1 ? with_alpha(ACC, on ? 255 : 90) : SURF);
       text_center(x + bw / 2, by + 23, b == 2 ? TEXT : RGBA(20, 12, 16, 255), 15, lab[b]);
       if (on && hit(x, by, bw, bh)) {
-        if (b == 0) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 8; delete_armed = 1; delete_armed_at = frame_no; } // (B_DELETE, armed: "Press again to delete them", one more tap)
+        if (b == 0) { delete_picked(); return; } // (deleted at once, for good)
         else if (b == 1) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 0; delete_armed = 0; }
         else in.pressed |= SCE_CTRL_CIRCLE;
         in.tap = 0; open_now = 0;
       }
     }
     text_center(W / 2, by - 12, FAINT, 12, "\u2715 or tap: pick  \u00b7  \u25b3 actions  \u00b7  \u25cb done");
-    if (open_now && nshown) { int i = shown[sel]; picked[i] ^= 1; npicked += picked[i] ? 1 : -1; sfx(SFX_TOGGLE); }
+    if (open_now && nshown) { int i = shown[sel]; picked[i] ^= 1; npicked += picked[i] ? 1 : -1; pick_anim(i); sfx(SFX_TOGGLE); }
     if ((in.pressed & SCE_CTRL_TRIANGLE) && npicked) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 0; delete_armed = 0; }
     if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); selecting = 0; if (picked) memset(picked, 0, vault.n + 1); npicked = 0; in.pressed &= ~SCE_CTRL_CIRCLE; }
   } else {
@@ -3304,6 +3347,7 @@ static pthread_cond_t ccv = PTHREAD_COND_INITIALIZER;
 static struct { char path[800], clip[800]; int loop, sys, web, post; uint8_t key[32]; int has_key, gen; } vopen_job; // (sys: the system player only)
 static volatile int vopen_want, vopen_gen, vopen_ready_gen = -1, vopen_ready_clip, vopen_ready_web, vopen_ready_post = -1, vopen_fail_gen = -1, vopen_fail_web;
 static LvVideo *volatile vopen_ready;
+static void vid_trail(const char *fmt, ...); // (web.c: the video trail on the card)
 static void *closer_main(void *arg) {
   pin_to_core(2); // (off the drawing thread's core)
   (void)arg;
@@ -3325,6 +3369,7 @@ static void *closer_main(void *arg) {
     int clip = 0;
     LvVideo *v = j.path[0] ? (j.sys ? lv_video_open_sys : lv_video_open)(j.path, j.has_key ? j.key : NULL, j.loop) : NULL;
     if (!v && j.clip[0]) { v = lv_video_open(j.clip, j.has_key ? j.key : NULL, 1); clip = 1; }
+    if (j.web) vid_trail("open %s (%s): %s %dx%d", j.path, j.sys ? "system player" : "ours", v ? "ok" : "FAILED", v ? lv_video_width(v) : 0, v ? lv_video_height(v) : 0);
     memset(j.key, 0, sizeof j.key);
     pthread_mutex_lock(&cmx);
     if (!v && j.gen == vopen_gen) { vopen_fail_gen = j.gen; vopen_fail_web = j.web; } // (nothing to play: the spinner stops)
@@ -4381,7 +4426,7 @@ static void draw_viewer(void) {
     rrect(W - 400, top + 96, 100, 28, 14, efocus == E_TAGS ? ACC : SURF2);
     text_center(W - 350, (int)top + 116, efocus == E_TAGS ? RGBA(20, 12, 16, 255) : TEXT, 14, "Edit tags");
     rrect(W - 292, top + 96, 90, 28, 14, efocus == E_DELETE ? RGBA(220, 70, 80, 255) : SURF2);
-    text_center(W - 247, (int)top + 116, TEXT, 14, delete_armed ? "Again" : "Delete");
+    text_center(W - 247, (int)top + 116, TEXT, 14, "Delete");
     rrect(W - 194, top + 96, 104, 28, 14, efocus == E_SIMILAR ? ACC : SURF2);
     text_center(W - 142, (int)top + 116, efocus == E_SIMILAR ? RGBA(20, 12, 16, 255) : TEXT, 14, "\u2248 Similar");
     int act = 0;
@@ -4418,7 +4463,7 @@ static void draw_viewer(void) {
             return;
           }
         }
-        else if (efocus == E_DELETE && delete_confirmed()) {
+        else if (efocus == E_DELETE) {
           save_edits_now();
           int k = vk;
           stop_video();
@@ -5011,7 +5056,7 @@ static void draw_settings(void) {
           }
           int r = n ? lv_vault_save_index(&vault) : 0;
           pthread_mutex_unlock(&vmx);
-          char m[80]; snprintf(m, sizeof m, r == 0 ? "%d moved to the vault's _trash" : "The index couldn't be written", n);
+          char m[80]; snprintf(m, sizeof m, r == 0 ? "%d deleted" : "The index couldn't be written", n);
           say(m); sfx(r == 0 ? SFX_DELETE : SFX_ERROR);
           if (n) library_shrank();
         } break;
