@@ -579,6 +579,7 @@ static void vb_play_list(int r, const LvPost *list, int n, int k, int more) {
   }
   grid_build(&wgrid, nposts, post_aspect);
   // (more of the same come as the grid scrolls, like any search)
+  wq_stash_now(); // (the photo Browser's own search kept aside first)
   cfg.site = site;
   vrow_tags(vb_src, r, cfg.wquery, sizeof cfg.wquery);
   wq_hidden = 1; // (the row's own search: not shown in the Browser's search bar)

@@ -398,8 +398,11 @@ int lv_http_get_file(LvHttp *h, const char *url, const char *path, size_t *n, si
   Sink s = {NULL, fopen(tmp, "wb"), 0, 0, max, cancel, progress, 0};
   *n = 0;
   if (!s.f) { if (err) *err = "No room on the memory card"; return -1; }
+  char *vb = malloc(256 * 1024);
+  if (vb) setvbuf(s.f, vb, _IOFBF, 256 * 1024);
   int st = perform(h, url, &s, err, NULL);
   int ok = fclose(s.f) == 0 && st == 200;
+  free(vb);
   if (!ok) { remove(tmp); return st < 0 ? st : st == 200 ? -1 : st; }
   remove(path);
   if (rename(tmp, path) != 0) { remove(tmp); return -1; }
@@ -412,8 +415,13 @@ int lv_http_stream_file(LvHttp *h, const char *url, const char *path, size_t max
                         volatile float *progress, volatile int64_t *have, volatile int64_t *total, const char **err) {
   Sink s = {NULL, fopen(path, "wb"), 0, 0, max, cancel, progress, 0, have, total};
   if (!s.f) { if (err) *err = "No room on the memory card"; return -1; }
+  // (written to the card in big pieces: the default buffer is small, and the card is slow at many small
+  //  writes; they also held up everything else that read the card meanwhile)
+  char *vb = malloc(256 * 1024);
+  if (vb) setvbuf(s.f, vb, _IOFBF, 256 * 1024);
   int st = perform(h, url, &s, err, NULL);
   int ok = fclose(s.f) == 0 && st == 200;
+  free(vb);
   if (have) *have = (int64_t)s.n;
   if (!ok) return st < 0 ? st : st == 200 ? -1 : st;
   if (total) *total = (int64_t)s.n;

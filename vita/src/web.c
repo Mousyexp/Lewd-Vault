@@ -1082,7 +1082,7 @@ static void plain_wipe_ask(void) { if (loaded_vault && vault.untraceable) plain_
 
 static void wv_drop(void) {
   // (a video still downloading for this view: stopped, it isn't wanted any more)
-  if (dl_post >= 0) { pthread_mutex_lock(&wmx); if (!saving) big_cancel = 1; pthread_mutex_unlock(&wmx); }
+  if (dl_post >= 0) { pthread_mutex_lock(&wmx); big_cancel = 1; pthread_mutex_unlock(&wmx); } // (saves have their own slot and cancel now: this one always stops)
   if (wv_vid && wv_vid_post >= 0 && wv_vid_post < nposts && wv_resume_to < 0)
     wres_note(wres_key(&posts[wv_vid_post]), lv_video_pos(wv_vid), lv_video_duration(wv_vid));
   wv_resume_to = -1;
@@ -1621,7 +1621,28 @@ static void src_next_offer(int y) {
 }
 static int nvsources(void);
 static int wq_hidden; // (the search the video browser put there for a row: not shown, gone when the source changes)
-static void wq_unhide(void) { if (wq_hidden) { wq_hidden = 0; cfg.wquery[0] = 0; } }
+// (the photo Browser's own search, site and order, kept aside while a video row's are in their place:
+//  back when the Browser is gone to on its own, never the row's category left in its search bar)
+static struct { char q[sizeof cfg.wquery]; int site, sort, span, on; } wq_stash;
+static void wq_stash_now(void) {
+  if (wq_hidden || wq_stash.on) return;
+  snprintf(wq_stash.q, sizeof wq_stash.q, "%s", cfg.wquery);
+  wq_stash.site = cfg.site; wq_stash.sort = cfg.wsort; wq_stash.span = cfg.wspan; wq_stash.on = 1;
+}
+// (the settings file gets the Browser's own, not the row's; read only: it may be written from the
+//  power callback's thread)
+static void wq_config_values(char *q, size_t cap, int *site, int *sort, int *span) {
+  int own = wq_hidden && wq_stash.on;
+  snprintf(q, cap, "%s", own ? wq_stash.q : wq_hidden ? "" : cfg.wquery);
+  *site = own ? wq_stash.site : cfg.site; *sort = own ? wq_stash.sort : cfg.wsort; *span = own ? wq_stash.span : cfg.wspan;
+}
+static void wq_unhide(void) {
+  if (!wq_hidden) return;
+  wq_hidden = 0;
+  if (wq_stash.on) { snprintf(cfg.wquery, sizeof cfg.wquery, "%s", wq_stash.q); cfg.site = wq_stash.site; cfg.wsort = wq_stash.sort; cfg.wspan = wq_stash.span; }
+  else cfg.wquery[0] = 0;
+  wq_stash.on = 0;
+}
 static int kind_buttons(int x, int y, int active) {
   static const char *ic[3] = {"image", "film", "book"};
   const int s = 38, gap = 6;

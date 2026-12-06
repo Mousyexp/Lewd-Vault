@@ -68,7 +68,41 @@ static uint64_t pt_last;
 #define PT0() do { } while (0)
 #endif
 #ifdef LV_DEBUG
-#define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); SceUID lf_ = sceIoOpen("ux0:data/LWDV00001/log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0666); if (lf_ >= 0) { sceIoWrite(lf_, lb_, ln_ > 255 ? 255 : ln_); sceIoClose(lf_); } } while (0)
+// (debug builds' log: the lines queued and written by a thread of their own. Written in place, a line
+//  from the drawing thread waited for the memory card, up to 11 s while it was busy: the app froze)
+static pthread_mutex_t logq_mx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t logq_cv = PTHREAD_COND_INITIALIZER;
+static char logq[32768];
+static int logq_n, logq_on;
+static void *logq_main(void *a) {
+  (void)a;
+  static char out[sizeof logq];
+  for (;;) {
+    pthread_mutex_lock(&logq_mx);
+    while (!logq_n) pthread_cond_wait(&logq_cv, &logq_mx);
+    int n = logq_n; memcpy(out, logq, n); logq_n = 0;
+    pthread_mutex_unlock(&logq_mx);
+    SceUID f = sceIoOpen("ux0:data/LWDV00001/log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0666);
+    if (f >= 0) { sceIoWrite(f, out, n); sceIoClose(f); }
+  }
+  return NULL;
+}
+static void logq_add(const char *b, int n) {
+  if (n <= 0) return;
+  if (n > 255) n = 255;
+  pthread_mutex_lock(&logq_mx);
+  if (!logq_on) { pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 64 * 1024); logq_on = pthread_create(&t, &at, logq_main, NULL) == 0 ? 1 : -1; }
+  if (logq_on != 1) { // (no thread: as before)
+    pthread_mutex_unlock(&logq_mx);
+    SceUID f = sceIoOpen("ux0:data/LWDV00001/log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0666);
+    if (f >= 0) { sceIoWrite(f, b, n); sceIoClose(f); }
+    return;
+  }
+  if (logq_n + n <= (int)sizeof logq) { memcpy(logq + logq_n, b, n); logq_n += n; } // (full: the line dropped, never a wait)
+  pthread_cond_signal(&logq_cv);
+  pthread_mutex_unlock(&logq_mx);
+}
+#define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); logq_add(lb_, ln_); } while (0)
 #else
 #define LOG(...) do { } while (0)
 #endif
@@ -701,13 +735,16 @@ static void cfg_write(void);
 // (every change marks it; it's written a second after the last one, not on every press of a held
 //  button, and at once before the app is put away: flush_settings)
 static void cfg_save(void) { cfg_dirty_at = frame_no ? frame_no : 1; }
+static void wq_config_values(char *q, size_t cap, int *site, int *sort, int *span); // (web.c)
 static void cfg_write(void) {
   cfg_dirty_at = 0;
   FILE *f = fopen(DATA "/config.txt.part", "w");
   if (!f) return;
+  char wq_[sizeof cfg.wquery]; int wsite_, wsort_, wspan_;
+  wq_config_values(wq_, sizeof wq_, &wsite_, &wsort_, &wspan_);
   fprintf(f, "vault=%s\nsort=%d\nkind=%d\ninterval=%d\nshuffle=%d\nvolume=%d\nsite=%d\nratings=%d\nwsort=%d\nwquery=%s\nsave_cat=%s\nwpages=%d\nwsel=%d\nsounds=%d\ndbltap=%d\nglow=%d\nwspan=%d\nwfull=%d\nhide=%d\ntlock=%d\nlocal_vault=%s\nlmode=%d\ntheme=%d\nbgstyle=%d\nsndpack=%d\nconv=%d\nacc_h=%d\nacc_s=%d\nacc_v=%d\nonboarded=%d\ncomic=%d,%d,%d,%d,%d,%d,%d\nview=%d,%d,%d,%d\ntscale=%d\naccpic=%d\nsndv=2\nwsize=%d\nrear=%d,%d\nautorot=%d\nnodecor=%d\nnotags=%d\nglowv=2\n",
-          cfg.vault, cfg.sort, cfg.kind, cfg.interval, cfg.shuffle, cfg.volume, cfg.site, cfg.ratings, cfg.wsort, cfg.wquery, cfg.save_cat,
-          cfg.wpages, cfg.wsel, cfg.sounds, cfg.dbltap, cfg.glow, cfg.wspan, cfg.wfull, cfg.hide, cfg.tlock, cfg.local_vault, cfg.lmode, cfg.theme, cfg.bgstyle, cfg.sndpack, cfg.conv, cfg.acc_h, cfg.acc_s, cfg.acc_v, cfg.onboarded,
+          cfg.vault, cfg.sort, cfg.kind, cfg.interval, cfg.shuffle, cfg.volume, wsite_, cfg.ratings, wsort_, wq_, cfg.save_cat,
+          cfg.wpages, cfg.wsel, cfg.sounds, cfg.dbltap, cfg.glow, wspan_, cfg.wfull, cfg.hide, cfg.tlock, cfg.local_vault, cfg.lmode, cfg.theme, cfg.bgstyle, cfg.sndpack, cfg.conv, cfg.acc_h, cfg.acc_s, cfg.acc_v, cfg.onboarded,
           cfg.cmode, cfg.corient, cfg.canim, cfg.cdir, cfg.ctap, cfg.cdbl, cfg.cback, cfg.ifit, cfg.iorient, cfg.vfit, cfg.vorient, cfg.tscale, cfg.accpic, cfg.wsize, cfg.rear_l, cfg.rear_r, cfg.autorot, cfg.nodecor, cfg.notags);
   fprintf(f, "vplayer=%d\n", cfg.vsys);
   fprintf(f, "datediv=%d\nreader_light=%d,%d\nstreak=%d,%d,%d\n", cfg.datediv, cfg.rdim, cfg.rwarm, cfg.streak_day, cfg.streak_n, cfg.streak_best);
@@ -1393,6 +1430,7 @@ static void ask_big(int item) {
     pthread_mutex_lock(&mx); big_gen++; pthread_mutex_unlock(&mx);
     return;
   }
+  pthread_mutex_lock(&mx); // (the loader reads the ask under it: lost with the cache above, it raced)
   if (!big_prefetching) big_pref_item = -1; // (asked for to be shown: not one fetched ahead)
   big_gen++;
   big_ask.item = item;
@@ -3033,7 +3071,7 @@ static void draw_library(void) {
     { int sl = slot_of ? slot_of[i] : -1; if (t && sl >= 0 && sl < SLOTS && frame_no - slots[sl].at < 12) vita2d_draw_rectangle(x, y, cw, ch, with_alpha(SURF, (int)(255 * (1 - (frame_no - slots[sl].at) / 12.0f)))); } // (its picture just come: fading up from the loading card)
     if (ap < 1) vita2d_draw_rectangle(x - 4, y - 4, cw + 8, ch + 8, with_alpha(BG, (int)(255 * (1 - ap))));
     if (in.touching && in.tx >= x && in.tx < x + cw && in.ty >= y && in.ty < y + ch && lib_long_press_card(k)) { sel = k; }
-    if (hit((int)x, (int)y, (int)cw, (int)ch) && in.tap_y > TOP && in.tap_y < H - BAR) {
+    if (hit((int)x, (int)y, (int)cw, (int)ch) && in.tap_y > TOP && in.tap_y < (selecting ? H - BAR - 58 : H - BAR)) { // (choosing: not under its bar)
       sel = k;
       if (selecting) { picked[i] ^= 1; npicked += picked[i] ? 1 : -1; sfx(SFX_TOGGLE); }
       else { lib_open(k); in = saved_in; return; }
@@ -3175,11 +3213,26 @@ static void draw_library(void) {
 
   if (selecting) {
     // choosing many: ✕ (or a tap) picks, △ what to do with them, ○ done
+    // (a bar of its own: how many, and buttons a finger can reach: Delete, Actions, Done)
     char t[80];
-    snprintf(t, sizeof t, "%d chosen   \u2715 pick   \u25b3 actions   \u25cb done", npicked);
-    int w = text_w(15, t) + 30;
-    rrect(W / 2 - w / 2, H - BAR - 46, w, 34, 17, with_alpha(ACC, 235));
-    text_center(W / 2, H - BAR - 23, RGBA(20, 12, 16, 255), 15, t);
+    snprintf(t, sizeof t, "%d chosen", npicked);
+    int bw = 96, bh = 34, gap = 8, tw = text_w(15, t) + 24, w = tw + 3 * (bw + gap) + 8, bx = W / 2 - w / 2, by = H - BAR - 50;
+    rrect(bx, by - 4, w, bh + 8, 21, with_alpha(SURF2, 245));
+    text(bx + 14, by + 23, TEXT, 15, t);
+    const char *lab[3] = {"Delete", "Actions", "Done"};
+    for (int b = 0; b < 3; b++) {
+      int x = bx + tw + b * (bw + gap);
+      int on = b == 0 ? npicked > 0 : b == 1 ? npicked > 0 : 1;
+      rrect(x, by, bw, bh, 17, b == 0 ? with_alpha(RGBA(220, 70, 80, 255), on ? 255 : 90) : b == 1 ? with_alpha(ACC, on ? 255 : 90) : SURF);
+      text_center(x + bw / 2, by + 23, b == 2 ? TEXT : RGBA(20, 12, 16, 255), 15, lab[b]);
+      if (on && hit(x, by, bw, bh)) {
+        if (b == 0) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 8; delete_armed = 1; delete_armed_at = frame_no; } // (B_DELETE, armed: "Press again to delete them", one more tap)
+        else if (b == 1) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 0; delete_armed = 0; }
+        else in.pressed |= SCE_CTRL_CIRCLE;
+        in.tap = 0; open_now = 0;
+      }
+    }
+    text_center(W / 2, by - 12, FAINT, 12, "\u2715 or tap: pick  \u00b7  \u25b3 actions  \u00b7  \u25cb done");
     if (open_now && nshown) { int i = shown[sel]; picked[i] ^= 1; npicked += picked[i] ? 1 : -1; sfx(SFX_TOGGLE); }
     if ((in.pressed & SCE_CTRL_TRIANGLE) && npicked) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 0; delete_armed = 0; }
     if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); selecting = 0; if (picked) memset(picked, 0, vault.n + 1); npicked = 0; in.pressed &= ~SCE_CTRL_CIRCLE; }
@@ -5758,11 +5811,16 @@ int main(void) {
     PT("videos closed");
     // (a backup for the sleep callback: the wall clock jumped, but frames don't take seconds;
     //  looked at twice a second, not every frame)
+    // (and only when the app itself didn't run meanwhile: a frame that hung for seconds (the memory card
+    //  busy, a slow page) isn't a sleep; it put the PIN pad up in the middle of things)
     if (frame_no % 30 == 0) {
       static time_t last_wall;
+      static uint64_t last_run;
       time_t now_wall = time(NULL);
-      if (last_wall && now_wall - last_wall > 6) woke = 1;
-      last_wall = now_wall;
+      uint64_t now_run = sceKernelGetProcessTimeWide();
+      long long ran_s = last_run ? (long long)((now_run - last_run) / 1000000ull) : 0;
+      if (last_wall && now_wall - last_wall > 6 && now_wall - last_wall - ran_s > 6) woke = 1;
+      last_wall = now_wall; last_run = now_run;
     }
     if (going_away) {
       // (the PS button: nothing keeps playing behind the LiveArea, and nothing is left unsaved)
@@ -5784,7 +5842,15 @@ int main(void) {
       if (wv_vid) { video_close_later(wv_vid); wv_vid = NULL; }
       // (the Wi-Fi transfer's socket doesn't outlive a sleep: a fresh one)
       if (wf_run) { wf_stop(); wf_last[0] = 0; if (screen == S_WIFI) wf_start(); }
+#ifdef LV_TESTKIT
+      if (T.active) {} else // (a test running: it can't type the PIN, and would wait out its time behind it)
+#endif
       if (pin.on && pin.on_wake && screen != S_PIN) { slideshow = 0; pin_lock(screen == S_COVER ? cover_return : screen); }
+    }
+    { // (the photo Browser come to from elsewhere (the tabs, the Library): its own search back, not a video row's)
+      static int scr_prev = -1;
+      if (screen == S_WEB && scr_prev != S_WEB && scr_prev != S_WEBVIEW && scr_prev != S_VIDEOS && scr_prev != S_PIN && wq_hidden) { wq_unhide(); web_search(); }
+      scr_prev = screen;
     }
     if (pin_after_load && screen != S_UNLOCKING && load_state != 1 && frame_no >= splash_until) { pin_after_load = 0; pin_lock(screen); }
     // (a video playing, or a slideshow: the Vita doesn't dim or sleep)

@@ -1216,10 +1216,9 @@ static int peek_k = -1; static unsigned peek_at; // (a card held: its quick peek
 static int lib_long_press_card(int k) {
   // a finger held still on a card for half a second: its peek (big, over the grid; up opens it, down
   // its actions, let go closes it)
-  if (in.touching && !in.moved && frame_no - in.down_frame == 24 && k >= 0 && k < nshown && !selecting) {
-    sfx(SFX_OPEN); peek_k = k; peek_at = frame_no; in.moved = 1; return 1;
-  }
-  if (in.touching && !in.moved && frame_no - in.down_frame == 30 && k >= 0 && k < nshown) {
+  // (held: its actions straight away, Delete among them; the peek needed a drag down to reach them,
+  //  which nobody found)
+  if (in.touching && !in.moved && frame_no - in.down_frame == 24 && k >= 0 && k < nshown) {
     if (selecting) { picked[shown[k]] ^= 1; npicked += picked[shown[k]] ? 1 : -1; sfx(SFX_TOGGLE); return 1; }
     sfx(SFX_OPEN);
     quick_item = shown[k];

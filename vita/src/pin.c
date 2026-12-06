@@ -83,6 +83,10 @@ static void pin_set(const char *p, int decoy) {
 // The lock goes up: in front of the screen it's on (or before the vault opens, at start).
 static void pin_lock(int from) {
   if (!pin.on) return;
+  // (already up: it stays as it is, and where it goes back to stays too. Locked twice in one frame (a
+  //  wake and the start's lock), the pad was put "behind" itself: the right PIN opened the pad again)
+  if (screen == S_PIN) return;
+  if (from == S_PIN) from = -1;
   pin_return = from;
   pin_typed[0] = 0;
   pin_shown = frame_no; pin_ok_at = 0; pin_ok_kind = 0;
@@ -140,7 +144,7 @@ static void pin_finish(void) {
     pin.wrong = 0;
     pin_save();
   }
-  if (pin_return < 0) {
+  if (pin_return < 0 || pin_return == S_PIN) {
     // the app starting: now the vault (the one the LiveArea asked for, if it did)
     find_vaults();
     open_start_vault();

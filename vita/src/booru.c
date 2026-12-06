@@ -699,14 +699,14 @@ int lv_item_check(const LvSite *s, LvPost *post, const char *html) {
       const char *v = strstr(html, "property=\"og:video\" content=");
       if (v) attr(v, v + strlen(v), "content=", mp4, sizeof mp4);
     } else {
-      // (its 480p copy, next to the one for phones: .../flv/0807/38331/mobile.mp4 -> 480p.mp4; if that
-      //  isn't there, lv_video_fallback goes back to mobile.mp4)
+      // (the copy for phones, .../flv/0329/38347/mobile.mp4: about two thirds of the 480p one's size
+      //  (69 MB against 106 for a 25-minute episode), so it's here and playing that much sooner)
       const char *m = strstr(html, "/mobile.mp4");
       if (m) {
         const char *b = m;
         while (b > html && b[-1] != '"' && b[-1] != '\'' && b[-1] != ' ' && b - html > 0 && m - b < 500) b--;
         size_t n = (size_t)(m - b);
-        if (n + 10 < sizeof mp4) { memcpy(mp4, b, n); memcpy(mp4 + n, "/480p.mp4", 10); }
+        if (n + 12 < sizeof mp4) { memcpy(mp4, b, n); memcpy(mp4 + n, "/mobile.mp4", 12); }
       }
     }
     if (strncmp(mp4, "http", 4)) return 0;
