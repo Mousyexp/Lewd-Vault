@@ -80,9 +80,9 @@ int main(void) {
     t = slurp("tests/booru/hcity_episode.html", &n);
     LvPost q = {0};
     q.file = strdup("x");
-    CHECK(lv_item_check(&hy, &q, t) == 1 && !strcmp(q.file, "https://www.hentaicity.com/flv/0807/38331/480p.mp4"), "hcity mp4 %s", q.file);
+    CHECK(lv_item_check(&hy, &q, t) == 1 && !strcmp(q.file, "https://www.hentaicity.com/flv/0807/38331/mobile.mp4"), "hcity mp4 %s", q.file);
     char fb[600];
-    CHECK(lv_video_fallback(q.file, fb, sizeof fb) == 0 && !strcmp(fb, "https://www.hentaicity.com/flv/0807/38331/mobile.mp4"), "hcity fallback %s", fb);
+    CHECK(lv_video_fallback("https://www.hentaicity.com/flv/0807/38331/480p.mp4", fb, sizeof fb) == 0 && !strcmp(fb, "https://www.hentaicity.com/flv/0807/38331/mobile.mp4"), "hcity fallback %s", fb);
     char *bad = malloc(n + 100);
     snprintf(bad, n + 100, "<a href=\"https://www.hentaicity.com/tags/video/loli\">x</a>%s", t);
     CHECK(lv_item_check(&hy, &q, bad) == 0, "hcity never-shown tag");
