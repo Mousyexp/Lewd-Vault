@@ -10,7 +10,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 prefix="$here/deps/ffmpeg"
 ver=9.0.2
 sha=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
-[ -f "$prefix/lib/libavformat.a" ] && [ "$(cat "$prefix/.ver" 2>/dev/null)" = "$ver-mov1" ] && { echo "FFmpeg $ver (with mov) already built"; exit 0; }
+[ -f "$prefix/lib/libavformat.a" ] && [ "$(cat "$prefix/.ver" 2>/dev/null)" = "$ver-mov2" ] && { echo "FFmpeg $ver (with mov/h264) already built"; exit 0; }
 : "${VITASDK:?VITASDK is not set}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -22,17 +22,17 @@ cd "$work/ffmpeg-$ver"
   --enable-cross-compile --cross-prefix="$VITASDK/bin/arm-vita-eabi-" \
   --disable-shared --disable-runtime-cpudetect --disable-armv5te --disable-programs --disable-doc --disable-network \
   --enable-libmp3lame --disable-everything \
-  --enable-decoder=aac,adpcm_ima_qt,alac,ape,ac3,cinepak,flac,mp3,mpeg4,opus,pcm_s16le,pcm_s24le,pcm_s32le,pcm_s8,pcm_u8,svq1,tta,vorbis,wmalossless,wavpack \
-  --enable-demuxer=aac,ac3,aiff,ape,asf,avi,caf,cine,flac,matroska,mov,mp3,pcm_s16le,pcm_s24le,pcm_s32le,pcm_s8,pcm_u8,ogg,tta,wav,wv \
+  --enable-decoder=aac,adpcm_ima_qt,alac,ape,ac3,cinepak,flac,h264,mp3,mpeg4,opus,pcm_s16le,pcm_s24le,pcm_s32le,pcm_s8,pcm_u8,svq1,tta,vorbis,wmalossless,wavpack \
+  --enable-demuxer=aac,ac3,aiff,ape,asf,avi,caf,cine,flac,flv,matroska,mov,mp3,mpegts,pcm_s16le,pcm_s24le,pcm_s32le,pcm_s8,pcm_u8,ogg,tta,wav,wv \
   --enable-muxer=aac,ac3,aiff,ape,asf,avi,caf,flac,matroska,mp3,mp4,m4a,pcm_s16le,pcm_s24le,pcm_s32le,pcm_s8,pcm_u8,ogg,opus,tta,wav,webm,wv \
   --enable-encoder=aac,alac,ape,ac3,flac,libmp3lame,mpeg4,opus,pcm_s16le,pcm_s24le,pcm_s32le,pcm_s8,pcm_u8,tta,vorbis,wmalossless,wavpack \
   --enable-parser=aac,ac3,flac,h263,h264,mpeg4video,mpegaudio,opus,vorbis \
   --enable-protocol=file --enable-static --enable-small --disable-debug \
-  --arch=armv7-a --cpu=cortex-a9 --disable-armv6t2 --target-os=none \
+  --arch=armv7-a --cpu=cortex-a9 --enable-neon --disable-armv6t2 --target-os=none \
   --extra-cflags=" -std=gnu11 -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wl,-q -O2 -ftree-vectorize -fomit-frame-pointer -ffast-math -D_BSD_SOURCE" \
   --extra-ldflags=" -L$VITASDK/lib " --extra-libs=-lmpg123 \
   --disable-bzlib --disable-iconv --disable-lzma --disable-sdl2 --disable-securetransport --disable-xlib --enable-pthreads >/dev/null
 make -j"$(nproc)" >/dev/null
 make install >/dev/null
-echo "$ver-mov1" > "$prefix/.ver"
-echo "FFmpeg $ver with the mov reader: $prefix"
+echo "$ver-mov2" > "$prefix/.ver"
+echo "FFmpeg $ver with mov+h264: $prefix"

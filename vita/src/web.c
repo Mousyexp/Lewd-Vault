@@ -61,15 +61,16 @@ static int nwdone;
 
 // the full view's job: a sample to fetch, or a save to prepare
 static struct {
-  int post, gen, save, vgen, full, hires;
+  int post, gen, save, vgen, full, hires, site;
   uint8_t *raw; // (a save: the sample's bytes, handed over; a video's are in its file; hires: a copy)
   size_t rawn;
   char cat[64];
   int nsfw, stars, notags; // (a save: the level, the stars, and 1 to leave the site's tags off; -1 level: from the rating)
-} big_job = {-1, 0, 0, 0, 0, 0, NULL, 0, "", -1, 5, 0};
+} big_job = {-1, 0, 0, 0, 0, 0, 0, NULL, 0, "", -1, 5, 0};
 // the search a page is for, copied when asked (the settings may change while it loads)
 static struct { int site, ratings, sort, span; char q[128], key[200], hidden[512]; } job_q;
 static int saving;
+static volatile int save_inflight;
 static const char *save_category(void);
 
 // ---------- what's kept: recent searches, bookmarks, hidden tags, account keys ----------
@@ -216,6 +217,7 @@ static int is_saved(const LvPost *p) {
   return ans;
 }
 static void saved_add(const char *src) {
+  if (!src || !src[0]) return;
   if (nsaved == capsaved) {
     unsigned long long *ns = realloc(saved_src, (capsaved * 2 + 16) * sizeof *ns);
     if (!ns) return;
@@ -494,25 +496,48 @@ static void *preview_main(void *arg) {
   return NULL;
 }
 
+static char *sdup0(const char *s) { return strdup(s ? s : ""); }
+static void push_wdone_locked(WDone *d) {
+  if (nwdone < 24) { wdone[nwdone++] = *d; return; }
+  if (d->kind != WD_PREVIEW) {
+    for (int k = 0; k < nwdone; k++) {
+      if (wdone[k].kind == WD_PREVIEW) {
+        if (wdone[k].gen == wgen && wdone[k].post >= 0 && wdone[k].post < nposts) wstate[wdone[k].post] = 0;
+        free(wdone[k].px.rgba); free(wdone[k].a); free(wdone[k].b);
+        memmove(wdone + k, wdone + k + 1, (nwdone - k - 1) * sizeof *wdone);
+        wdone[nwdone - 1] = *d;
+        return;
+      }
+    }
+  }
+  free(d->px.rgba); free(d->a); free(d->b);
+  if (d->kind == WD_SAVE) { free((char *)d->nw.tags); free((char *)d->nw.source); }
+}
+
 static void post_copy(const LvPost *s, LvPost *d) {
   *d = *s;
-  d->preview = strdup(s->preview); d->sample = strdup(s->sample); d->file = strdup(s->file);
-  d->page = strdup(s->page); d->source = strdup(s->source); d->tags = strdup(s->tags);
+  d->preview = sdup0(s->preview); d->sample = sdup0(s->sample); d->file = sdup0(s->file);
+  d->page = sdup0(s->page); d->source = sdup0(s->source); d->tags = sdup0(s->tags);
 }
 
 // A save: the file as the Vita wants it, and a card-sized thumbnail.
 static void prepare_save(LvHttp *h, const LvPost *p, uint8_t *raw, size_t rawn, WDone *d, int full) {
-  int video = lv_post_is_video(p), gif = !strcmp(p->ext, "gif");
+  int video = lv_post_is_video(p), gif = p->ext[0] && !strcmp(p->ext, "gif");
   int w = 0, hh = 0;
+  if (!video && (!raw || !rawn)) {
+    snprintf(d->err, sizeof d->err, "The picture didn't download");
+    free(raw);
+    return;
+  }
   if (video || gif) {
     // as it is (the Vita can't make these smaller; a video straight from its file); the thumbnail
     // from the preview
     d->a = raw; d->an = rawn; raw = NULL;
-    snprintf(d->ext, sizeof d->ext, "%s", p->ext);
+    snprintf(d->ext, sizeof d->ext, "%s", p->ext[0] ? p->ext : (video ? "mp4" : "gif"));
     d->w = p->width; d->h = p->height;
     uint8_t *b = NULL;
     size_t n = 0;
-    if (lv_http_get(h, p->preview, &b, &n, 4 * 1024 * 1024, NULL, NULL, NULL) == 200) {
+    if (p->preview && p->preview[0] && lv_http_get(h, p->preview, &b, &n, 4 * 1024 * 1024, NULL, NULL, NULL) == 200) {
       LvPixels px;
       int cw, ch;
       cover_size(b, n, &cw, &ch);
@@ -527,7 +552,8 @@ static void prepare_save(LvHttp *h, const LvPost *p, uint8_t *raw, size_t rawn, 
   if (full) {
     // the original as it is, its own format (the PC opens it at its full size)
     d->a = raw; d->an = rawn; d->w = w; d->h = hh; raw = NULL;
-    snprintf(d->ext, sizeof d->ext, "%s", !strcmp(p->ext, "jpeg") ? "jpg" : p->ext);
+    const char *ext = p->ext[0] ? p->ext : "jpg";
+    snprintf(d->ext, sizeof d->ext, "%s", !strcmp(ext, "jpeg") ? "jpg" : ext);
   } else if (lv_jpeg_size(raw, rawn, &w, &hh) && w <= mw && hh <= mh) {
     // a JPEG that fits: kept byte for byte (no second compression)
     d->a = raw; d->an = rawn; d->w = w; d->h = hh; raw = NULL;
@@ -542,10 +568,12 @@ static void prepare_save(LvHttp *h, const LvPost *p, uint8_t *raw, size_t rawn, 
   // the thumbnail: the picture again, decoded straight to card size
   const uint8_t *src = d->a;
   size_t srcn = d->an;
-  LvPixels tp;
-  int cw, ch;
-  cover_size(src, srcn, &cw, &ch);
-  if (lv_decode(src, srcn, cw, ch, &tp) == 0) { d->b = lv_encode_jpeg(&tp, 85, &d->bn); d->tw = tp.w; d->th = tp.h; free(tp.rgba); }
+  if (src && srcn) {
+    LvPixels tp;
+    int cw, ch;
+    cover_size(src, srcn, &cw, &ch);
+    if (lv_decode(src, srcn, cw, ch, &tp) == 0) { d->b = lv_encode_jpeg(&tp, 85, &d->bn); d->tw = tp.w; d->th = tp.h; free(tp.rgba); }
+  }
   free(raw);
 }
 
@@ -569,15 +597,17 @@ static long long free_room(const char *root) {
 }
 
 // The save's files, written here on the save thread: the vault is locked only while it's touched.
-static int save_nsfw = -1, save_stars = 5, save_notags; // (the save being written: its choices)
-static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char *cat) {
-  int video = lv_post_is_video(post), gif = !strcmp(post->ext, "gif");
-  snprintf(d->name, sizeof d->name, "%s %lld.%s", LV_SITES[job_q.site].name, post->id, d->ext);
-  snprintf(d->cat, sizeof d->cat, "%s", cat);
+static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char *cat, int nsfw, int stars, int notags, int site_idx) {
+  int video = lv_post_is_video(post), gif = post->ext[0] && !strcmp(post->ext, "gif");
+  const char *sname = (site_idx >= 0 && site_idx < LV_NSITES) ? LV_SITES[site_idx].name : "web";
+  snprintf(d->name, sizeof d->name, "%s %lld.%s", sname, post->id, d->ext[0] ? d->ext : "jpg");
+  snprintf(d->cat, sizeof d->cat, "%s", cat && cat[0] ? cat : sname);
   now_iso(d->when, sizeof d->when);
   int ri = post->rating == LV_R_EXPLICIT ? 3 : post->rating == LV_R_QUESTIONABLE ? 2 : post->rating == LV_R_SENSITIVE ? 1 : 0;
-  LvNew nw = {.name = d->name, .category = d->cat, .kind = video ? "video" : gif ? "gif" : "image", .tags = save_notags ? "" : post->tags,
-              .source = post->page, .added = d->when, .nsfw = save_nsfw >= 0 ? save_nsfw : RATING_NSFW[ri], .quality = save_stars, .width = d->w, .height = d->h,
+  const char *ptags = (notags || !post->tags) ? "" : post->tags;
+  const char *ppage = post->page ? post->page : "";
+  LvNew nw = {.name = d->name, .category = d->cat, .kind = video ? "video" : gif ? "gif" : "image", .tags = ptags,
+              .source = ppage, .added = d->when, .nsfw = nsfw >= 0 ? nsfw : RATING_NSFW[ri], .quality = stars, .width = d->w, .height = d->h,
               .from = d->a ? NULL : video_path};
   saver_flush(); // (a rewrite of index.csv waiting to be written goes first: this appends to it)
   size_t need = d->a ? d->an : 0;
@@ -598,10 +628,10 @@ static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char 
   int r = lv_vault_add_files(&vault, &nw, d->a, d->an, d->ext, d->b, d->bn, d->tw, d->th, &d->added, &why);
   pthread_mutex_unlock(&vmx);
   if (r != 0) { snprintf(d->err, sizeof d->err, "%s", why ? why : "It couldn't be saved"); return; }
-  // what the loaded vault needs, kept with the result (the post's strings go with it)
+  // what the loaded vault needs, kept on the result without pointing at this frame's stack
   d->nw = nw;
-  d->nw.name = d->name; d->nw.category = d->cat; d->nw.added = d->when;
-  d->nw.tags = strdup(save_notags ? "" : post->tags); d->nw.source = strdup(post->page);
+  d->nw.name = NULL; d->nw.category = NULL; d->nw.added = NULL; d->nw.from = NULL; d->nw.collection = NULL;
+  d->nw.tags = sdup0(ptags); d->nw.source = sdup0(ppage);
   d->vgen = vgen_asked;
 }
 
@@ -630,25 +660,31 @@ static void *sample_main(void *arg) {
       free(b);
       continue;
     }
-    int p = big_job.post, gen = big_job.gen, save = big_job.save, vgen_asked = big_job.vgen, full = big_job.full, hires = big_job.hires;
+    int p = big_job.post, gen = big_job.gen, save = big_job.save, vgen_asked = big_job.vgen, full = big_job.full, hires = big_job.hires, site_asked = big_job.site;
     big_job.hires = 0;
     char cat[64];
     snprintf(cat, sizeof cat, "%s", big_job.cat);
-    save_nsfw = big_job.nsfw; save_stars = big_job.stars; save_notags = big_job.notags;
+    int req_nsfw = big_job.nsfw, req_stars = big_job.stars, req_notags = big_job.notags;
     uint8_t *raw = big_job.raw;
     size_t rawn = big_job.rawn;
     big_job.post = -1;
     big_job.raw = NULL;
     LvPost post;
-    int have = p < nposts;
+    int have = p >= 0 && p < nposts;
     if (have) post_copy(&posts[p], &post);
-    int site_of_post = have && post.site1 > 0 && post.site1 <= LV_NSITES ? post.site1 - 1 : job_q.site;
+    int base_site = (site_asked >= 0 && site_asked < LV_NSITES) ? site_asked : job_q.site;
+    int site_of_post = have && post.site1 > 0 && post.site1 <= LV_NSITES ? post.site1 - 1 : base_site;
     int site_kind = site_of_post >= 0 && site_of_post < LV_NSITES ? LV_SITES[site_of_post].kind : -1;
     int kvs = site_kind == BK_KVS || site_kind == BK_XV; // (a video whose MP4 is named on its page)
     big_cancel = 0;
-    big_progress = 0;
+    lv_http_progress_reset(&big_progress);
     pthread_mutex_unlock(&wmx);
-    if (!have || (save && gen != wgen)) { free(raw); if (save) { pthread_mutex_lock(&wmx); saving = 0; pthread_mutex_unlock(&wmx); } if (have) { free(post.preview); free(post.sample); free(post.file); free(post.page); free(post.source); free(post.tags); } continue; }
+    if (!have || (save && gen != wgen)) {
+      free(raw);
+      if (save) { pthread_mutex_lock(&wmx); save_inflight = 0; saving = 0; pthread_mutex_unlock(&wmx); }
+      if (have) { free(post.preview); free(post.sample); free(post.file); free(post.page); free(post.source); free(post.tags); }
+      continue;
+    }
     WDone d;
     memset(&d, 0, sizeof d);
     d.post = p;
@@ -666,26 +702,34 @@ static void *sample_main(void *arg) {
       if (!ok) {
         d.kind = save ? WD_SAVE : WD_SAMPLE;
         snprintf(d.err, sizeof d.err, "%s", nev ? "Not shown (its tags)" : err && err[0] ? err : "The video's page couldn't be read");
-        if (save) { pthread_mutex_lock(&wmx); saving = 0; pthread_mutex_unlock(&wmx); }
         free(post.preview); free(post.sample); free(post.file); free(post.page); free(post.source); free(post.tags);
         free(raw);
         pthread_mutex_lock(&wmx);
-        if (nwdone < 24) wdone[nwdone++] = d;
+        if (save) save_inflight = 0;
+        push_wdone_locked(&d);
         pthread_mutex_unlock(&wmx);
         continue;
       }
     }
     if (save) {
       d.kind = WD_SAVE;
-      // (saved from the grid: nothing downloaded yet, the picture's sample fetched here first)
-      if (!raw && !lv_post_is_video(&post) && post.sample) {
-        uint8_t *b = NULL;
-        size_t n = 0;
-        if (lv_http_get(h, post.sample, &b, &n, 32u * 1024 * 1024, &big_cancel, &big_progress, NULL) == 200 && n) { raw = b; rawn = n; }
-        else free(b);
+      // (saved from the grid: nothing downloaded yet, the picture's sample fetched here first, falling back on 4xx)
+      if (!raw && !lv_post_is_video(&post)) {
+        const char *urls[3] = {post.sample, post.file, post.preview};
+        int st = -1;
+        for (int u = 0; u < 3 && !raw && !big_cancel; u++) {
+          if (!urls[u] || !urls[u][0]) continue;
+          if (u > 0 && urls[0] && !strcmp(urls[u], urls[0])) continue;
+          uint8_t *b = NULL;
+          size_t n = 0;
+          st = lv_http_get(h, urls[u], &b, &n, 32u * 1024 * 1024, &big_cancel, &big_progress, NULL);
+          if (st == 200 && n) { raw = b; rawn = n; }
+          else { free(b); if (u == 0 && (st < 400 || st >= 500)) break; }
+        }
+        if (!raw) snprintf(d.err, sizeof d.err, "%s", big_cancel ? "Cancelled" : "The picture didn't download");
       }
       // full size: the original instead of the sample (pictures; GIFs and videos are whole anyway)
-      if (full && !lv_post_is_video(&post) && strcmp(post.ext, "gif") && strcmp(post.file, post.sample)) {
+      if (!d.err[0] && !big_cancel && full && !lv_post_is_video(&post) && strcmp(post.ext, "gif") && post.file[0] && strcmp(post.file, post.sample)) {
         uint8_t *b = NULL;
         size_t n = 0;
         const char *err = NULL;
@@ -696,13 +740,13 @@ static void *sample_main(void *arg) {
       //  The slot's file could be another video's, or cut short by a swipe: copied, that was a wrong
       //  or broken file in the vault)
       char save_tmp[256] = "";
-      if (lv_post_is_video(&post)) {
+      if (!d.err[0] && !big_cancel && lv_post_is_video(&post)) {
         int okslot = -1;
         for (int s2 = 0; s2 < 2; s2++) if (slot_post[s2] == p && slot_gen[s2] == (unsigned)gen && dl_grow[s2].done && !dl_grow[s2].failed) okslot = s2;
         if (okslot >= 0) snprintf(video_path, sizeof video_path, "%s", dl_path[okslot]);
         else {
           LvGrow tg; memset(&tg, 0, sizeof tg);
-          snprintf(save_tmp, sizeof save_tmp, DATA "/saving.%s", post.ext);
+          snprintf(save_tmp, sizeof save_tmp, DATA "/saving.%s", post.ext[0] ? post.ext : "mp4");
           big_cancel = 0;
           const char *err = NULL;
           int st = lv_http_stream_file(h, post.file, save_tmp, 1536u * 1024 * 1024, &big_cancel, &big_progress, &tg.have, &tg.total, &err);
@@ -710,8 +754,10 @@ static void *sample_main(void *arg) {
           else snprintf(d.err, sizeof d.err, "%s", big_cancel ? "The save was stopped" : err && err[0] ? err : "The video didn't download");
         }
       }
+      if (!d.err[0] && big_cancel) snprintf(d.err, sizeof d.err, "Cancelled");
       if (!d.err[0]) prepare_save(h, &post, raw, rawn, &d, full);
-      if (!d.err[0]) write_save(&post, &d, vgen_asked, cat);
+      else { free(raw); raw = NULL; }
+      if (!d.err[0]) write_save(&post, &d, vgen_asked, cat, req_nsfw, req_stars, req_notags, site_of_post);
       if (save_tmp[0]) { sceIoRemove(save_tmp); video_path[0] = 0; }
       // (the file is on the card now: its bytes needn't wait in memory)
       free(d.a); d.a = NULL;
@@ -793,8 +839,8 @@ static void *sample_main(void *arg) {
     }
     free(post.preview); free(post.sample); free(post.file); free(post.page); free(post.source); free(post.tags);
     pthread_mutex_lock(&wmx);
-    if (nwdone < 24) wdone[nwdone++] = d;
-    else { free(d.px.rgba); free(d.a); free(d.b); }
+    if (save) save_inflight = 0;
+    push_wdone_locked(&d);
     pthread_mutex_unlock(&wmx);
   }
   lv_http_free(h);
@@ -858,8 +904,15 @@ static void web_search(void) {
   list_cancel = 1;
   prev_cancel[0] = prev_cancel[1] = 1; // (the previews being fetched for the old search: dropped)
   free(pf_raw); pf_raw = NULL; pf_post = -1; pf_want = -1; pf_cancel = 1; // (and a picture fetched ahead)
-  for (int k = 0; k < nwdone; k++) { free(wdone[k].px.rgba); free(wdone[k].a); free(wdone[k].b); }
-  nwdone = 0;
+  int keep = 0;
+  for (int k = 0; k < nwdone; k++) {
+    if (wdone[k].kind == WD_SAVE) {
+      wdone[keep++] = wdone[k];
+    } else {
+      free(wdone[k].px.rgba); free(wdone[k].a); free(wdone[k].b);
+    }
+  }
+  nwdone = keep;
   nwwant = 0;
   if (page_ready.ready) { lv_posts_free(page_ready.posts, page_ready.count); page_ready.ready = 0; page_ready.posts = NULL; }
   lv_posts_free(posts, nposts);
@@ -1016,6 +1069,7 @@ static void wv_drop(void) {
   if (wv_vid && wv_vid_post >= 0 && wv_vid_post < nposts && wv_resume_to < 0)
     wres_note(wres_key(&posts[wv_vid_post]), lv_video_pos(wv_vid), lv_video_duration(wv_vid));
   wv_resume_to = -1;
+  video_open_cancel();
   if (wv_vid) { video_close_later(wv_vid); wv_vid = NULL; }
   wv_vid_post = -1;
   if (wv_gif) { gif_play_close(wv_gif); wv_gif = NULL; }
@@ -1052,7 +1106,7 @@ static void wv_show(int k) {
 // What's being saved and what was, newest first: its preview, its name, how big, how fast, and a
 // progress pill while it comes. The same size as the Library's tags pane. A tap beside it, the arrow,
 // a swipe right or ○ close it.
-typedef struct { char name[96], site[40]; int post; unsigned gen; int state; int64_t have, total; float speed; unsigned t0, t1; char why[80]; } DlItem;
+typedef struct { char name[96], site[40]; int post; unsigned gen; int state; int64_t have, total, seen_have, last_have; float speed; unsigned t0, t1, moved_at, last_at; char why[80]; } DlItem;
 #define DL_MAX 20
 static DlItem dls[DL_MAX];
 static int ndl;
@@ -1061,6 +1115,7 @@ static float dlp_t, dlp_scroll;
 static void ev_notice(const char *ic, unsigned col, const char *fmt, ...);
 static void dl_begin(int post) {
   if (post < 0 || post >= nposts) return;
+  lv_http_progress_reset(&big_progress);
   memmove(dls + 1, dls, (DL_MAX - 1) * sizeof *dls);
   if (ndl < DL_MAX) ndl++;
   DlItem *d = &dls[0];
@@ -1070,7 +1125,7 @@ static void dl_begin(int post) {
   snprintf(d->name, sizeof d->name, "%s", f && f[1] ? f + 1 : pp->page ? pp->page : "a post");
   d->name[strcspn(d->name, "?#")] = 0;
   snprintf(d->site, sizeof d->site, "%s", LV_SITES[pp->site1 > 0 && pp->site1 <= LV_NSITES ? pp->site1 - 1 : cfg.site].name);
-  d->post = post; d->gen = wgen; d->t0 = frame_no;
+  d->post = post; d->gen = wgen; d->t0 = d->moved_at = d->last_at = frame_no;
   ev_notice("save", ACC, "Download started: %.40s", d->name);
 }
 static void dl_end(int ok, const char *why) {
@@ -1087,22 +1142,23 @@ static void dlq_next(void);
 static void dl_cancel(void);
 static void dl_tick(void) {
   if (!ndl || dls[0].state) { dlq_next(); return; }
-  if (!saving) { dls[0].state = 2; dls[0].t1 = frame_no; return; } // (nothing behind it any more: ended)
-  { static int64_t seen; static unsigned moved_at; // (no new bytes for a minute: given up, the next one goes)
-    if (dls[0].have != seen) { seen = dls[0].have; moved_at = frame_no; }
-    else if (frame_no - moved_at > 3600) { dl_cancel(); snprintf(dls[0].why, sizeof dls[0].why, "It stopped coming"); return; } }
+  if (!saving && !save_inflight) { dls[0].state = 2; dls[0].t1 = frame_no; return; } // (nothing behind it any more: ended)
+  DlItem *d = &dls[0];
   int64_t now = 0, total = 0;
   lv_http_progress_bytes(&big_progress, &now, &total);
-  static int64_t last;
-  static unsigned last_at;
-  DlItem *d = &dls[0];
-  if (now < d->have) last = now; // (another transfer behind the same pointer: from its start)
-  if (frame_no - last_at >= 30) {
-    float sp = (float)(now - last) * 60.0f / (float)(frame_no - last_at ? frame_no - last_at : 1);
+  if (now < d->last_have) d->last_have = now; // (another transfer behind the same pointer: from its start)
+  if (frame_no - d->last_at >= 30) {
+    float sp = (float)(now - d->last_have) * 60.0f / (float)(frame_no - d->last_at ? frame_no - d->last_at : 1);
     d->speed = d->speed > 0 ? d->speed * 0.6f + sp * 0.4f : sp;
-    last = now; last_at = frame_no;
+    d->last_have = now; d->last_at = frame_no;
   }
   d->have = now; if (total > 0) d->total = total;
+  if (d->have != d->seen_have) { d->seen_have = d->have; d->moved_at = frame_no; }
+  else if ((d->have > 0 && frame_no - d->moved_at > 3600) || (d->have == 0 && frame_no - d->moved_at > 5400)) {
+    dl_cancel();
+    snprintf(d->why, sizeof d->why, "It stopped coming");
+    return;
+  }
 }
 static void fmt_bytes(int64_t b, char *o, size_t n) {
   if (b >= 1024 * 1024) snprintf(o, n, "%.1f MB", b / 1048576.0);
@@ -1113,7 +1169,7 @@ static int dl_going(void) { return ndl && !dls[0].state; }
 static int dlq[16], ndlq, dlq_gen;
 static void grid_save(int k);
 static void dlq_next(void) {
-  while (ndlq && !saving) { int k = dlq[0]; ndlq--; memmove(dlq, dlq + 1, ndlq * sizeof *dlq); if (dlq_gen == wgen) grid_save(k); }
+  while (ndlq && !saving && !save_inflight) { int k = dlq[0]; ndlq--; memmove(dlq, dlq + 1, ndlq * sizeof *dlq); if (dlq_gen == wgen) grid_save(k); }
 }
 static void dl_cancel(void) { // (the one going, stopped: ✕ in the pane)
   if (!dl_going()) return;
@@ -1223,7 +1279,7 @@ static int wv_similar(const LvPost *p);
 // (a save from the grid: the same job as the full view's, the picture fetched by the save itself)
 static void grid_save(int k) {
   if (k < 0 || k >= nposts) return;
-  if (saving) { // (one going: this one waits its turn)
+  if (saving || save_inflight) { // (one going: this one waits its turn)
     if (ndlq < 16 && !is_saved(&posts[k]) && !lv_post_is_video(&posts[k])) { if (!ndlq) dlq_gen = wgen; if (dlq_gen == wgen) { dlq[ndlq++] = k; sfx(SFX_TICK); say("Queued: it saves after the one going"); } }
     return;
   }
@@ -1234,11 +1290,13 @@ static void grid_save(int k) {
   saving = 1;
   dl_begin(k);
   pthread_mutex_lock(&wmx);
+  save_inflight = 1;
   big_job.post = k;
   big_job.gen = wgen;
   big_job.save = 1;
   big_job.vgen = vgen;
   big_job.full = cfg.wfull;
+  big_job.site = (pp->site1 > 0 && pp->site1 <= LV_NSITES) ? pp->site1 - 1 : job_q.site;
   snprintf(big_job.cat, sizeof big_job.cat, "%s", sw_cat[0] ? sw_cat : save_category());
   big_job.nsfw = sw_nsfw; big_job.stars = sw_stars; big_job.notags = sw_notags;
   big_job.raw = NULL;
@@ -1312,7 +1370,7 @@ static int draw_qm(float scroll) {
 // (the save page's choices: sw_nsfw, sw_stars, sw_notags, sw_cat, declared above)
 static void wv_save(void) {
   if (wv >= nposts) return;
-  if (saving) { grid_save(wv); return; } // (one going: queued)
+  if (saving || save_inflight) { grid_save(wv); return; } // (one going: queued)
   if (is_saved(&posts[wv])) { sfx(SFX_ERROR); say("Already in your vault"); return; }
   if (!loaded_vault) { say("Open a vault first"); return; }
   int video = lv_post_is_video(&posts[wv]);
@@ -1320,11 +1378,13 @@ static void wv_save(void) {
   saving = 1;
   dl_begin(wv);
   pthread_mutex_lock(&wmx);
+  save_inflight = 1;
   big_job.post = wv;
   big_job.gen = wgen;
   big_job.save = 1;
   big_job.vgen = vgen;
   big_job.full = cfg.wfull;
+  big_job.site = (posts[wv].site1 > 0 && posts[wv].site1 <= LV_NSITES) ? posts[wv].site1 - 1 : job_q.site;
   snprintf(big_job.cat, sizeof big_job.cat, "%s", sw_cat[0] ? sw_cat : save_category());
   big_job.nsfw = sw_nsfw; big_job.stars = sw_stars; big_job.notags = sw_notags;
   big_job.raw = wv_raw; // (handed over: the full view doesn't need them once shown)
@@ -1393,7 +1453,7 @@ static void web_take_results(void) {
   // (at most six a frame, two while the grid is flung fast: the rest the next)
   int wcap = fabsf(wscroll_v) > 30 ? 2 : 6;
   int n = nwdone < wcap ? nwdone : wcap;
-  WDone got[24];
+  static WDone got[24];
   memcpy(got, wdone, n * sizeof *got);
   memmove(wdone, wdone + n, (nwdone - n) * sizeof *wdone);
   nwdone -= n;
@@ -1439,11 +1499,8 @@ static void web_take_results(void) {
           else snprintf(wv_err, sizeof wv_err, "This GIF couldn't be played: its preview is shown");
         }
         if (wv < nposts && lv_post_is_video(&posts[wv]) && !d->err[0] && !wv_vid) { // (not if it's already playing as it came)
-          make_room(32u << 20); // (a player: room first)
-          wv_vid = lv_video_open(video_path, NULL, 1);
-          LOG("video open %s %dx%d %s -> %p\n", posts[wv].ext, posts[wv].width, posts[wv].height, video_path, (void *)wv_vid);
-          if (wv_vid) { lv_video_set_volume(wv_vid, cfg.volume * 32768 / 100); wv_vid_post = wv; wres_arm(); }
-          else snprintf(wv_err, sizeof wv_err, "This video can't be played on the Vita (it can still be saved)");
+          LOG("video open async %s %dx%d %s\n", posts[wv].ext, posts[wv].width, posts[wv].height, video_path);
+          web_video_open_async(video_path, wv, 0);
         }
         // (asked to be made available offline while it came: the save page, now it's all here)
         if (fav_offline_next == wv + 1 && !d->err[0]) { fav_offline_next = 0; wv_offline(); } // (480p, or refused)
@@ -1454,6 +1511,14 @@ static void web_take_results(void) {
       dl_end(!d->err[0] && d->added.uid[0], d->err[0] ? d->err : NULL);
       if (d->err[0] || !d->added.uid[0]) { sfx(SFX_ERROR); say(d->err[0] ? d->err : "It couldn't be saved"); }
       else if (d->vgen == vgen && loaded_vault) {
+        // Re-point LvNew's fixed buffers at d (sample_main's stack copy is gone by now).
+        d->nw.name = d->name;
+        d->nw.category = d->cat;
+        d->nw.added = d->when;
+        d->nw.from = NULL;
+        d->nw.collection = NULL;
+        if (!d->nw.tags) d->nw.tags = sdup0("");
+        if (!d->nw.source) d->nw.source = sdup0("");
         // on the card already (the save thread wrote it): now into the loaded vault
         int before = vault.n;
         pthread_mutex_lock(&vmx);
@@ -1467,8 +1532,8 @@ static void web_take_results(void) {
         sfx(SFX_SAVED);
         say(m);
       }
-      free((char *)d->nw.tags);
-      free((char *)d->nw.source);
+      free((char *)d->nw.tags); d->nw.tags = NULL;
+      free((char *)d->nw.source); d->nw.source = NULL;
     }
     free(d->px.rgba);
     free(d->a);
@@ -3637,14 +3702,30 @@ static void draw_webview(void) {
     }
   }
   LvPost *p = &posts[wv];
+  if (vopen_ready && vopen_ready_web && !wv_vid) {
+    pthread_mutex_lock(&cmx);
+    if (vopen_ready && vopen_ready_web && vopen_ready_gen == vopen_gen && vopen_ready_post == wv) {
+      wv_vid = vopen_ready; vopen_ready = NULL;
+      wv_vid_post = wv;
+      lv_video_set_volume(wv_vid, cfg.volume * 32768 / 100);
+      wres_arm();
+    }
+    pthread_mutex_unlock(&cmx);
+  }
+  if (!wv_vid && !wv_err[0] && vopen_fail_gen == vopen_gen && vopen_fail_web)
+    snprintf(wv_err, sizeof wv_err, "This video can't be played on the Vita (it can still be saved)");
   int backdrop = hero_backdrop(&whero);
   if (backdrop < 255) vita2d_draw_rectangle(0, 0, W, H, BG);
   vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, backdrop));
   vita2d_texture *t = NULL;
   int is_frame = 0;
   if (wv_vid && lv_video_failed(wv_vid) && video_path[0]) {
-    static int rescued = -1;
-    if (rescued != wv) { rescued = wv; video_close_later(wv_vid); wv_vid = lv_video_open_sys(video_path, NULL, 1); if (wv_vid) lv_video_set_volume(wv_vid, cfg.volume * 32768 / 100); }
+    static int rescued = -1; static unsigned rescued_gen;
+    if (rescued != wv || rescued_gen != wgen) {
+      rescued = wv; rescued_gen = wgen;
+      video_close_later(wv_vid); wv_vid = NULL;
+      web_video_open_async(video_path, wv, 1);
+    }
   }
   if (wv_vid) { t = lv_video_frame(wv_vid); is_frame = t != NULL; }
   vc_frame = is_frame ? t : NULL; if (is_frame) { vc_fw = lv_video_width(wv_vid); vc_fh = lv_video_height(wv_vid); } // (the scrub preview's: this video's, never one closed before)
@@ -3709,7 +3790,7 @@ static void draw_webview(void) {
       draw_in_rect(t, tw, th, x, y, dw, dh, e, RGBA(255, 255, 255, 255));
     } else {
       hero_place(&whero, &x, &y, &dw, &dh, (Rect){0}, 0);
-      vita2d_draw_texture_scale(t, x, y, sx, sy);
+      vita2d_draw_texture_part_scale(t, x, y, 0, 0, tw, th, sx, sy);
     }
   }
   if (whero.closing || (!t && whero.drag > 0)) {

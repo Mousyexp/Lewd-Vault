@@ -322,9 +322,13 @@ static void backup_daily(LvVault *v, const char *today) {
     snprintf(to, sizeof to, "%s/%s", dir, names[k][1]);
     if (stat(from, &st) != 0 || st.st_size == 0) continue;
     FILE *a = fopen(from, "rb"), *b = a ? fopen(to, "wb") : NULL;
-    char buf[16384];
+    char small[1024];
+    size_t bsz = 16384;
+    char *buf = malloc(bsz);
+    if (!buf) { buf = small; bsz = sizeof small; }
     size_t n;
-    while (a && b && (n = fread(buf, 1, sizeof buf, a)) > 0) fwrite(buf, 1, n, b);
+    while (a && b && (n = fread(buf, 1, bsz, a)) > 0) fwrite(buf, 1, n, b);
+    if (buf != small) free(buf);
     if (a) fclose(a);
     if (b) fclose(b);
   }
@@ -835,6 +839,7 @@ int lv_vault_save_views(LvVault *v) {
 // ---------- adding an item (the Browser's saves) ----------
 
 static void csv_cell(Buf *b, const char *s) {
+  if (!s) s = "";
   if (strpbrk(s, "\",\r\n")) {
     bstr(b, "\"");
     for (const char *p = s; *p; p++) { bput(b, p, 1); if (*p == '"') bput(b, "\"", 1); }
@@ -884,27 +889,35 @@ static void save_next_uid(LvVault *v, long next) {
 int lv_vault_add_files(LvVault *v, const LvNew *n, const uint8_t *data, size_t len, const char *ext,
                        const uint8_t *thumb, size_t tlen, int tw, int th, LvAdded *out, const char **why) {
   static const char *msg;
-  if (v->untraceable && !v->has_key) { msg = "The vault is locked"; *why = msg; return -1; }
+  if (!v || !n || !out) { if (why) *why = "Invalid save arguments"; return -1; }
+  if (v->untraceable && !v->has_key) { msg = "The vault is locked"; if (why) *why = msg; return -1; }
   backup_today(v);
   long next = next_uid(v);
   char uid[16], dir[300], name[400], path[1300], tname[64], tpath[800], tid[128], tb[96];
   snprintf(uid, sizeof uid, "%06ld", next);
+  const char *kind = n->kind ? n->kind : "image";
+  const char *cat = n->category ? n->category : "Saved";
+  const char *added = n->added ? n->added : "";
+  const char *orig = n->name ? n->name : "";
+  const char *tags = n->tags ? n->tags : "";
+  const char *src = n->source ? n->source : "";
+  const char *ext_s = (ext && ext[0]) ? ext : "jpg";
   // where the PC would put it: Media/ with Discreet names, else the category's folder
-  char kind_letter = !strcmp(n->kind, "video") ? 'v' : !strcmp(n->kind, "gif") ? 'g' : 'i';
+  char kind_letter = !strcmp(kind, "video") ? 'v' : !strcmp(kind, "gif") ? 'g' : 'i';
   if (v->discreet) {
     snprintf(dir, sizeof dir, "Media");
-    snprintf(name, sizeof name, "%s_file.%s", uid, ext);
+    snprintf(name, sizeof name, "%s_file.%s", uid, ext_s);
   } else {
-    safe_name(n->category, dir, sizeof dir);
+    safe_name(cat, dir, sizeof dir);
     char ymd[8] = "000000";
-    if (strlen(n->added) >= 10) snprintf(ymd, sizeof ymd, "%.2s%.2s%.2s", n->added + 2, n->added + 5, n->added + 8);
-    snprintf(name, sizeof name, "%s_%s_%c%02d%d_%s.%s", uid, ymd, kind_letter, n->nsfw, n->quality > 9 ? 9 : n->quality, dir, ext);
+    if (strlen(added) >= 10) snprintf(ymd, sizeof ymd, "%.2s%.2s%.2s", added + 2, added + 5, added + 8);
+    snprintf(name, sizeof name, "%s_%s_%c%02d%d_%s.%s", uid, ymd, kind_letter, n->nsfw, n->quality > 9 ? 9 : n->quality, dir, ext_s);
   }
   snprintf(path, sizeof path, "%s/%s", v->root, dir);
   mkdir(path, 0777);
   snprintf(path, sizeof path, "%s/%s/%s", v->root, dir, name);
   // (data NULL: the file is at n->from, copied in pieces: a big video never has to fit in memory)
-  if (data ? lv_write_all(path, lv_key(v), data, len) != 0 : lv_copy_file(n->from, path, lv_key(v)) != 0) { msg = "The file could not be written (is the memory card full?)"; *why = msg; return -1; }
+  if (data ? lv_write_all(path, lv_key(v), data, len) != 0 : lv_copy_file(n->from, path, lv_key(v)) != 0) { msg = "The file could not be written (is the memory card full?)"; if (why) *why = msg; return -1; }
   // the thumbnail, made card-sized, in _app/thumbs (named the way the PC's are)
   tid[0] = 0;
   if (thumb && tlen) {
@@ -928,7 +941,7 @@ int lv_vault_add_files(LvVault *v, const LvNew *n, const uint8_t *data, size_t l
   lv_num_or_empty(n->height, h, sizeof h);
   lv_num_or_empty(n->duration, d, sizeof d);
   if (tw && th) snprintf(tsize, sizeof tsize, "%dx%d", tw, th); else tsize[0] = 0;
-  const char *cells[21] = {id, uid, name, n->name, n->category, n->kind, nsfw, q, n->added, w, h, d, "", tid, "", "", tsize, n->collection ? n->collection : "", "", n->tags, n->source};
+  const char *cells[21] = {id, uid, name, orig, cat, kind, nsfw, q, added, w, h, d, "", tid, "", "", tsize, n->collection ? n->collection : "", "", tags, src};
   Buf row = {0};
   for (int k = 0; k < 21; k++) { if (k) bstr(&row, ","); csv_cell(&row, cells[k]); }
   bstr(&row, "\r\n");
@@ -948,10 +961,14 @@ int lv_vault_add_files(LvVault *v, const LvNew *n, const uint8_t *data, size_t l
 
 // The new item into the loaded vault, without reading it all again.
 int lv_vault_add_memory(LvVault *v, const LvNew *n, const LvAdded *a) {
+  if (!v || !n || !a) return -1;
   char id[24];
-  snprintf(id, sizeof id, "item-%s", a->uid);
-  const char *uid = a->uid, *name = a->name, *path = a->path, *tid = a->thumb;
-  char kind_letter = !strcmp(n->kind, "video") ? 'v' : !strcmp(n->kind, "gif") ? 'g' : 'i';
+  const char *uid = a->uid, *fname = a->name, *path = a->path, *tid = a->thumb;
+  const char *orig = n->name ? n->name : "", *cat = n->category ? n->category : "", *kind = n->kind ? n->kind : "image";
+  const char *added = n->added ? n->added : "", *coll = n->collection ? n->collection : "", *tags = n->tags ? n->tags : "", *src = n->source ? n->source : "";
+  const char *tsize = a->tsize;
+  snprintf(id, sizeof id, "item-%s", uid);
+  char kind_letter = !strcmp(kind, "video") ? 'v' : !strcmp(kind, "gif") ? 'g' : 'i';
   LvItem *items = realloc(v->items, (v->n + 1) * sizeof *items);
   LvHot *hot = realloc(v->hot, (v->n + 2) * sizeof *hot);
   if (!items || !hot) { if (items) v->items = items; if (hot) v->hot = hot; return -1; }
@@ -959,10 +976,10 @@ int lv_vault_add_memory(LvVault *v, const LvNew *n, const LvAdded *a) {
   v->hot = hot;
   LvItem *it = &v->items[v->n];
   memset(it, 0, sizeof *it);
-  it->id = arena_dup(&v->arena, id); it->uid = arena_dup(&v->arena, uid); it->file = arena_dup(&v->arena, name);
-  it->name = arena_dup(&v->arena, n->name); it->category = arena_dup(&v->arena, n->category); it->kind = arena_dup(&v->arena, n->kind);
-  it->added = arena_dup(&v->arena, n->added); it->preview_id = arena_dup(&v->arena, ""); it->thumb = arena_dup(&v->arena, tid);
-  it->collection = arena_dup(&v->arena, n->collection ? n->collection : ""); it->tags = arena_dup(&v->arena, n->tags); it->source = arena_dup(&v->arena, n->source);
+  it->id = arena_dup(&v->arena, id); it->uid = arena_dup(&v->arena, uid); it->file = arena_dup(&v->arena, fname);
+  it->name = arena_dup(&v->arena, orig); it->category = arena_dup(&v->arena, cat); it->kind = arena_dup(&v->arena, kind);
+  it->added = arena_dup(&v->arena, added); it->preview_id = arena_dup(&v->arena, ""); it->thumb = arena_dup(&v->arena, tid);
+  it->collection = arena_dup(&v->arena, coll); it->tags = arena_dup(&v->arena, tags); it->source = arena_dup(&v->arena, src);
   it->path = arena_dup(&v->arena, path);
   {
     // its cells, in the file's own column order (as the row appended was, by name)
@@ -974,7 +991,7 @@ int lv_vault_add_memory(LvVault *v, const LvNew *n, const LvAdded *a) {
     lv_num_or_empty(n->width, w, sizeof w);
     lv_num_or_empty(n->height, h, sizeof h);
     lv_num_or_empty(n->duration, d, sizeof d);
-    const char *val[21] = {it->id, it->uid, it->file, it->name, it->category, it->kind, nsfw, q, it->added, w, h, d, "", it->thumb, "", "", a->tsize, it->collection, "", it->tags, it->source};
+    const char *val[21] = {it->id, it->uid, it->file, it->name, it->category, it->kind, nsfw, q, it->added, w, h, d, "", it->thumb, "", "", tsize, it->collection, "", it->tags, it->source};
     int nh = v->nhead ? v->nhead : 21;
     it->cells = arena_cells(&v->arena, nh);
     it->ncells = it->cells ? nh : 0;
@@ -987,11 +1004,11 @@ int lv_vault_add_memory(LvVault *v, const LvNew *n, const LvAdded *a) {
   it->nsfw = n->nsfw; it->quality = n->quality; it->width = n->width; it->height = n->height; it->duration = n->duration;
   it->view = -1;
   int c;
-  for (c = 0; c < v->ncats; c++) if (!strcmp(v->cats[c], n->category)) break;
-  if (c == v->ncats && !grow_cats(v, n->category)) c = 0; // (no memory for one more: counted with the first)
+  for (c = 0; c < v->ncats; c++) if (!strcmp(v->cats[c], cat)) break;
+  if (c == v->ncats && !grow_cats(v, cat)) c = 0; // (no memory for one more: counted with the first)
   if (c < v->ncats) v->cat_counts[c]++;
   LvHot *hh = &v->hot[v->n];
-  hh->added = time_key(n->added);
+  hh->added = time_key(added);
   hh->cat = (int16_t)c;
   hh->kind = kind_letter == 'v' ? LV_VIDEO : kind_letter == 'g' ? LV_GIF : LV_IMAGE;
   hh->quality = (uint8_t)n->quality;

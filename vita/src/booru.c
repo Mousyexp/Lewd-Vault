@@ -1052,6 +1052,10 @@ LvPost *lv_booru_parse(const LvSite *s, const char *text, size_t len, int rating
     p.page = sdup(page);
     p.source = sdup(src);
     p.tags = sdup(tags);
+    if (!p.preview || !p.sample || !p.file || !p.page || !p.source || !p.tags) {
+      free(p.preview); free(p.sample); free(p.file); free(p.page); free(p.source); free(p.tags);
+      continue;
+    }
     out[(*n)++] = p;
   }
   free(tags);

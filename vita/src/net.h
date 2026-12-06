@@ -14,6 +14,8 @@ int lv_net_online(void); // 1 when connected (Wi-Fi)
 const char *lv_net_ca_status(void);
 // The bytes of the transfer that reports through progress: how far, and of how many (0: not known)
 void lv_http_progress_bytes(volatile float *p, int64_t *now, int64_t *total);
+// Clear any recorded progress entry for p (both byte counters and *p itself).
+void lv_http_progress_reset(volatile float *p);
 typedef struct LvHttp LvHttp;
 LvHttp *lv_http_new(void);
 void lv_http_free(LvHttp *h);

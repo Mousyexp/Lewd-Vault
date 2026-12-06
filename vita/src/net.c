@@ -350,6 +350,11 @@ void lv_http_progress_bytes(volatile float *p, int64_t *now, int64_t *total) {
   *now = *total = 0;
   for (int k = 0; k < 4; k++) if (prog_bytes[k].p == p) { *now = prog_bytes[k].now; *total = prog_bytes[k].total; return; }
 }
+void lv_http_progress_reset(volatile float *p) {
+  if (!p) return;
+  *p = 0.0f;
+  for (int k = 0; k < 4; k++) if (prog_bytes[k].p == p) { prog_bytes[k].now = 0; prog_bytes[k].total = 0; prog_bytes[k].p = NULL; }
+}
 static int on_progress(void *u, curl_off_t total, curl_off_t now, curl_off_t ut, curl_off_t un) {
   Sink *s = u;
   if (s->progress && total > 0) *s->progress = (float)now / (float)total;

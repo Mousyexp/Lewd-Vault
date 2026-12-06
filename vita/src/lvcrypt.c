@@ -274,18 +274,22 @@ int lv_copy_file(const char *from, const char *to, const uint8_t *key) {
   FILE *b = fopen(tmp, "wb");
   if (!b) { fclose(a); return -1; }
   int ok = 1;
-  uint8_t nonce[12], buf[65536];
+  uint8_t nonce[12], small_buf[4096];
+  size_t bsz = 65536;
+  uint8_t *buf = malloc(bsz);
+  if (!buf) { buf = small_buf; bsz = sizeof small_buf; }
   if (key) {
     lv_random(nonce, 12);
     ok &= fwrite(MAGIC, 1, 4, b) == 4 && fwrite(nonce, 1, 12, b) == 12;
   }
   uint64_t at = 0;
   size_t n;
-  while (ok && (n = fread(buf, 1, sizeof buf, a)) > 0) {
+  while (ok && (n = fread(buf, 1, bsz, a)) > 0) {
     if (key) lv_chacha20_xor(key, nonce, at, buf, n);
     ok &= fwrite(buf, 1, n, b) == n;
     at += n;
   }
+  if (buf != small_buf) free(buf);
   fclose(a);
   ok &= fclose(b) == 0;
   if (!ok) { remove(tmp); return -1; }
