@@ -109,11 +109,11 @@ static void meas_frame(float work_ms, float len_ms) {
 }
 
 // ---------- the tests ----------
-enum { TK_NORMAL, TK_ALL, TK_LIB, TK_VIEW, TK_WEB, TK_VIDEOS, TK_COMICS, TK_WEBTOON, TK_MEM, TK_NET, TK_CARD, TK_STRESS, TK_VIDFMT, TK_DRIVE, TK_REPORTS, TK_N };
+enum { TK_NORMAL, TK_ALL, TK_LIB, TK_VIEW, TK_WEB, TK_VIDEOS, TK_COMICS, TK_WEBTOON, TK_MEM, TK_NET, TK_CARD, TK_STRESS, TK_VIDFMT, TK_DRIVE, TK_SAVE, TK_REPORTS, TK_N };
 static const char *const TK_NAME[TK_N] = {
   "Open the app normally", "Run every test", "Library: scrolling", "Full view: pictures", "Browser: loading, scrolling",
   "Video browser", "Comics: MangaDex", "Webtoon strips", "Memory: give back, come back", "Network: every source",
-  "Memory card speed", "Stress: five tours", "Video formats", "Google Drive", "Reports and diagnostics",
+  "Memory card speed", "Stress: five tours", "Video formats", "Google Drive", "Saving pictures", "Reports and diagnostics",
 };
 static const char *const TK_ABOUT[TK_N] = {
   "The app as usual: live numbers at the top, everything logged",
@@ -128,8 +128,9 @@ static const char *const TK_ABOUT[TK_N] = {
   "Every source asked once: answer, time, size",
   "Writes, reads and deletes 16 MB; reads vault files",
   "Five rounds of every screen: does memory creep up?",
-  "H.264 in MKV and AVI, MPEG-4 AVI, VP9 WebM: plays?",
+  "H.264 MP4/MKV/AVI, MPEG-4 AVI, VP9 WebM: play, seek, switch?",
   "Favourites both ways, a report up (signed in)",
+  "Full view & queued saves (>60s uptime), stack safety + cleanup",
   "Diagnostics: can it write, its certificates, the LiveArea",
 };
 static struct {
@@ -144,9 +145,10 @@ static struct {
   float times[64];
   int ntimes;
 } T = {.menu_sel = 2};
-static const int TK_ORDER[] = {TK_LIB, TK_VIEW, TK_WEB, TK_VIDEOS, TK_COMICS, TK_WEBTOON, TK_MEM, TK_NET, TK_CARD, TK_VIDFMT, TK_DRIVE, TK_STRESS};
+static const int TK_ORDER[] = {TK_LIB, TK_VIEW, TK_WEB, TK_VIDEOS, TK_COMICS, TK_WEBTOON, TK_MEM, TK_NET, TK_CARD, TK_VIDFMT, TK_DRIVE, TK_SAVE, TK_STRESS};
 #define TK_NORDER ((int)(sizeof TK_ORDER / sizeof *TK_ORDER))
 static typeof(cfg) tk_cfg; // (the settings as they were: back after each test)
+static int tk_auto_q[TK_N], tk_auto_n, tk_auto_pos = -1, tk_auto_exit, tk_auto_checked;
 
 static void tk_next(void) { T.phase++; T.t = 0; T.p0 = sceKernelGetProcessTimeWide(); tk_mark("test %s, step %d", TK_NAME[T.test], T.phase); }
 static float tk_secs(void) { return (sceKernelGetProcessTimeWide() - T.p0) / 1e6f; }
@@ -401,30 +403,174 @@ static void tk_step(void) {
       }
       break;
     case TK_VIDFMT: {
-      // each sample: opened, its first picture, then how many new pictures in 3 s
-      static const char *const CLIP[] = {"h264.mkv", "h264.avi", "mpeg4.avi", "vp9.webm"};
-      static const char *const WHAT[] = {"H.264 in MKV (hardware)", "H.264 in AVI (hardware)", "MPEG-4 in AVI (software)", "VP9 in WebM (software)"};
-      int c = T.phase / 3, step = T.phase % 3;
-      if (c >= 4) { tk_finish_test(); break; }
+      // each sample: open, first frame, play 2s, seek halfway, play 1.5s, plus rapid close->open switch
+      static const char *const CLIP[] = {"h264.mp4", "h264.mkv", "h264.avi", "mpeg4.avi", "vp9.webm"};
+      static const char *const WHAT[] = {"H.264 in MP4 (FFmpeg+HW)", "H.264 in MKV (hardware)", "H.264 in AVI (hardware)", "MPEG-4 in AVI (software)", "VP9 in WebM (software)"};
+      int c = T.phase / 4, step = T.phase % 4;
+      if (c == 5) {
+        // Rapid consecutive open/close across single-instance HW decoders (must not fail or crash)
+        int sw_ok = 0;
+        for (int s = 0; s < 2; s++) {
+          LvVideo *v = lv_video_open(s ? "app0:testclips/h264.mkv" : "app0:testclips/h264.mp4", NULL, 1);
+          if (v) { sw_ok++; lv_video_close(v); }
+        }
+        rpf("  %-26s %d/2 opened cleanly\n", "rapid switch MP4->MKV", sw_ok);
+        tk_finish_test();
+        break;
+      }
       if (step == 0) {
         char p[96];
         snprintf(p, sizeof p, "app0:testclips/%s", CLIP[c]);
         if (vid) stop_video();
         tk_vid = lv_video_open(p, NULL, 1);
         tk_vframes = 0; tk_vlast = NULL; tk_vpos = 0;
-        if (!tk_vid) { rpf("  %-26s did NOT open\n", WHAT[c]); T.phase += 2; }
+        if (!tk_vid) { rpf("  %-26s did NOT open\n", WHAT[c]); T.phase += 3; }
         tk_next();
         break;
       }
       vita2d_texture *f = tk_vid ? lv_video_frame(tk_vid) : NULL;
       uint64_t pos = tk_vid ? lv_video_pos(tk_vid) : 0;
-      if (f && pos != tk_vpos) { tk_vframes++; tk_vpos = pos; }
+      if (f && (f != tk_vlast || pos != tk_vpos)) { tk_vframes++; tk_vpos = pos; }
       tk_vlast = f;
-      if (step == 1) { if (tk_wait(f != NULL, 8, WHAT[c])) { tk_vframes = 0; tk_next(); } if (!f && tk_secs() > 8) { lv_video_close(tk_vid); tk_vid = NULL; tk_vlast = NULL; } }
-      else if (step == 2 && tk_secs() >= 3) {
-        rpf("  %-26s %dx%d, %.0f pictures a second\n", "", lv_video_width(tk_vid), lv_video_height(tk_vid), tk_vframes / 3.0f);
+      if (step == 1) {
+        int w = tk_wait(f != NULL, 8, WHAT[c]);
+        if (w == 1) { tk_vframes = 0; tk_next(); }
+        else if (w == 2) { lv_video_close(tk_vid); tk_vid = NULL; tk_vlast = NULL; T.phase += 2; tk_next(); }
+      } else if (step == 2 && tk_secs() >= 2.0f) {
+        uint64_t dur = lv_video_duration(tk_vid);
+        int64_t dst = dur > 1000 ? (int64_t)(dur / 2) : 500;
+        rpf("  %-26s %dx%d, %.1f fps pre-seek, seeking to %lld ms\n", "", lv_video_width(tk_vid), lv_video_height(tk_vid), tk_vframes / 2.0f, (long long)dst);
+        lv_video_seek(tk_vid, dst);
+        tk_vframes = 0;
+        tk_next();
+      } else if (step == 3 && tk_secs() >= 1.5f) {
+        rpf("  %-26s post-seek pos %llu ms, %d frames in 1.5 s\n", "", (unsigned long long)lv_video_pos(tk_vid), tk_vframes);
         lv_video_close(tk_vid); tk_vid = NULL; tk_vlast = NULL;
         tk_next();
+      }
+      break;
+    }
+    case TK_SAVE: {
+      static LvPost *sv_old_posts;
+      static int sv_old_n, sv_old_wv, sv_old_site, sv_before, sv_passes, sv_old_wend, sv_old_wloading;
+      static signed char *sv_old_wstate;
+      static short *sv_old_wslot;
+      static LvPost sv_posts[3];
+      static signed char sv_state[3];
+      static short sv_slot[3];
+      if (T.phase == 0) {
+        if (!loaded_vault) { rpf("  no vault loaded: skipped\n"); tk_finish_test(); break; }
+        sv_before = vault.n;
+        sv_passes = 0;
+        web_start();
+        pthread_mutex_lock(&wmx);
+        wgen++;
+        sv_old_wend = wend; sv_old_wloading = wloading;
+        // (wend set: the Browser must not fetch another page from the network for these fake posts;
+        // state 3: no previews asked for either)
+        list_want = 0; wloading = 0; nwwant = 0; wend = 1; werr[0] = 0;
+        saving = 0; save_inflight = 0; ndlq = 0; ndl = 0;
+        sv_old_posts = posts; sv_old_n = nposts;
+        sv_old_wstate = wstate; sv_old_wslot = wslot_of;
+        sv_old_wv = wv; sv_old_site = cfg.site;
+        memset(sv_posts, 0, sizeof sv_posts);
+        memset(sv_state, 3, sizeof sv_state);
+        memset(sv_slot, -1, sizeof sv_slot);
+        for (int k = 0; k < 3; k++) {
+          sv_posts[k].id = 999001LL + k;
+          snprintf(sv_posts[k].ext, sizeof sv_posts[k].ext, "jpg");
+          sv_posts[k].width = 96; sv_posts[k].height = 64;
+          sv_posts[k].rating = LV_R_GENERAL;
+          sv_posts[k].site1 = 1;
+          char u[96];
+          snprintf(u, sizeof u, "test://lv_save/%u/%d", (unsigned)frame_no, k + 1);
+          sv_posts[k].page = strdup(u);
+          sv_posts[k].file = strdup(u);
+          sv_posts[k].sample = strdup(u);
+          sv_posts[k].preview = strdup("");
+          sv_posts[k].source = strdup("");
+          sv_posts[k].tags = strdup("test_save stack_safe");
+        }
+        posts = sv_posts; nposts = 3;
+        wstate = sv_state; wslot_of = sv_slot;
+        job_q.site = 0; cfg.site = 0; cfg.wfull = 0;
+        snprintf(sw_cat, sizeof sw_cat, "SavedTest");
+        sw_nsfw = -1; sw_stars = 5; sw_notags = 0;
+        pthread_mutex_unlock(&wmx);
+        web_regrid();
+        screen = S_WEB;
+        tk_next();
+        break;
+      }
+      if (otag_open) otag_done(0);
+      dl_tick();
+      web_take_results();
+      if (T.phase == 1) {
+        if (T.t >= 3) tk_next();
+        break;
+      }
+      if (T.phase >= 2 && T.phase <= 4) {
+        int idx = T.phase - 2;
+        if (T.t == 1) {
+          // Advance frame_no > 60s before save #1 so the old watchdog bug would trip immediately.
+          if (idx == 0) frame_no += 4000;
+          LvPixels px = {calloc(96 * 64 * 4, 1), 96, 64};
+          if (px.rgba) {
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 96; x++) {
+              uint8_t *q = px.rgba + (y * 96 + x) * 4;
+              q[0] = (uint8_t)(40 + x * 2); q[1] = (uint8_t)(60 + y * 3); q[2] = (uint8_t)(120 + idx * 40); q[3] = 255;
+            }
+            size_t jn = 0;
+            uint8_t *jb = lv_encode_jpeg(&px, 90, &jn);
+            free(px.rgba);
+            wv = idx;
+            free(wv_raw); wv_raw = jb; wv_rawn = jn; wv_raw_post = idx;
+            snprintf(wv_ext, sizeof wv_ext, "jpg");
+            wv_save();
+          }
+          break;
+        }
+        if (!saving && !save_inflight && ndl && dls[0].state != 0) {
+          if (dls[0].state == 1) sv_passes++;
+          else rpf("  save %d FAILED: state=%d why='%s'\n", idx + 1, dls[0].state, dls[0].why);
+          tk_next();
+        } else if (tk_secs() > 10) {
+          rpf("  save %d TIMED OUT (saving=%d inflight=%d)\n", idx + 1, saving, save_inflight);
+          dl_cancel();
+          tk_next();
+        }
+        break;
+      }
+      if (T.phase == 5) {
+        int added = vault.n - sv_before;
+        int fields_ok = (added == 3);
+        for (int i = sv_before; i < vault.n; i++) {
+          const LvItem *it = &vault.items[i];
+          if (!it->name || strncmp(it->name, "Danbooru 99900", 14) || !it->category || strcmp(it->category, "SavedTest") || !it->tags || !strstr(it->tags, "test_save")) fields_ok = 0;
+        }
+        int ok = (sv_passes == 3 && fields_ok);
+        rpf("  %-26s %s (%d/3 saved, vault %d->%d, fields=%d)\n", "sequential + >60s saves", ok ? "PASS" : "FAIL", sv_passes, sv_before, vault.n, fields_ok);
+        if (added > 0) {
+          saver_flush();
+          pthread_mutex_lock(&vmx);
+          for (int i = vault.n - 1; i >= sv_before; i--) lv_vault_delete(&vault, i, 0);
+          lv_vault_save_index(&vault);
+          pthread_mutex_unlock(&vmx);
+          library_shrank();
+        }
+        pthread_mutex_lock(&wmx);
+        wgen++;
+        for (int k = 0; k < 3; k++) { free(sv_posts[k].page); free(sv_posts[k].file); free(sv_posts[k].sample); free(sv_posts[k].preview); free(sv_posts[k].source); free(sv_posts[k].tags); }
+        posts = sv_old_posts; nposts = sv_old_n;
+        wstate = sv_old_wstate; wslot_of = sv_old_wslot;
+        wv = sv_old_wv; cfg.site = sv_old_site;
+        sw_cat[0] = 0; ndl = 0; ndlq = 0;
+        free(wv_raw); wv_raw = NULL; wv_rawn = 0; wv_raw_post = -1;
+        wend = sv_old_wend; wloading = sv_old_wloading;
+        pthread_mutex_unlock(&wmx);
+        web_regrid();
+        tk_finish_test();
+        break;
       }
       break;
     }
@@ -689,6 +835,13 @@ static void tk_finish_test(void) {
     T.phase = 0; T.t = 0; T.p0 = sceKernelGetProcessTimeWide();
     return;
   }
+  if (tk_auto_pos >= 0 && tk_auto_pos + 1 < tk_auto_n) {
+    tk_auto_pos++;
+    T.test = tk_auto_q[tk_auto_pos];
+    rpf("== %s ==\n", TK_NAME[T.test]);
+    T.phase = 0; T.t = 0; T.p0 = sceKernelGetProcessTimeWide();
+    return;
+  }
   T.active = 0;
   test_lowmem = 0;
   if (screen == S_VIEWER) close_viewer();
@@ -700,6 +853,14 @@ static void tk_finish_test(void) {
   tk_save_report(T.queue_pos >= 0 ? "all" : "test");
   tk_mark("menu");
   screen = S_TEST;
+  if (tk_auto_n > 0) {
+    sceIoMkdir(TK_DIR, 0777);
+    FILE *df = fopen(TK_DIR "/autorun-done.txt", "wb");
+    if (df) { fprintf(df, "%s\n", T.status[0] ? T.status : "done"); fclose(df); }
+    int do_exit = tk_auto_exit;
+    tk_auto_n = 0; tk_auto_pos = -1; tk_auto_exit = 0;
+    if (do_exit) sceKernelExitProcess(0);
+  }
 }
 
 // ---------- at the start: the last run's end ----------
@@ -733,6 +894,7 @@ static void tk_boot(void) {
     snprintf(T.status, sizeof T.status, "%s", status);
   }
   tk_mark("starting");
+  { SceIoStat st; if (sceIoGetstat(DATA "/tk_autorun.txt", &st) >= 0) splash_until = 0; }
   tk_count_reports();
 }
 
@@ -775,15 +937,43 @@ static void tk_put_away(void) {
 // ---------- each frame: main.c calls these ----------
 // (after the input is read: the menu first, a test's step, the input logged)
 static void tk_frame_input(void) {
+  if (!tk_auto_checked && frame_no > 2) {
+    tk_auto_checked = 1;
+    FILE *af = fopen(DATA "/tk_autorun.txt", "rb");
+    if (af) {
+      char buf[256] = "";
+      size_t r = fread(buf, 1, sizeof buf - 1, af);
+      buf[r] = 0;
+      fclose(af);
+      sceIoRemove(DATA "/tk_autorun.txt");
+      char *tok = strtok(buf, ", \r\n\t");
+      while (tok) {
+        if (!strcmp(tok, "exit")) tk_auto_exit = 1;
+        else if (!strcmp(tok, "save") && tk_auto_n < TK_N) tk_auto_q[tk_auto_n++] = TK_SAVE;
+        else if (!strcmp(tok, "vidfmt") && tk_auto_n < TK_N) tk_auto_q[tk_auto_n++] = TK_VIDFMT;
+        else if (!strcmp(tok, "all") && tk_auto_n < TK_N) tk_auto_q[tk_auto_n++] = TK_ALL;
+        tok = strtok(NULL, ", \r\n\t");
+      }
+      if (tk_auto_n > 0 && !loaded_vault && screen != S_UNLOCKING) {
+        const char *why = NULL;
+        sceIoMkdir(DATA "/tk_vault", 0777);
+        lv_vault_create(DATA "/tk_vault", &why);
+        open_vault(DATA "/tk_vault");
+      }
+    }
+  }
   // (once, at the start; started from a LiveArea frame: the app as usual, that vault open)
   if (!T.menu_done && screen == S_LIBRARY && loaded_vault) {
     T.menu_done = 1;
-    if (la_from_frame) { T.hud = 1; tk_mark("normal run"); LOG("tk: started from a LiveArea frame (%d): the app, normally\n", la_from_frame); }
+    if (tk_auto_n > 0) {
+      tk_auto_pos = 0;
+      tk_start(tk_auto_q[0]);
+    } else if (la_from_frame) { T.hud = 1; tk_mark("normal run"); LOG("tk: started from a LiveArea frame (%d): the app, normally\n", la_from_frame); }
     else { screen = S_TEST; tk_mark("menu"); }
   }
   if (T.active) {
     // (the person can stop a test: ○ and △ together)
-    if ((in.now & SCE_CTRL_CIRCLE) && (in.now & SCE_CTRL_TRIANGLE)) { rpf("  stopped by hand\n"); T.queue_pos = -1; tk_finish_test(); return; }
+    if ((in.now & SCE_CTRL_CIRCLE) && (in.now & SCE_CTRL_TRIANGLE)) { rpf("  stopped by hand\n"); T.queue_pos = -1; tk_auto_n = 0; tk_finish_test(); return; }
     in.pressed = 0; in.tap = 0; in.touching = 0; in.dbl = 0; in.lx = in.ly = 0; // (the test's own input only)
     tk_step();
   } else if (in.pressed || in.tap) {
@@ -798,9 +988,9 @@ static void tk_frame_end(float work_ms, float len_ms) {
   meas_frame(work_ms, len_ms);
   static int last_screen = -1;
   if (screen != last_screen && !T.active && T.menu_done && screen != S_TEST) { tk_mark("screen %d", screen); last_screen = screen; }
-  if (T.active && tk_vlast) { // (the video formats test: its picture, fitted)
+  if (T.active && tk_vlast) { // (the video formats test: its picture, fitted and cropped)
     float tw = lv_video_width(tk_vid), th = lv_video_height(tk_vid);
-    if (tw > 0 && th > 0) { float sc = fminf(W / tw, H / th); vita2d_draw_texture_scale(tk_vlast, (W - tw * sc) / 2, (H - th * sc) / 2, sc, sc); }
+    if (tw > 0 && th > 0) { float sc = fminf(W / tw, H / th); vita2d_draw_texture_part_scale(tk_vlast, (W - tw * sc) / 2, (H - th * sc) / 2, 0, 0, tw, th, sc, sc); }
   }
   if (T.active || T.hud) {
     static float avg_len = 16.7f, avg_work;

@@ -41,10 +41,9 @@ static float view_fit(int mode, float tw, float th, float ow, float oh, float aw
 // moved by (ox, oy) in the view's space; in portrait the view's across is the screen's down (turned
 // clockwise, as the comic reader does it).
 static void view_draw(vita2d_texture *t, int por, float tw, float th, float ox, float oy, float sx, float sy, float area_h, unsigned tint) {
-  if (!por) { vita2d_draw_texture_tint_scale(t, (W - tw * sx) / 2 + ox, (area_h - th * sy) / 2 + oy, sx, sy, tint); return; }
-  // (turned about the texture's own centre: moved so the shown part's centre is the view's)
-  float ex = (vita2d_texture_get_width(t) - tw) / 2 * sx, ey = (vita2d_texture_get_height(t) - th) / 2 * sy;
-  vita2d_draw_texture_tint_scale_rotate(t, W / 2.0f - oy - ey, area_h / 2.0f + ox + ex, sx, sy, 1.5707963f, tint);
+  if (!por) { vita2d_draw_texture_tint_part_scale(t, (W - tw * sx) / 2 + ox, (area_h - th * sy) / 2 + oy, 0, 0, tw, th, sx, sy, tint); return; }
+  // (rotated around the cropped (0..tw, 0..th) sub-rectangle's center)
+  vita2d_draw_texture_part_tint_scale_rotate(t, W / 2.0f - oy, area_h / 2.0f + ox, 0, 0, tw, th, sx, sy, 1.5707963f, tint);
 }
 // A drag, a stick or a tap turned into the view's space
 static float view_dx(int por, float dx, float dy) { return por ? dy : dx; }

@@ -32,7 +32,7 @@ set(CMAKE_C_STANDARD 11)
 #  happens to end just short of a 64 KiB line fails with "segment 1 overlaps")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--defsym=__sce_headroom=0x2000")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O3 -mcpu=cortex-a9 -mtune=cortex-a9 -mfpu=neon -ffunction-sections -fdata-sections -Wall -Wno-unused-parameter -D_GNU_SOURCE")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--gc-sections")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--gc-sections -Wl,--allow-multiple-definition")
 
 # (src/web.c, lib.c, show.c and drive_ui.c are compiled as part of main.c)
 add_executable(${PROJECT_NAME} src/main.c src/vault.c src/lvcrypt.c src/image.c src/video.c src/booru.c src/json.c src/net.c src/sfx.c
@@ -56,10 +56,10 @@ else()
   message(STATUS "FFmpeg: VitaSDK's (MP4s through the system player; run vita/tools/build-ffmpeg.sh)")
 endif()
 target_link_libraries(${PROJECT_NAME}
-  vita2d freetype bz2 png turbojpeg webp sharpyuv
+  vita2d freetype png turbojpeg webp sharpyuv
   ${LV_FFLIBS} vpx mp3lame mpg123 opus vorbis ogg
-  curl ssl crypto zstd pthread z m
-  SceAvPlayer_stub SceVideodec_stub SceAudio_stub SceGxm_stub SceDisplay_stub SceSysmodule_stub SceCtrl_stub
+  curl ssl crypto bz2 z zstd pthread m
+  SceAvPlayer_stub SceVideodec_stub SceCodecEngine_stub SceAudio_stub SceGxm_stub SceDisplay_stub SceSysmodule_stub SceCtrl_stub
   SceTouch_stub ScePower_stub SceAppUtil_stub SceCommonDialog_stub SceIme_stub ScePgf_stub
   SceLibKernel_stub SceKernelThreadMgr_stub SceRtc_stub SceAppMgr_stub SceLiveArea_stub
   SceShellSvc_stub SceNet_stub SceNetCtl_stub SceKernelModulemgr_stub SceIofilemgr_stub SceSysmem_stub SceProcessmgr_stub
@@ -70,7 +70,7 @@ set(LV_EXTRA_FILES "")
 if(LV_TESTKIT)
   target_compile_definitions(${PROJECT_NAME} PRIVATE LV_DEBUG LV_TESTKIT)
   # (the test kit's sample videos: one of each kind the player reads, for its Video formats test)
-  foreach(clip h264.mkv h264.avi mpeg4.avi vp9.webm)
+  foreach(clip h264.mp4 h264.mkv h264.avi mpeg4.avi vp9.webm)
     list(APPEND LV_EXTRA_FILES FILE testclips/${clip} testclips/${clip})
   endforeach()
 endif()

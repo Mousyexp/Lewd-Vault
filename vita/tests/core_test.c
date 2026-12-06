@@ -1,5 +1,6 @@
 // The Vita's vault core against the golden vaults the PC and phone tests use
 // (src-tauri/tests/fixtures): run by tests/run.sh with the PC's C compiler.
+#include "../src/h264_sps.h"
 #include "../src/lvcrypt.h"
 #include "../src/vault.h"
 #include <stdio.h>
@@ -386,9 +387,75 @@ int main(int argc, char **argv) {
     lv_vault_free(&e2);
     lv_vault_init(&e2, nd);
     CHECK(lv_vault_load(&e2, &why2) == 0 && e2.n == 1, "and it's there after: %d", e2.n);
+
+    // Sequential lv_vault_add_files + lv_vault_add_memory with caller stack overwrite & NULL optional fields.
+    for (int k = 0; k < 5; k++) {
+      char s_name[64], s_cat[32], s_added[32];
+      snprintf(s_name, sizeof s_name, "Sequential_%d.jpg", k);
+      snprintf(s_cat, sizeof s_cat, "Cat%d", k % 2);
+      snprintf(s_added, sizeof s_added, "2026-12-05T10:00:0%d.000Z", k);
+      LvNew nseq = {.name = s_name, .category = s_cat, .kind = "image",
+                    .tags = (k % 2) ? NULL : "alpha beta",
+                    .source = (k % 2) ? NULL : "https://example.org/p/1",
+                    .added = s_added, .nsfw = 1, .quality = 4, .width = 64, .height = 64};
+      LvAdded aseq;
+      CHECK(lv_vault_add_files(&e2, &nseq, px, sizeof px, "jpg", NULL, 0, 0, 0, &aseq, &why2) == 0, "seq files %d: %s", k, why2 ? why2 : "");
+      // Simulate worker thread returning and caller reusing its stack before core 0 repoints fields.
+      char r_name[64], r_cat[32], r_added[32];
+      memcpy(r_name, s_name, sizeof r_name);
+      memcpy(r_cat, s_cat, sizeof r_cat);
+      memcpy(r_added, s_added, sizeof r_added);
+      memset(s_name, 0xAA, sizeof s_name);
+      memset(s_cat, 0xBB, sizeof s_cat);
+      memset(s_added, 0xCC, sizeof s_added);
+      nseq.name = r_name;
+      nseq.category = r_cat;
+      nseq.added = r_added;
+      CHECK(lv_vault_add_memory(&e2, &nseq, &aseq) == 0, "seq mem %d", k);
+      CHECK(!strcmp(e2.items[e2.n - 1].name, r_name), "seq mem name %d", k);
+      CHECK(!strcmp(e2.items[e2.n - 1].category, r_cat), "seq mem cat %d", k);
+    }
+    CHECK(e2.n == 6, "sequential memory count: %d", e2.n);
+    lv_vault_free(&e2);
+    lv_vault_init(&e2, nd);
+    CHECK(lv_vault_load(&e2, &why2) == 0 && e2.n == 6, "reloads 6 items cleanly: %d", e2.n);
     lv_vault_free(&e2);
     snprintf(cmd, sizeof cmd, "rm -rf \"%s/lv-new-%d\"", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp", (int)getpid());
     CHECK(system(cmd) == 0, "clean up");
+  }
+
+  // ---- H.264 SPS parser (reference frames, 1080p crop, Hi10P 10-bit detection, RBSP 00 00 03) ----
+  {
+    static const uint8_t sps_base_720p[] = {
+      0x67, 0x42, 0xc0, 0x1f, 0xd9, 0x40, 0x50, 0x05, 0xbb, 0x01, 0x10, 0x00, 0x00, 0x03, 0x00, 0x10, 0x00, 0x00, 0x03, 0x03, 0x20, 0xf1, 0x83, 0x25, 0x80
+    };
+    static const uint8_t sps_high_1080p_8ref[] = {
+      0x67, 0x64, 0x00, 0x32, 0xac, 0x56, 0x24, 0x07, 0x80, 0x22, 0x7e, 0x5c, 0x04, 0x40, 0x00, 0x00, 0x03, 0x00, 0x40, 0x00, 0x00, 0x0c, 0x83, 0xc6, 0x0c, 0x62, 0x60
+    };
+    static const uint8_t sps_hi10p_720p[] = {
+      0x67, 0x6e, 0x00, 0x1f, 0xa6, 0xcd, 0x94, 0x05, 0x00, 0x5b, 0xb0, 0x11, 0x00, 0x00, 0x03, 0x00, 0x01, 0x00, 0x00, 0x03, 0x00, 0x32, 0x0f, 0x18, 0x31, 0x96
+    };
+    LvH264Sps s;
+    CHECK(lv_h264_parse_sps(sps_base_720p, sizeof sps_base_720p, &s) == 0, "parse 720p base");
+    CHECK(s.profile_idc == 66 && s.width == 1280 && s.height == 720 && s.bit_depth_luma == 8 && s.chroma_format_idc == 1 && s.max_num_ref_frames == 4,
+          "720p fields: prof=%d %dx%d depth=%d ref=%d", s.profile_idc, s.width, s.height, s.bit_depth_luma, s.max_num_ref_frames);
+
+    CHECK(lv_h264_parse_sps(sps_high_1080p_8ref, sizeof sps_high_1080p_8ref, &s) == 0, "parse 1080p 8ref");
+    CHECK(s.profile_idc == 100 && s.coded_w == 1920 && s.coded_h == 1088 && s.width == 1920 && s.height == 1080 && s.max_num_ref_frames == 8 && s.bit_depth_luma == 8,
+          "1080p crop/ref: prof=%d coded=%dx%d crop=%dx%d ref=%d", s.profile_idc, s.coded_w, s.coded_h, s.width, s.height, s.max_num_ref_frames);
+
+    CHECK(lv_h264_parse_sps(sps_hi10p_720p, sizeof sps_hi10p_720p, &s) == 0, "parse Hi10P");
+    CHECK(s.profile_idc == 110 && s.bit_depth_luma == 10 && s.bit_depth_chroma == 10 && s.width == 1280 && s.height == 720,
+          "Hi10P fields: prof=%d depth=%d/%d %dx%d", s.profile_idc, s.bit_depth_luma, s.bit_depth_chroma, s.width, s.height);
+
+    // avcC extradata wrapper + Annex-B extradata wrapper + truncated reject.
+    uint8_t avcc[6 + 2 + sizeof sps_high_1080p_8ref] = {1, 0x64, 0, 0x32, 0xff, 0xe1, 0, sizeof sps_high_1080p_8ref};
+    memcpy(avcc + 8, sps_high_1080p_8ref, sizeof sps_high_1080p_8ref);
+    CHECK(lv_h264_parse_extradata(avcc, sizeof avcc, &s) == 0 && s.width == 1920 && s.height == 1080 && s.max_num_ref_frames == 8, "avcC parse");
+    uint8_t annexb[4 + sizeof sps_base_720p] = {0, 0, 0, 1};
+    memcpy(annexb + 4, sps_base_720p, sizeof sps_base_720p);
+    CHECK(lv_h264_parse_extradata(annexb, sizeof annexb, &s) == 0 && s.width == 1280 && s.height == 720 && s.max_num_ref_frames == 4, "annexb parse");
+    CHECK(lv_h264_parse_sps(sps_base_720p, 3, &s) != 0, "truncated rejected");
   }
 
   printf(fails ? "%d FAILED\n" : "core: all passed\n", fails);

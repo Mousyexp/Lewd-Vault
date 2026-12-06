@@ -307,7 +307,7 @@ static void wf_take(void) {
   for (int s = 0; s < CV_N; s++)
     if (wf_key_set[s]) { wf_key_set[s] = 0; snprintf(conv_keys[s], sizeof conv_keys[s], "%s", wf_key[s]); conv_keys_save(); sfx(SFX_DONE); say(conv_keys[s][0] ? "A conversion key came from the Wi-Fi page" : "A conversion key was removed"); }
   int n = nwf_done;
-  WfDone got[8];
+  static WfDone got[8];
   memcpy(got, wf_done, n * sizeof *got);
   nwf_done = 0;
   pthread_mutex_unlock(&wfmx);

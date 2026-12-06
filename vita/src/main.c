@@ -86,6 +86,7 @@ static void pin_to_core(int core) {
 // textures that don't fit in video memory (tex_new), the video player and the system: a Vita app has
 // about 256 MB in all, and a heap that asked for most of it left them short.
 int _newlib_heap_size_user = 128 * 1024 * 1024;
+const SceSize sceUserMainThreadStackSize = 1024 * 1024;
 // A texture: in video memory (vita2d's default) and, when that's full, in main memory instead of
 // failing (the GPU reads either; video memory is only 128 MB, shared with the screen's buffers).
 // Never right up to the limit: a little over it is a crash, so each memory keeps a reserve free (about
@@ -3239,15 +3240,16 @@ static void video_close_later(LvVideo *v) {
 }
 // (closed on a thread of their own: a software player's threads take a while to stop, and the screen
 // mustn't wait for them; it waits three frames first, so the GPU is surely done with the last picture)
-static LvVideo *to_close[16];
+typedef struct { LvVideo *v; int64_t at_us; } CloseItem;
+static CloseItem to_close[16];
 static int nto_close, closer_on;
 static pthread_mutex_t cmx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ccv = PTHREAD_COND_INITIALIZER;
 // ...and videos are opened there too (opening a file, reading its streams, starting its decoder: too
 // slow for the drawing thread): the full view asks, shows the thumbnail meanwhile, and takes the player
 // when it's ready, if it's still for the same picture (vopen_gen).
-static struct { char path[800], clip[800]; int loop, sys; uint8_t key[32]; int has_key, gen; } vopen_job; // (sys: the system player only)
-static volatile int vopen_want, vopen_gen, vopen_ready_gen = -1, vopen_ready_clip, vopen_fail_gen = -1;
+static struct { char path[800], clip[800]; int loop, sys, web, post; uint8_t key[32]; int has_key, gen; } vopen_job; // (sys: the system player only)
+static volatile int vopen_want, vopen_gen, vopen_ready_gen = -1, vopen_ready_clip, vopen_ready_web, vopen_ready_post = -1, vopen_fail_gen = -1, vopen_fail_web;
 static LvVideo *volatile vopen_ready;
 static void *closer_main(void *arg) {
   pin_to_core(2); // (off the drawing thread's core)
@@ -3255,43 +3257,59 @@ static void *closer_main(void *arg) {
   for (;;) {
     pthread_mutex_lock(&cmx);
     while (!nto_close && !vopen_want) pthread_cond_wait(&ccv, &cmx);
-    if (vopen_want) {
-      typeof(vopen_job) j = vopen_job;
-      vopen_want = 0;
+    // Always drain closed players BEFORE opening a new one (SceVideodec and sceAvPlayer are single-instance).
+    if (nto_close) {
+      CloseItem c = to_close[--nto_close];
       pthread_mutex_unlock(&cmx);
-      int clip = 0;
-      LvVideo *v = j.path[0] ? (j.sys ? lv_video_open_sys : lv_video_open)(j.path, j.has_key ? j.key : NULL, j.loop) : NULL;
-      if (!v && j.clip[0]) { v = lv_video_open(j.clip, j.has_key ? j.key : NULL, 1); clip = 1; }
-      memset(j.key, 0, sizeof j.key);
-      if (!v) vopen_fail_gen = j.gen; // (nothing to play: the spinner stops)
-      pthread_mutex_lock(&cmx);
-      if (v && j.gen == vopen_gen && !vopen_ready) { vopen_ready = v; vopen_ready_gen = j.gen; vopen_ready_clip = clip; v = NULL; }
-      pthread_mutex_unlock(&cmx);
-      if (v) lv_video_close(v); // (too late: another picture by now)
+      int64_t wait_us = 50000LL - (int64_t)(sceKernelGetProcessTimeWide() - c.at_us);
+      if (wait_us > 0 && wait_us <= 50000LL) sceKernelDelayThread((SceUInt)wait_us);
+      lv_video_close(c.v);
       continue;
     }
-    LvVideo *v = to_close[--nto_close];
+    typeof(vopen_job) j = vopen_job;
+    vopen_want = 0;
     pthread_mutex_unlock(&cmx);
-    sceKernelDelayThread(50000);
-    lv_video_close(v);
+    int clip = 0;
+    LvVideo *v = j.path[0] ? (j.sys ? lv_video_open_sys : lv_video_open)(j.path, j.has_key ? j.key : NULL, j.loop) : NULL;
+    if (!v && j.clip[0]) { v = lv_video_open(j.clip, j.has_key ? j.key : NULL, 1); clip = 1; }
+    memset(j.key, 0, sizeof j.key);
+    pthread_mutex_lock(&cmx);
+    if (!v && j.gen == vopen_gen) { vopen_fail_gen = j.gen; vopen_fail_web = j.web; } // (nothing to play: the spinner stops)
+    if (v && j.gen == vopen_gen && !vopen_ready) { vopen_ready = v; vopen_ready_gen = j.gen; vopen_ready_clip = clip; vopen_ready_web = j.web; vopen_ready_post = j.post; v = NULL; }
+    pthread_mutex_unlock(&cmx);
+    if (v) lv_video_close(v); // (too late: another picture by now)
   }
   return NULL;
 }
 static int vopen_sys_next; // (the next open: through the system player)
-static void video_open_async(const char *path, const char *clip, int loop) {
+static void videos_close_now(void);
+static void closer_start(void);
+static void video_open_async_ex(const char *path, const char *clip, int loop, int web, int post, int sys) {
   make_room(32u << 20); // (a player: its buffers and frames, ~25 MB)
+  videos_close_now();  // (flush any video_close_later calls so closer_main drains them before opening)
+  closer_start();
   pthread_mutex_lock(&cmx);
   vopen_gen++;
   snprintf(vopen_job.path, sizeof vopen_job.path, "%s", path ? path : "");
   snprintf(vopen_job.clip, sizeof vopen_job.clip, "%s", clip ? clip : "");
   vopen_job.loop = loop;
-  vopen_job.sys = vopen_sys_next; vopen_sys_next = 0;
-  vopen_job.has_key = vault.has_key;
-  if (vault.has_key) memcpy(vopen_job.key, vault.key, 32);
+  vopen_job.sys = sys;
+  vopen_job.web = web;
+  vopen_job.post = post;
+  vopen_job.has_key = !web && vault.has_key;
+  if (vopen_job.has_key) memcpy(vopen_job.key, vault.key, 32);
   vopen_job.gen = vopen_gen;
   vopen_want = 1;
   pthread_cond_signal(&ccv);
   pthread_mutex_unlock(&cmx);
+}
+static void video_open_async(const char *path, const char *clip, int loop) {
+  int sys = vopen_sys_next;
+  vopen_sys_next = 0;
+  video_open_async_ex(path, clip, loop, 0, -1, sys);
+}
+static void web_video_open_async(const char *path, int post, int sys) {
+  video_open_async_ex(path, NULL, 1, 1, post, sys);
 }
 // (a player opened for a picture no longer shown, or not yet taken: let go)
 static void video_open_cancel(void) {
@@ -3315,8 +3333,9 @@ static void videos_close_now(void) {
   if (!nclosing) return;
   closer_start();
   pthread_mutex_lock(&cmx);
+  int64_t now = (int64_t)sceKernelGetProcessTimeWide();
   for (int k = 0; k < nclosing; k++) {
-    if (closer_on == 1 && nto_close < 16) to_close[nto_close++] = closing[k];
+    if (closer_on == 1 && nto_close < 16) to_close[nto_close++] = (CloseItem){closing[k], now};
     else { pthread_mutex_unlock(&cmx); vita2d_wait_rendering_done(); lv_video_close(closing[k]); pthread_mutex_lock(&cmx); }
   }
   nclosing = 0;
@@ -3815,9 +3834,9 @@ static void draw_viewer(void) {
   tall_fit = 0;
   LvItem *it = &vault.items[shown[vk]];
   // the player opened on the other thread, for this picture
-  if (vopen_ready && !vid) {
+  if (vopen_ready && !vopen_ready_web && !vid) {
     pthread_mutex_lock(&cmx);
-    if (vopen_ready && vopen_ready_gen == vopen_gen) {
+    if (vopen_ready && !vopen_ready_web && vopen_ready_gen == vopen_gen) {
       vid = vopen_ready; vid_clip = vopen_ready_clip; vopen_ready = NULL;
       vid_item = shown[vk];
       lv_video_set_volume(vid, cfg.volume * 32768 / 100);
@@ -3937,7 +3956,7 @@ static void draw_viewer(void) {
     if (fabsf(por_anim - (por ? 1 : 0)) < 0.01f) por_anim = por;
     if (por_anim > 0.0f && por_anim < 1.0f) {
       float sL = fminf(W / tw, avail_h / th), sP = fminf(avail_h / tw, W / th), sc = sL + (sP - sL) * por_anim;
-      vita2d_draw_texture_tint_scale_rotate(t, W / 2.0f, avail_h / 2.0f, sc, sc, por_anim * 1.5707963f, RGBA(255, 255, 255, 255));
+      vita2d_draw_texture_part_tint_scale_rotate(t, W / 2.0f, avail_h / 2.0f, 0, 0, tw, th, sc, sc, por_anim * 1.5707963f, RGBA(255, 255, 255, 255));
     }
     else if (por) view_draw(t, 1, tw, th, pan_x + swipe_x + mdx, pan_y + mdy, sx, sy, avail_h, RGBA(255, 255, 255, fade < 1 ? (int)(255 * fade) : 255));
     else if (vopen_has && frame_no - vopen_at < 14 && !slideshow) {
@@ -3957,7 +3976,7 @@ static void draw_viewer(void) {
     } else {
       hero_place(&vhero, &x, &y, &dw, &dh, (Rect){0}, 0);
       (void)s;
-      vita2d_draw_texture_tint_scale(t, x, y, sx, sy, RGBA(255, 255, 255, fade < 1 ? (int)(255 * fade) : 255));
+      vita2d_draw_texture_tint_part_scale(t, x, y, 0, 0, tw, th, sx, sy, RGBA(255, 255, 255, fade < 1 ? (int)(255 * fade) : 255));
     }
   } else {
     if (big_failed) text_center(W / 2, H / 2, DIM, 18, "This file can't be shown on the Vita");
@@ -5905,9 +5924,9 @@ int main(void) {
     }
 
     PT("before drawing");
-    // (a video playing: the frame before is drawn and done before a new one is taken from the player,
-    //  which reuses its memory at once (otherwise frames jumped back and forth))
-    if (vid || wv_vid) vita2d_wait_rendering_done();
+    // (sceAvPlayer swaps internal frame pointers on acquisition: sync GPU before acquiring its next frame.
+    //  FFmpeg/SceVideodec uses lockstep retiring ring slots and needs no per-frame GPU pipeline stall.)
+    if (lv_video_needs_gpu_sync(vid) || lv_video_needs_gpu_sync(wv_vid)) vita2d_wait_rendering_done();
     vc_frame = NULL; // (each frame, set again by the screen that plays a video: never a closed one's)
     vita2d_start_drawing();
     // (vita2d starts every frame's vertices at the beginning of one pool, while the GPU may still be
@@ -5951,7 +5970,7 @@ int main(void) {
     fav_pop_draw(); // (a favourite just added: its hearts)
     // the loading screen at start, fading into whatever is behind it once the vault is open
     // (with a PIN the pad comes up as the loading screen ends: the heart fades into it, once)
-    if (frame_no < splash_until + 24) {
+    if (splash_until && frame_no < splash_until + 24) {
       static int splash_over; // (the PIN pad has come: the loading screen isn't held up again)
       if (screen == S_PIN) splash_over = 1;
       if (!splash_over && frame_no >= splash_until && (screen == S_UNLOCKING || load_state == 1)) splash_until = frame_no + 1; // (still opening)

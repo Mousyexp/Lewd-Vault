@@ -27,6 +27,8 @@ void lv_video_set_volume(LvVideo *v, int vol);
 // 100 (normal), 200 or 400: faster, without sound.
 void lv_video_set_speed(LvVideo *v, int pct);
 int lv_video_speed(const LvVideo *v);
+// 1 when the player swaps frame buffers synchronously with the caller (sceAvPlayer), 0 for lockstep ring buffers.
+int lv_video_needs_gpu_sync(const LvVideo *v);
 void lv_video_close(LvVideo *v);
 // How the player lets go of its textures: the app sets this to free them after the frame that may
 // still draw them (by default: wait for the GPU, then free).
