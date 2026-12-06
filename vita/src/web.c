@@ -71,6 +71,10 @@ static struct {
 static struct { int site, ratings, sort, span; char q[128], key[200], hidden[512]; } job_q;
 static int saving;
 static volatile int save_inflight;
+// (a save's own job, apart from the full view's: the post copied when asked, so moving on, swiping
+//  or a new search neither replaces it nor cancels it; only the Saves pane's ✕ stops it)
+static struct { int pending, post, gen, vgen, full, site, nsfw, stars, notags; LvPost p; uint8_t *raw; size_t rawn; char cat[64]; } save_job;
+static volatile int save_cancel;
 static const char *save_category(void);
 
 // ---------- what's kept: recent searches, bookmarks, hidden tags, account keys ----------
@@ -497,6 +501,7 @@ static void *preview_main(void *arg) {
 }
 
 static char *sdup0(const char *s) { return strdup(s ? s : ""); }
+static void lv_posts_free_one(LvPost *q) { free(q->preview); free(q->sample); free(q->file); free(q->page); free(q->source); free(q->tags); memset(q, 0, sizeof *q); }
 static void push_wdone_locked(WDone *d) {
   if (nwdone < 24) { wdone[nwdone++] = *d; return; }
   if (d->kind != WD_PREVIEW) {
@@ -640,9 +645,9 @@ static void *sample_main(void *arg) {
   LvHttp *h = lv_http_new();
   while (worker_run) {
     pthread_mutex_lock(&wmx);
-    while (worker_run && big_job.post < 0 && pf_want < 0) wait_work(&wcv, &wmx, h);
+    while (worker_run && big_job.post < 0 && pf_want < 0 && !save_job.pending) wait_work(&wcv, &wmx, h);
     if (!worker_run) { pthread_mutex_unlock(&wmx); break; }
-    if (big_job.post < 0) {
+    if (big_job.post < 0 && !save_job.pending) {
       // nothing asked for: the next picture ahead of time (a picture's sample only; if memory is
       // short, not at all: the one shown comes first)
       int q = pf_want, qgen = wgen; pf_want = -1;
@@ -660,26 +665,39 @@ static void *sample_main(void *arg) {
       free(b);
       continue;
     }
-    int p = big_job.post, gen = big_job.gen, save = big_job.save, vgen_asked = big_job.vgen, full = big_job.full, hires = big_job.hires, site_asked = big_job.site;
-    big_job.hires = 0;
+    int p, gen, save, vgen_asked, full, hires, site_asked, req_nsfw, req_stars, req_notags, have;
     char cat[64];
-    snprintf(cat, sizeof cat, "%s", big_job.cat);
-    int req_nsfw = big_job.nsfw, req_stars = big_job.stars, req_notags = big_job.notags;
-    uint8_t *raw = big_job.raw;
-    size_t rawn = big_job.rawn;
-    big_job.post = -1;
-    big_job.raw = NULL;
+    uint8_t *raw; size_t rawn;
     LvPost post;
-    int have = p >= 0 && p < nposts;
-    if (have) post_copy(&posts[p], &post);
+    if (save_job.pending) { // (a save waiting: first, with its own copy of the post)
+      p = save_job.post; gen = save_job.gen; save = 1; vgen_asked = save_job.vgen; full = save_job.full; hires = 0; site_asked = save_job.site;
+      snprintf(cat, sizeof cat, "%s", save_job.cat);
+      req_nsfw = save_job.nsfw; req_stars = save_job.stars; req_notags = save_job.notags;
+      raw = save_job.raw; rawn = save_job.rawn; save_job.raw = NULL;
+      post = save_job.p; memset(&save_job.p, 0, sizeof save_job.p);
+      save_job.pending = 0;
+      have = post.page != NULL;
+    } else {
+      p = big_job.post; gen = big_job.gen; save = big_job.save; vgen_asked = big_job.vgen; full = big_job.full; hires = big_job.hires; site_asked = big_job.site;
+      big_job.hires = 0;
+      snprintf(cat, sizeof cat, "%s", big_job.cat);
+      req_nsfw = big_job.nsfw; req_stars = big_job.stars; req_notags = big_job.notags;
+      raw = big_job.raw;
+      rawn = big_job.rawn;
+      big_job.post = -1;
+      big_job.raw = NULL;
+      have = p >= 0 && p < nposts;
+      if (have) post_copy(&posts[p], &post);
+    }
+    volatile int *cancelp = save ? &save_cancel : &big_cancel; // (a save stops only for its own ✕)
     int base_site = (site_asked >= 0 && site_asked < LV_NSITES) ? site_asked : job_q.site;
     int site_of_post = have && post.site1 > 0 && post.site1 <= LV_NSITES ? post.site1 - 1 : base_site;
     int site_kind = site_of_post >= 0 && site_of_post < LV_NSITES ? LV_SITES[site_of_post].kind : -1;
     int kvs = site_kind == BK_KVS || site_kind == BK_XV; // (a video whose MP4 is named on its page)
-    big_cancel = 0;
+    *cancelp = 0;
     lv_http_progress_reset(&big_progress);
     pthread_mutex_unlock(&wmx);
-    if (!have || (save && gen != wgen)) {
+    if (!have) {
       free(raw);
       if (save) { pthread_mutex_lock(&wmx); save_inflight = 0; saving = 0; pthread_mutex_unlock(&wmx); }
       if (have) { free(post.preview); free(post.sample); free(post.file); free(post.page); free(post.source); free(post.tags); }
@@ -696,7 +714,7 @@ static void *sample_main(void *arg) {
       size_t n = 0;
       const char *err = NULL;
       char mp4[1024];
-      int nev = 0, ok = lv_http_get(h, post.page, &b, &n, 3u << 20, &big_cancel, NULL, &err) == 200 && b && (site_kind == BK_XV ? lv_xv_video((char *)b, mp4, sizeof mp4, &nev) : lv_kvs_video((char *)b, mp4, sizeof mp4, &nev)) == 0;
+      int nev = 0, ok = lv_http_get(h, post.page, &b, &n, 3u << 20, cancelp, NULL, &err) == 200 && b && (site_kind == BK_XV ? lv_xv_video((char *)b, mp4, sizeof mp4, &nev) : lv_kvs_video((char *)b, mp4, sizeof mp4, &nev)) == 0;
       free(b);
       if (ok) { free(post.file); post.file = strdup(mp4); ok = post.file != NULL; }
       if (!ok) {
@@ -717,44 +735,43 @@ static void *sample_main(void *arg) {
       if (!raw && !lv_post_is_video(&post)) {
         const char *urls[3] = {post.sample, post.file, post.preview};
         int st = -1;
-        for (int u = 0; u < 3 && !raw && !big_cancel; u++) {
+        for (int u = 0; u < 3 && !raw && !(*cancelp); u++) {
           if (!urls[u] || !urls[u][0]) continue;
           if (u > 0 && urls[0] && !strcmp(urls[u], urls[0])) continue;
           uint8_t *b = NULL;
           size_t n = 0;
-          st = lv_http_get(h, urls[u], &b, &n, 32u * 1024 * 1024, &big_cancel, &big_progress, NULL);
+          st = lv_http_get(h, urls[u], &b, &n, 32u * 1024 * 1024, cancelp, &big_progress, NULL);
           if (st == 200 && n) { raw = b; rawn = n; }
           else { free(b); if (u == 0 && (st < 400 || st >= 500)) break; }
         }
-        if (!raw) snprintf(d.err, sizeof d.err, "%s", big_cancel ? "Cancelled" : "The picture didn't download");
+        if (!raw) snprintf(d.err, sizeof d.err, "%s", (*cancelp) ? "Cancelled" : "The picture didn't download");
       }
       // full size: the original instead of the sample (pictures; GIFs and videos are whole anyway)
-      if (!d.err[0] && !big_cancel && full && !lv_post_is_video(&post) && strcmp(post.ext, "gif") && post.file[0] && strcmp(post.file, post.sample)) {
+      if (!d.err[0] && !(*cancelp) && full && !lv_post_is_video(&post) && strcmp(post.ext, "gif") && post.file[0] && strcmp(post.file, post.sample)) {
         uint8_t *b = NULL;
         size_t n = 0;
         const char *err = NULL;
-        if (lv_http_get(h, post.file, &b, &n, 48u * 1024 * 1024, &big_cancel, &big_progress, &err) == 200 && n) { free(raw); raw = b; rawn = n; }
+        if (lv_http_get(h, post.file, &b, &n, 48u * 1024 * 1024, cancelp, &big_progress, &err) == 200 && n) { free(raw); raw = b; rawn = n; }
         else { free(b); full = 0; }
       }
       // (a video: only a whole download of this very one is copied; else it's fetched now, whole.
       //  The slot's file could be another video's, or cut short by a swipe: copied, that was a wrong
       //  or broken file in the vault)
       char save_tmp[256] = "";
-      if (!d.err[0] && !big_cancel && lv_post_is_video(&post)) {
+      if (!d.err[0] && !(*cancelp) && lv_post_is_video(&post)) {
         int okslot = -1;
         for (int s2 = 0; s2 < 2; s2++) if (slot_post[s2] == p && slot_gen[s2] == (unsigned)gen && dl_grow[s2].done && !dl_grow[s2].failed) okslot = s2;
         if (okslot >= 0) snprintf(video_path, sizeof video_path, "%s", dl_path[okslot]);
         else {
           LvGrow tg; memset(&tg, 0, sizeof tg);
           snprintf(save_tmp, sizeof save_tmp, DATA "/saving.%s", post.ext[0] ? post.ext : "mp4");
-          big_cancel = 0;
           const char *err = NULL;
-          int st = lv_http_stream_file(h, post.file, save_tmp, 1536u * 1024 * 1024, &big_cancel, &big_progress, &tg.have, &tg.total, &err);
+          int st = lv_http_stream_file(h, post.file, save_tmp, 1536u * 1024 * 1024, cancelp, &big_progress, &tg.have, &tg.total, &err);
           if (st == 200) snprintf(video_path, sizeof video_path, "%s", save_tmp);
-          else snprintf(d.err, sizeof d.err, "%s", big_cancel ? "The save was stopped" : err && err[0] ? err : "The video didn't download");
+          else snprintf(d.err, sizeof d.err, "%s", (*cancelp) ? "The save was stopped" : err && err[0] ? err : "The video didn't download");
         }
       }
-      if (!d.err[0] && big_cancel) snprintf(d.err, sizeof d.err, "Cancelled");
+      if (!d.err[0] && (*cancelp)) snprintf(d.err, sizeof d.err, "Cancelled");
       if (!d.err[0]) prepare_save(h, &post, raw, rawn, &d, full);
       else { free(raw); raw = NULL; }
       if (!d.err[0]) write_save(&post, &d, vgen_asked, cat, req_nsfw, req_stars, req_notags, site_of_post);
@@ -800,12 +817,12 @@ static void *sample_main(void *arg) {
         dl_slot = slot;
         __sync_synchronize();
         dl_post = p; dl_gen = gen;
-        st = lv_http_stream_file(h, post.file, video_path, cap, &big_cancel, &big_progress, &g->have, &g->total, &err);
+        st = lv_http_stream_file(h, post.file, video_path, cap, cancelp, &big_progress, &g->have, &g->total, &err);
         // (its 480p copy not there: the site's smaller one)
         char alt[1024];
-        if ((st == 403 || st == 404 || st == 410) && !big_cancel && lv_video_fallback(post.file, alt, sizeof alt) == 0) {
+        if ((st == 403 || st == 404 || st == 410) && !(*cancelp) && lv_video_fallback(post.file, alt, sizeof alt) == 0) {
           g->have = 0; g->total = 0;
-          st = lv_http_stream_file(h, alt, video_path, cap, &big_cancel, &big_progress, &g->have, &g->total, &err);
+          st = lv_http_stream_file(h, alt, video_path, cap, cancelp, &big_progress, &g->have, &g->total, &err);
         }
         if (st == 200) g->done = 1; else g->failed = 1;
         n = (size_t)g->have;
@@ -817,11 +834,11 @@ static void *sample_main(void *arg) {
         if (pf_raw && pf_post == p && pf_gen == gen) { b = pf_raw; n = pf_n; pf_raw = NULL; pf_post = -1; st = 200; }
         else st = -1;
         pthread_mutex_unlock(&wmx);
-        if (st != 200) st = lv_http_get(h, post.sample, &b, &n, 32u * 1024 * 1024, &big_cancel, &big_progress, &err);
+        if (st != 200) st = lv_http_get(h, post.sample, &b, &n, 32u * 1024 * 1024, cancelp, &big_progress, &err);
         // (that copy not there (404, 403, 410): the picture itself, then the preview, before an error)
         const char *alts[2] = {post.file, post.preview};
-        for (int a2 = 0; a2 < 2 && st >= 400 && st < 500 && !big_cancel; a2++)
-          if (alts[a2] && alts[a2][0] && strcmp(alts[a2], post.sample ? post.sample : "")) { free(b); b = NULL; n = 0; st = lv_http_get(h, alts[a2], &b, &n, 32u * 1024 * 1024, &big_cancel, &big_progress, &err); }
+        for (int a2 = 0; a2 < 2 && st >= 400 && st < 500 && !(*cancelp); a2++)
+          if (alts[a2] && alts[a2][0] && strcmp(alts[a2], post.sample ? post.sample : "")) { free(b); b = NULL; n = 0; st = lv_http_get(h, alts[a2], &b, &n, 32u * 1024 * 1024, cancelp, &big_progress, &err); }
       }
       if (st != 200) {
         snprintf(d.err, sizeof d.err, "%s", err && err[0] ? err : "It didn't download");
@@ -1173,7 +1190,9 @@ static void dlq_next(void) {
 }
 static void dl_cancel(void) { // (the one going, stopped: ✕ in the pane)
   if (!dl_going()) return;
-  pthread_mutex_lock(&wmx); big_cancel = 1; pthread_mutex_unlock(&wmx);
+  pthread_mutex_lock(&wmx); big_cancel = 1; save_cancel = 1;
+  if (save_job.pending) { save_job.pending = 0; lv_posts_free_one(&save_job.p); free(save_job.raw); save_job.raw = NULL; save_inflight = 0; } // (not started yet: dropped)
+  pthread_mutex_unlock(&wmx);
   dls[0].state = 2; dls[0].t1 = frame_no; snprintf(dls[0].why, sizeof dls[0].why, "Cancelled");
   saving = 0; sfx(SFX_CLOSE);
 }
@@ -1277,6 +1296,19 @@ static int qm_open, qm_post, qm_sel;
 static unsigned qm_at;
 static int wv_similar(const LvPost *p);
 // (a save from the grid: the same job as the full view's, the picture fetched by the save itself)
+// (wmx held) a save asked for: the post copied, the choices with it, the thread woken
+static void save_job_set(int k, uint8_t *raw, size_t rawn) {
+  if (save_job.pending) { lv_posts_free_one(&save_job.p); free(save_job.raw); } // (never two: the one before is replaced only if it never started)
+  memset(&save_job, 0, sizeof save_job);
+  post_copy(&posts[k], &save_job.p);
+  save_job.post = k; save_job.gen = wgen; save_job.vgen = vgen; save_job.full = cfg.wfull;
+  save_job.site = (posts[k].site1 > 0 && posts[k].site1 <= LV_NSITES) ? posts[k].site1 - 1 : job_q.site;
+  snprintf(save_job.cat, sizeof save_job.cat, "%s", sw_cat[0] ? sw_cat : save_category());
+  save_job.nsfw = sw_nsfw; save_job.stars = sw_stars; save_job.notags = sw_notags;
+  save_job.raw = raw; save_job.rawn = rawn;
+  save_cancel = 0;
+  save_job.pending = 1;
+}
 static void grid_save(int k) {
   if (k < 0 || k >= nposts) return;
   if (saving || save_inflight) { // (one going: this one waits its turn)
@@ -1291,16 +1323,7 @@ static void grid_save(int k) {
   dl_begin(k);
   pthread_mutex_lock(&wmx);
   save_inflight = 1;
-  big_job.post = k;
-  big_job.gen = wgen;
-  big_job.save = 1;
-  big_job.vgen = vgen;
-  big_job.full = cfg.wfull;
-  big_job.site = (pp->site1 > 0 && pp->site1 <= LV_NSITES) ? pp->site1 - 1 : job_q.site;
-  snprintf(big_job.cat, sizeof big_job.cat, "%s", sw_cat[0] ? sw_cat : save_category());
-  big_job.nsfw = sw_nsfw; big_job.stars = sw_stars; big_job.notags = sw_notags;
-  big_job.raw = NULL;
-  big_job.rawn = 0;
+  save_job_set(k, NULL, 0);
   pthread_cond_broadcast(&wcv);
   pthread_mutex_unlock(&wmx);
   sfx(SFX_SAVED);
@@ -1379,16 +1402,7 @@ static void wv_save(void) {
   dl_begin(wv);
   pthread_mutex_lock(&wmx);
   save_inflight = 1;
-  big_job.post = wv;
-  big_job.gen = wgen;
-  big_job.save = 1;
-  big_job.vgen = vgen;
-  big_job.full = cfg.wfull;
-  big_job.site = (posts[wv].site1 > 0 && posts[wv].site1 <= LV_NSITES) ? posts[wv].site1 - 1 : job_q.site;
-  snprintf(big_job.cat, sizeof big_job.cat, "%s", sw_cat[0] ? sw_cat : save_category());
-  big_job.nsfw = sw_nsfw; big_job.stars = sw_stars; big_job.notags = sw_notags;
-  big_job.raw = wv_raw; // (handed over: the full view doesn't need them once shown)
-  big_job.rawn = wv_rawn;
+  save_job_set(wv, wv_raw, wv_rawn); // (the bytes handed over: the full view doesn't need them once shown)
   wv_raw = NULL;
   wv_raw_post = -1;
   pthread_cond_broadcast(&wcv);
