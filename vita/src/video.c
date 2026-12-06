@@ -62,6 +62,7 @@ int sceAvPlayerEnableStream(SceAvPlayerHandle h, uint32_t stream);
 #endif
 
 #define GRAIN 1024 // samples per sound block (21 ms at 48 kHz)
+#define AVC_N 8 // (720p: 3.7 MB each in video memory)
 
 struct LvVideo {
   int sw; // 0: sceAvPlayer, 1: the software player
@@ -123,10 +124,21 @@ struct LvVideo {
   SceAvcdecCtrl avc_ctl;
   SceUID avc_mem;
   int avc_lib, avc_dec;      // (the library started; the decoder made)
-  vita2d_texture *avc_tex[3]; // (three frames: one shown, one the GPU may still read, one decoded into)
-  vita2d_texture avc_view[3]; // (each texture's view at the picture's own size, not its padding)
-  int avc_w16, avc_h16, avc_back;
-  volatile int avc_front;
+  // (decoded ahead, on a thread of its own, into AVC_N frames; the screen takes each when its time
+  //  comes on the sound's clock. Decoding one picture just in time, as before, made every slow
+  //  picture or slow read a visible hitch, and the sound wasn't read meanwhile)
+  vita2d_texture *avc_tex[AVC_N];
+  vita2d_texture avc_view[AVC_N]; // (each texture's view at the picture's own size, not its padding)
+  int64_t avc_fpts[AVC_N];        // (each frame's time)
+  int avc_q[AVC_N], avc_qn;       // (decoded, waiting for their time, in the order shown)
+  int avc_w16, avc_h16;
+  volatile int avc_front, avc_prev, avc_prev2; // (shown now and the two before: the GPU may still be drawing them, vita2d keeping two frames in flight)
+  AVPacket **vq; int vq_cap, vq_r, vq_n; // (the picture's packets, read and waiting for the decoder)
+  pthread_cond_t vcv;
+  volatile int vflush;            // (a seek: the decoder drops what it had)
+  volatile int64_t seek_target;
+  pthread_t vdec_thread; int vdec_started; volatile int vdec_done, eof;
+  volatile int64_t played_at;     // (when the last block of sound went out: the clock between blocks)
   uint8_t *avc_hdr; int avc_hdr_n, avc_nal; // (SPS and PPS with start codes; the packets' length size: 0 start codes already)
   uint8_t *avc_buf; size_t avc_cap;
   int64_t avc_pts[32]; int avc_npts; // (the times of the frames sent and not yet out: the earliest is the next shown)
@@ -360,7 +372,12 @@ static int64_t io_seek(void *p, int64_t off, int whence) {
 
 static int64_t now_us(void) { return (int64_t)sceKernelGetProcessTimeWide(); }
 static int64_t sw_clock(LvVideo *v) {
-  if (v->as >= 0 && v->speed == 100) return v->clock_base_ms + (int64_t)(v->played * 1000 / 48000);
+  if (v->as >= 0 && v->speed == 100) {
+    // (between blocks of sound the clock moves on too, up to one block: smooth, not in 21 ms steps)
+    int64_t t = v->clock_base_ms + (int64_t)(v->played * 1000 / 48000), pa = v->played_at;
+    if (!v->paused && pa && v->played) { int64_t d = (now_us() - pa) / 1000; t += d < 0 ? 0 : d > 21 ? 21 : d; }
+    return t;
+  }
   return v->clock_base_ms + (now_us() - v->wall_start) * v->speed / 100000;
 }
 
@@ -408,7 +425,7 @@ static void *sw_sound_main(void *arg) {
     if (real && gbuf) { gain_into(gbuf, blk, GRAIN * 2, v->volume); memcpy(blk, gbuf, GRAIN * 2 * sizeof(int16_t)); }
     if (port >= 0) sceAudioOutOutput(port, blk);
     else sceKernelDelayThread(21000);
-    if (real) v->played += GRAIN;
+    if (real) { v->played += GRAIN; v->played_at = now_us(); }
   }
   if (port >= 0) { sceAudioOutOutput(port, NULL); sceAudioOutReleasePort(port); }
   free(blk);
@@ -468,9 +485,14 @@ static void sw_seek_now(LvVideo *v) {
   v->played = 0;
   v->clock_base_ms = to;
   v->wall_start = now_us();
-  v->avc_npts = 0;
+  v->played_at = 0;
+  while (v->vq_n) { av_packet_free(&v->vq[v->vq_r]); v->vq_r = (v->vq_r + 1) % v->vq_cap; v->vq_n--; }
+  v->seek_target = to;
+  v->vflush++;
+  v->eof = 0; v->ended = 0;
   v->seek_to = -1;
   pthread_cond_broadcast(&v->cv);
+  pthread_cond_broadcast(&v->vcv);
   pthread_mutex_unlock(&v->mx);
 }
 
@@ -516,7 +538,9 @@ static size_t avc_annexb(LvVideo *v, const AVPacket *pkt) {
   return o;
 }
 static int avc_open(LvVideo *v, AVCodecParameters *cp) {
-  if (cp->width <= 0 || cp->height <= 0 || cp->width > 1920 || cp->height > 1088) return -1;
+  // (720p at most: 1280 x 720 either way round. Bigger ones aren't offered by the Browser any more; a
+  //  Library file that big goes to the system player)
+  if (cp->width <= 0 || cp->height <= 0 || (long)cp->width * cp->height > 1280L * 736 || (cp->width > 1280 && cp->height > 1280)) return -1;
   if (avc_parse_extra(v, cp->extradata, cp->extradata_size) != 0) return -1;
   sceSysmoduleLoadModule(SCE_SYSMODULE_AVCDEC);
   v->avc_w16 = (cp->width + 15) & ~15;
@@ -539,7 +563,7 @@ static int avc_open(LvVideo *v, AVCodecParameters *cp) {
   if (sceAvcdecCreateDecoder(SCE_VIDEODEC_TYPE_HW_AVCDEC, &v->avc_ctl, &q) < 0) { LOG("avc: decoder not made\n"); return -1; }
   v->avc_dec = 1;
   // (the frames: the hardware writes into video memory the GPU then draws)
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < AVC_N; k++) {
     v->avc_tex[k] = vita2d_create_empty_texture(v->avc_w16, v->avc_h16);
     if (!v->avc_tex[k]) return -1;
     vita2d_texture *view = &v->avc_view[k];
@@ -548,7 +572,10 @@ static int avc_open(LvVideo *v, AVCodecParameters *cp) {
     sceGxmTextureSetMinFilter(&view->gxm_tex, SCE_GXM_TEXTURE_FILTER_LINEAR);
     sceGxmTextureSetMagFilter(&view->gxm_tex, SCE_GXM_TEXTURE_FILTER_LINEAR);
   }
-  v->avc_front = -1; v->avc_back = 0;
+  v->avc_front = v->avc_prev = v->avc_prev2 = -1; v->avc_qn = 0;
+  v->vq_cap = 600; // (twenty seconds of pictures at 30 a second, at most, read ahead of the decoder)
+  v->vq = calloc((size_t)v->vq_cap, sizeof *v->vq);
+  if (!v->vq) return -1;
   v->avc = 1;
   LOG("avc: %dx%d in hardware, nal %d, header %d bytes\n", cp->width, cp->height, v->avc_nal, v->avc_hdr_n);
   return 0;
@@ -557,7 +584,8 @@ static void avc_close(LvVideo *v) {
   if (v->avc_dec) sceAvcdecDeleteDecoder(&v->avc_ctl);
   if (v->avc_mem > 0) sceKernelFreeMemBlock(v->avc_mem);
   if (v->avc_lib) sceVideodecTermLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC);
-  for (int k = 0; k < 3; k++) if (v->avc_tex[k]) lv_video_release_texture(v->avc_tex[k]);
+  for (int k = 0; k < AVC_N; k++) if (v->avc_tex[k]) lv_video_release_texture(v->avc_tex[k]);
+  if (v->vq) { while (v->vq_n) { av_packet_free(&v->vq[v->vq_r]); v->vq_r = (v->vq_r + 1) % v->vq_cap; v->vq_n--; } free(v->vq); v->vq = NULL; }
   free(v->avc_hdr); free(v->avc_buf);
   v->avc_dec = v->avc_lib = 0; v->avc_mem = 0;
 }
@@ -569,6 +597,82 @@ static void sw_wait_for(LvVideo *v, int64_t pts) {
     sceKernelDelayThread((SceUInt)((ahead > 20 ? 20 : ahead) * 1000));
   }
 }
+// (a frame no one's using: not waiting to be shown, not shown, not the one shown before)
+static int avc_free_slot(LvVideo *v) {
+  for (int s = 0; s < AVC_N; s++) {
+    if (s == v->avc_front || s == v->avc_prev || s == v->avc_prev2) continue;
+    int used = 0;
+    for (int k = 0; k < v->avc_qn && !used; k++) used = v->avc_q[k] == s;
+    if (!used) return s;
+  }
+  return -1;
+}
+// The H.264 hardware's thread: the next packet into a free frame, as long as there is one
+static void *avc_decode_main(void *arg) {
+  sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_0 << 2); // (off the drawing thread's core)
+  LvVideo *v = arg;
+  int seen = v->vflush, errors = 0;
+  int64_t skip_until = -1, last_in = 0;
+  while (v->run) {
+    pthread_mutex_lock(&v->mx);
+    while (v->run && v->vflush == seen && !(v->vq_n && avc_free_slot(v) >= 0)) pthread_cond_wait(&v->vcv, &v->mx);
+    if (!v->run) { pthread_mutex_unlock(&v->mx); break; }
+    if (v->vflush != seen) { // (a seek: what was decoded ahead is gone; decoded up to where it landed)
+      seen = v->vflush; v->avc_qn = 0; v->avc_npts = 0; skip_until = v->seek_target;
+      pthread_mutex_unlock(&v->mx);
+      continue;
+    }
+    AVPacket *pkt = v->vq[v->vq_r];
+    v->vq_r = (v->vq_r + 1) % v->vq_cap; v->vq_n--;
+    int slot = avc_free_slot(v);
+    pthread_cond_broadcast(&v->vcv); // (room in the queue: the reader goes on)
+    pthread_mutex_unlock(&v->mx);
+    AVRational tb = v->fmt->streams[v->vs]->time_base;
+    int64_t pts = pkt->pts != AV_NOPTS_VALUE ? av_rescale_q(pkt->pts, tb, (AVRational){1, 1000})
+                : pkt->dts != AV_NOPTS_VALUE ? av_rescale_q(pkt->dts, tb, (AVRational){1, 1000}) : last_in + 33;
+    last_in = pts;
+    size_t n = avc_annexb(v, pkt);
+    av_packet_free(&pkt);
+    if (!n) continue;
+    SceAvcdecAu au;
+    memset(&au, 0, sizeof au);
+    au.pts.upper = 0; au.pts.lower = (uint32_t)(pts < 0 ? 0 : pts);
+    au.dts.upper = au.dts.lower = 0xFFFFFFFF;
+    au.es.pBuf = v->avc_buf; au.es.size = (uint32_t)n;
+    SceAvcdecPicture pic;
+    memset(&pic, 0, sizeof pic);
+    pic.size = sizeof pic;
+    pic.frame.pixelType = SCE_AVCDEC_PIXELFORMAT_RGBA8888;
+    pic.frame.framePitch = (uint32_t)v->avc_w16;
+    pic.frame.frameWidth = (uint32_t)v->avc_w16;
+    pic.frame.frameHeight = (uint32_t)v->avc_h16;
+    pic.frame.pPicture[0] = vita2d_texture_get_datap(v->avc_tex[slot]);
+    SceAvcdecPicture *pp = &pic;
+    SceAvcdecArrayPicture arr = {0, 1, &pp};
+    if (v->avc_npts < 32) v->avc_pts[v->avc_npts++] = pts;
+    int r = sceAvcdecDecode(&v->avc_ctl, &au, &arr);
+    // (sixty pictures sent, two seconds or so, and not one back: given up on; the screen reopens it in
+    //  the system player: lv_video_failed)
+    if (r >= 0 && arr.numOfOutput == 0 && v->avc_front < 0 && !v->avc_qn && ++errors >= 60) v->failed = 1;
+    if (r < 0) { LOG("avc: decode error %x at %lld\n", r, (long long)pts); if ((errors += 10) >= 60 && v->avc_front < 0) v->failed = 1; continue; }
+    if (arr.numOfOutput <= 0) continue;
+    // (its time: the earliest of those sent and not yet out, as frames come out in the order they're shown)
+    int64_t opts = pts;
+    if (v->avc_npts) {
+      int m = 0;
+      for (int q = 1; q < v->avc_npts; q++) if (v->avc_pts[q] < v->avc_pts[m]) m = q;
+      opts = v->avc_pts[m];
+      v->avc_pts[m] = v->avc_pts[--v->avc_npts];
+    }
+    if (skip_until >= 0 && opts < skip_until - 40) continue;
+    skip_until = -1;
+    pthread_mutex_lock(&v->mx);
+    if (v->vflush == seen && v->avc_qn < AVC_N) { v->avc_fpts[slot] = opts; v->avc_q[v->avc_qn++] = slot; }
+    pthread_mutex_unlock(&v->mx);
+  }
+  v->vdec_done = 1;
+  return NULL;
+}
 static void *sw_decode_main(void *arg) {
   sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_0 << 1); // (off the drawing thread's core)
   LvVideo *v = arg;
@@ -576,7 +680,6 @@ static void *sw_decode_main(void *arg) {
   AVFrame *af = av_frame_alloc();
   int16_t *pcm = malloc(48000 * 2 * sizeof(int16_t));
   int64_t skip_until = -1;
-  int avc_errors = 0;
   while (v->run) {
     if (v->seek_to >= 0) { skip_until = v->seek_to; sw_seek_now(v); }
     if (v->paused) {
@@ -591,9 +694,10 @@ static void *sw_decode_main(void *arg) {
     int r = av_read_frame(v->fmt, pkt);
     if (r < 0) {
       if (v->loop) { v->seek_to = 0; continue; }
-      v->ended = 1;
+      v->eof = 1;
+      if (!v->avc) v->ended = 1; // (H.264: once its last pictures have been shown, sw_frame)
       while (v->run && v->seek_to < 0) sceKernelDelayThread(50000); // (at the end: waiting for a seek, unhurried)
-      v->ended = 0;
+      v->ended = 0; v->eof = 0;
       continue;
     }
     if (pkt->stream_index == v->as && v->actx && v->speed == 100) {
@@ -604,61 +708,14 @@ static void *sw_decode_main(void *arg) {
         }
       }
     } else if (pkt->stream_index == v->vs && v->avc) {
-      AVRational tb = v->fmt->streams[v->vs]->time_base;
-      // (its time: its own, else its decoding time (AVI has only that), else a frame on from the last)
-      static int64_t last_in;
-      int64_t pts = pkt->pts != AV_NOPTS_VALUE ? av_rescale_q(pkt->pts, tb, (AVRational){1, 1000})
-                  : pkt->dts != AV_NOPTS_VALUE ? av_rescale_q(pkt->dts, tb, (AVRational){1, 1000}) : last_in + 33;
-      last_in = pts;
-      size_t n = avc_annexb(v, pkt);
-      if (n) {
-        SceAvcdecAu au;
-        memset(&au, 0, sizeof au);
-        au.pts.upper = 0; au.pts.lower = (uint32_t)(pts < 0 ? 0 : pts);
-        au.dts.upper = au.dts.lower = 0xFFFFFFFF;
-        au.es.pBuf = v->avc_buf; au.es.size = (uint32_t)n;
-        int back = v->avc_back;
-        SceAvcdecPicture pic;
-        memset(&pic, 0, sizeof pic);
-        pic.size = sizeof pic;
-        pic.frame.pixelType = SCE_AVCDEC_PIXELFORMAT_RGBA8888;
-        pic.frame.framePitch = (uint32_t)v->avc_w16;
-        pic.frame.frameWidth = (uint32_t)v->avc_w16;
-        pic.frame.frameHeight = (uint32_t)v->avc_h16;
-        pic.frame.pPicture[0] = vita2d_texture_get_datap(v->avc_tex[back]);
-        SceAvcdecPicture *pp = &pic;
-        SceAvcdecArrayPicture arr = {0, 1, &pp};
-        if (v->avc_npts < 32) v->avc_pts[v->avc_npts++] = pts;
-        int r = sceAvcdecDecode(&v->avc_ctl, &au, &arr);
-        // (sixty pictures sent, two seconds or so, and not one back: given up on as well)
-        if (r >= 0 && arr.numOfOutput == 0 && v->avc_front < 0 && ++avc_errors >= 60) v->failed = 1;
-        if (r < 0) {
-          LOG("avc: decode error %x at %lld\n", r, (long long)pts);
-          // (the hardware turning it down again and again before a single picture: given up on, the
-          //  screen reopens it in the system player: lv_video_failed)
-          if ((avc_errors += 10) >= 60 && v->avc_front < 0) v->failed = 1;
-        }
-        else if (arr.numOfOutput > 0) {
-          // (its time: the earliest of those sent and not yet out, as frames come out in the order
-          //  they're shown; the decoder's own isn't always filled in)
-          int64_t opts = pts;
-          if (v->avc_npts) {
-            int m = 0;
-            for (int q = 1; q < v->avc_npts; q++) if (v->avc_pts[q] < v->avc_pts[m]) m = q;
-            opts = v->avc_pts[m];
-            v->avc_pts[m] = v->avc_pts[--v->avc_npts];
-          }
-          if (!(skip_until >= 0 && opts < skip_until - 40)) {
-            skip_until = -1;
-            sw_wait_for(v, opts);
-            if (v->seek_to >= 0 || !v->run) { av_packet_unref(pkt); continue; }
-            v->pos_ms = opts; if (opts > 0) v->moved = 1;
-            pthread_mutex_lock(&v->mx);
-            v->avc_front = back;
-            v->avc_back = (back + 1) % 3; // (never the one shown, nor the one shown before it)
-            pthread_mutex_unlock(&v->mx);
-          }
-        }
+      // (to the decoder's queue; read on while there's room, so the sound behind it keeps coming)
+      AVPacket *c = av_packet_clone(pkt);
+      if (c) {
+        pthread_mutex_lock(&v->mx);
+        while (v->vq_n == v->vq_cap && v->run && v->seek_to < 0) pthread_cond_wait(&v->vcv, &v->mx);
+        if (v->run && v->seek_to < 0) { v->vq[(v->vq_r + v->vq_n) % v->vq_cap] = c; v->vq_n++; c = NULL; pthread_cond_broadcast(&v->vcv); }
+        pthread_mutex_unlock(&v->mx);
+        if (c) av_packet_free(&c);
       }
     } else if (pkt->stream_index == v->vs && v->vctx) {
       if (avcodec_send_packet(v->vctx, pkt) == 0) {
@@ -778,6 +835,8 @@ static int sw_open(LvVideo *v) {
   pthread_attr_t at;
   pthread_attr_init(&at);
   pthread_attr_setstacksize(&at, 512 * 1024);
+  pthread_cond_init(&v->vcv, NULL);
+  if (v->avc) { v->vdec_started = pthread_create(&v->vdec_thread, &at, avc_decode_main, v) == 0; if (!v->vdec_started) return -1; }
   v->dec_started = pthread_create(&v->dec_thread, &at, sw_decode_main, v) == 0;
   v->snd_started = pthread_create(&v->snd_thread, &at, sw_sound_main, v) == 0;
   return v->dec_started ? 0 : -1;
@@ -793,13 +852,16 @@ static int wait_flag(volatile int *flag, int ms) {
 // then nothing it might still touch is freed, and the caller keeps the rest too.
 static int sw_close(LvVideo *v) {
   v->run = 0;
-  if (v->ring) { pthread_mutex_lock(&v->mx); pthread_cond_broadcast(&v->cv); pthread_mutex_unlock(&v->mx); }
+  if (v->ring || v->vdec_started) { pthread_mutex_lock(&v->mx); pthread_cond_broadcast(&v->cv); pthread_cond_broadcast(&v->vcv); pthread_mutex_unlock(&v->mx); }
+  int vdec_ok = !v->vdec_started || wait_flag(&v->vdec_done, 1500);
+  if (v->vdec_started && vdec_ok) { pthread_join(v->vdec_thread, NULL); v->vdec_started = 0; }
   int dec_ok = !v->dec_started || wait_flag(&v->dec_done, 1500);
   int snd_ok = !v->snd_started || wait_flag(&v->snd_done, 500);
   if (v->dec_started && dec_ok) pthread_join(v->dec_thread, NULL);
   if (v->snd_started && snd_ok) pthread_join(v->snd_thread, NULL);
   LOG("sw_close dec %d snd %d\n", dec_ok, snd_ok);
-  if (!dec_ok || !snd_ok) {
+  if (!dec_ok || !snd_ok || !vdec_ok) {
+    if (v->vdec_started && !vdec_ok) pthread_detach(v->vdec_thread);
     if (v->dec_started && !dec_ok) pthread_detach(v->dec_thread);
     if (v->snd_started && !snd_ok) pthread_detach(v->snd_thread);
     for (int k = 0; k < 2; k++) if (v->rgb2[k]) lv_video_release_texture(v->rgb2[k]);
@@ -827,6 +889,21 @@ static int sw_close(LvVideo *v) {
 static vita2d_texture *sw_frame(LvVideo *v) {
   if (v->avc) { // (the hardware's frame, as it is: nothing copied)
     pthread_mutex_lock(&v->mx);
+    // (the latest of those whose time has come; ones that came too late are passed over. The very
+    //  first is shown at once)
+    int pick = -1;
+    if (v->avc_qn && (v->avc_front < 0 || v->seek_to >= 0)) pick = 0;
+    else if (!v->paused) { int64_t clk = sw_clock(v); while (pick + 1 < v->avc_qn && v->avc_fpts[v->avc_q[pick + 1]] <= clk + 8) pick++; }
+    if (pick >= 0) {
+      int s = v->avc_q[pick];
+      memmove(v->avc_q, v->avc_q + pick + 1, (size_t)(v->avc_qn - pick - 1) * sizeof *v->avc_q);
+      v->avc_qn -= pick + 1;
+      if (s != v->avc_front) { v->avc_prev2 = v->avc_prev; v->avc_prev = v->avc_front; v->avc_front = s; }
+      v->pos_ms = v->avc_fpts[s];
+      if (v->pos_ms > 0) v->moved = 1;
+      pthread_cond_broadcast(&v->vcv); // (frames free again: the decoder goes on)
+    }
+    if (v->eof && !v->vq_n && !v->avc_qn) v->ended = 1;
     int f = v->avc_front;
     pthread_mutex_unlock(&v->mx);
     if (f < 0) return NULL;
@@ -986,5 +1063,7 @@ void lv_video_close(LvVideo *v) {
   }
   free(v);
 }
-// (this player hands back a frame that's reused as soon as the next is taken: the GPU done first, always)
-int lv_video_needs_gpu_sync(const LvVideo *v) { return v != NULL; }
+// (the system player and the software ones hand back a frame that's reused as soon as the next is
+//  taken: the GPU done first. The H.264 hardware's frames never are while they may be drawn (the three
+//  last shown are kept): no wait, which held every frame of the whole app up)
+int lv_video_needs_gpu_sync(const LvVideo *v) { return v != NULL && !(v->sw && v->avc); }

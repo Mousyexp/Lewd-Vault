@@ -58,6 +58,19 @@ typedef struct {
 } WDone;
 static WDone wdone[24];
 static int nwdone;
+// (each step of a save written to the card as it happens, in every build: ux0:data/LWDV00001/save_trail.txt.
+//  After a crash its last line says how far the save got. Started afresh with each save)
+static int trail_frames;
+static void save_trail(int fresh, const char *fmt, ...) {
+  char b[240];
+  struct tm l; lv_local_tm(time(NULL), &l);
+  int n = snprintf(b, sizeof b, "%02d:%02d:%02d f%u ", l.tm_hour, l.tm_min, l.tm_sec, frame_no);
+  va_list ap; va_start(ap, fmt); n += vsnprintf(b + n, sizeof b - n - 1, fmt, ap); va_end(ap);
+  if (n > (int)sizeof b - 2) n = (int)sizeof b - 2;
+  b[n++] = '\n';
+  SceUID f = sceIoOpen(DATA "/save_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (fresh ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
+  if (f >= 0) { sceIoWrite(f, b, n); sceIoClose(f); }
+}
 
 // the full view's job: a sample to fetch, or a save to prepare
 static struct {
@@ -630,7 +643,9 @@ static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char 
     return;
   }
   const char *why = NULL;
+  save_trail(0, "worker: writing %s (%u bytes) to '%s'", d->name, (unsigned)d->an, d->cat);
   int r = lv_vault_add_files(&vault, &nw, d->a, d->an, d->ext, d->b, d->bn, d->tw, d->th, &d->added, &why);
+  save_trail(0, "worker: written r=%d uid %s", r, r == 0 ? d->added.uid : "-");
   pthread_mutex_unlock(&vmx);
   if (r != 0) { snprintf(d->err, sizeof d->err, "%s", why ? why : "It couldn't be saved"); return; }
   // what the loaded vault needs, kept on the result without pointing at this frame's stack
@@ -670,6 +685,7 @@ static void *sample_main(void *arg) {
     uint8_t *raw; size_t rawn;
     LvPost post;
     if (save_job.pending) { // (a save waiting: first, with its own copy of the post)
+      save_trail(0, "worker: started post %d", save_job.post);
       p = save_job.post; gen = save_job.gen; save = 1; vgen_asked = save_job.vgen; full = save_job.full; hires = 0; site_asked = save_job.site;
       snprintf(cat, sizeof cat, "%s", save_job.cat);
       req_nsfw = save_job.nsfw; req_stars = save_job.stars; req_notags = save_job.notags;
@@ -772,8 +788,10 @@ static void *sample_main(void *arg) {
         }
       }
       if (!d.err[0] && (*cancelp)) snprintf(d.err, sizeof d.err, "Cancelled");
+      save_trail(0, "worker: downloaded %u bytes, err '%s'", (unsigned)rawn, d.err);
       if (!d.err[0]) prepare_save(h, &post, raw, rawn, &d, full);
       else { free(raw); raw = NULL; }
+      save_trail(0, "worker: prepared %dx%d thumb %u bytes, err '%s'", d.w, d.h, (unsigned)d.bn, d.err);
       if (!d.err[0]) write_save(&post, &d, vgen_asked, cat, req_nsfw, req_stars, req_notags, site_of_post);
       if (save_tmp[0]) { sceIoRemove(save_tmp); video_path[0] = 0; }
       // (the file is on the card now: its bytes needn't wait in memory)
@@ -859,6 +877,7 @@ static void *sample_main(void *arg) {
     if (save) save_inflight = 0;
     push_wdone_locked(&d);
     pthread_mutex_unlock(&wmx);
+    if (save) save_trail(0, "worker: handed over, err '%s'", d.err);
   }
   lv_http_free(h);
   return NULL;
@@ -1298,6 +1317,7 @@ static int wv_similar(const LvPost *p);
 // (a save from the grid: the same job as the full view's, the picture fetched by the save itself)
 // (wmx held) a save asked for: the post copied, the choices with it, the thread woken
 static void save_job_set(int k, uint8_t *raw, size_t rawn) {
+  save_trail(1, "asked: post %d of %d, %s, raw %u bytes, screen %d", k, nposts, k >= 0 && k < nposts ? posts[k].ext : "?", (unsigned)rawn, screen);
   if (save_job.pending) { lv_posts_free_one(&save_job.p); free(save_job.raw); } // (never two: the one before is replaced only if it never started)
   memset(&save_job, 0, sizeof save_job);
   post_copy(&posts[k], &save_job.p);
@@ -1420,6 +1440,7 @@ static const char *save_category(void) {
 }
 
 static void web_take_results(void) {
+  if (trail_frames) { trail_frames--; save_trail(0, "main: a frame on, screen %d, %d items", screen, vault.n); } // (after a save: the frames after it)
   if (!page_ready.ready && !nwdone) return; // (nothing come: no lock taken, a look at two numbers)
   pthread_mutex_lock(&wmx);
   if (page_ready.ready) {
@@ -1520,6 +1541,7 @@ static void web_take_results(void) {
         if (fav_offline_next == wv + 1 && !d->err[0]) { fav_offline_next = 0; wv_offline(); } // (480p, or refused)
       }
     } else if (d->kind == WD_SAVE) {
+      save_trail(0, "main: result, err '%s', screen %d", d->err, screen);
       saving = 0;
       if (ndl && dls[0].have <= 0 && d->added.path[0]) { SceIoStat st; if (sceIoGetstat(d->added.path, &st) >= 0) dls[0].have = st.st_size; } // (too quick for the progress: the file's own size)
       dl_end(!d->err[0] && d->added.uid[0], d->err[0] ? d->err : NULL);
@@ -1538,14 +1560,19 @@ static void web_take_results(void) {
         pthread_mutex_lock(&vmx);
         int ok = lv_vault_add_memory(&vault, &d->nw, &d->added) == 0;
         pthread_mutex_unlock(&vmx);
+        save_trail(0, "main: into the Library ok=%d (%d items)", ok, vault.n);
         if (ok) library_grew(before);
+        save_trail(0, "main: library_grew");
         saved_add(d->nw.source);
         if (ok && d->added.uid[0] && !cfg.notags) otag_begin(d->added.uid); // (your own tags for it)
+        save_trail(0, "main: tags window %s", cfg.notags ? "off" : "opened");
         char m[160];
         snprintf(m, sizeof m, "Saved to %s (%zu KB)%s", d->cat, d->an / 1024, ok ? "" : ": it shows when the vault is opened again");
         sfx(SFX_SAVED);
         say(m);
       }
+      save_trail(0, "main: handled");
+      trail_frames = 12;
       free((char *)d->nw.tags); d->nw.tags = NULL;
       free((char *)d->nw.source); d->nw.source = NULL;
     }

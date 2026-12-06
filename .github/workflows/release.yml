@@ -12,7 +12,14 @@ on:
   push:
     branches: [main]
     tags: ['v*', 'V*']
+    # (a change to the Vita app alone builds only the Vita app: vita.yml. Tags always build)
+    paths-ignore:
+      - 'vita/**'
+      - '.github/workflows/vita.yml'
   pull_request:
+    paths-ignore:
+      - 'vita/**'
+      - '.github/workflows/vita.yml'
   # Actions → Build → Run workflow, with a tag: builds that tag and attaches the downloads to its release
   # (for a release whose tag was made on GitHub's release page, which doesn't start this workflow by itself)
   workflow_dispatch:
