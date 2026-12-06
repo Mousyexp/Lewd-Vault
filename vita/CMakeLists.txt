@@ -187,6 +187,8 @@ vita_create_vpk(${LV_VPK_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE ui/compass.png ui/compass.png
   FILE ui/compass_fill.png ui/compass_fill.png
   FILE ui/film.png ui/film.png
+  FILE ui/clip.png ui/clip.png
+  FILE ui/camera.png ui/camera.png
   FILE ui/gear.png ui/gear.png
   FILE ui/gear_fill.png ui/gear_fill.png
   FILE ui/heart.png ui/heart.png

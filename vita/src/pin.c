@@ -195,15 +195,18 @@ static void pin_tex_at(vita2d_texture *t, float cx, float cy, float sc, unsigned
 }
 static void draw_pin(void) {
   pin_make_keys();
-  // (the background: the frame is cleared to it already) soft lights drifting behind it all
-  for (int k = 0; k < 7; k++) {
-    float ph = frame_no * (0.004f + k * 0.0011f) + k * 1.7f;
-    float bx = W * (0.12f + 0.13f * k) + sinf(ph) * 40, by = H * (0.25f + 0.09f * (k % 5)) + cosf(ph * 1.3f) * 30;
-    circle(bx, by, 40 + (k % 3) * 22, with_alpha(ACC, 5 + (k % 3) * 2));
+  // (the background: the frame is cleared to it already) soft hearts rising slowly behind it all,
+  //  swaying as they go, fading in at the foot and out at the top
+  for (int k = 0; k < 9; k++) {
+    float speed = 0.22f + (k % 4) * 0.07f, span = H + 120;
+    float yy = fmodf(frame_no * speed + k * 97.0f, span), y = H + 60 - yy;
+    float x = W * (0.06f + 0.11f * k) + sinf(frame_no * 0.012f + k * 1.3f) * 26;
+    float life = yy / span, al = sinf(life * 3.14159f);
+    heart(x, y, 9 + (k % 3) * 6, with_alpha(ACC, (int)(30 * al)));
   }
   unsigned since = frame_no - pin_shown;
   float in_t = pin_out(since / 24.0f); // (the page easing in)
-  float ok_t = pin_ok_at ? (frame_no - pin_ok_at) / 40.0f : 0; // (the unlock: 0 to 1)
+  float ok_t = pin_ok_at ? (frame_no - pin_ok_at) / 22.0f : 0; // (the unlock: 0 to 1, quick)
   if (pin_ok_at && ok_t >= 1) { pin_finish(); return; }
   float shake = pin_fail_shake > 0 ? sinf(pin_fail_shake * 1.7f) * pin_fail_shake * 0.8f : 0;
   if (pin_fail_shake > 0) pin_fail_shake--;
@@ -299,15 +302,21 @@ static void draw_pin(void) {
   if (in.pressed & SCE_CTRL_START) pin_try();
   // (six digits: tried at once, once its pop has shown)
   // (all its digits: tried at once, once the last one's pop has shown; the decoy's length too)
+  // (each string of digits hashed once at most, and only as digits are added: the hash is slow on
+  //  purpose, and typing on or taking digits back must never wait for it. At a length one of the two
+  //  PINs has, it's tried quietly: right opens; wrong counts only at the longest length either has (a
+  //  decoy shorter than the PIN no longer cuts the real one off as a wrong try))
   int tn = (int)strlen(pin_typed);
-  if (tn && (tn == 6 || tn == pin.len || tn == pin.decoy_len) && frame_no - pin_dot_at[tn - 1] > 6) pin_try();
-  else if (tn >= 4 && frame_no - pin_dot_at[tn - 1] > 6 && pin.hash[0]) { // (a PIN whose length isn't known: in as soon as it's right)
-    static char last_tried[8];
-    if (strcmp(last_tried, pin_typed)) {
-      snprintf(last_tried, sizeof last_tried, "%s", pin_typed);
-      char h[65]; pin_hash(pin_typed, pin.salt, h);
-      if (!strcmp(h, pin.hash) || (pin.decoy_hash[0] && !strcmp(h, pin.decoy_hash))) pin_try();
-    }
+  static char last_tried[8]; static int last_n;
+  if (tn < last_n) last_tried[0] = 0;
+  last_n = tn;
+  int longest = pin.len > pin.decoy_len ? pin.len : pin.decoy_len;
+  int known = tn == pin.len || tn == pin.decoy_len, unknown = !pin.len && tn >= 4;
+  if (tn && (known || unknown || tn == 6) && frame_no - pin_dot_at[tn - 1] > 3 && strcmp(last_tried, pin_typed) && pin.hash[0]) {
+    snprintf(last_tried, sizeof last_tried, "%s", pin_typed);
+    char h[65]; pin_hash(pin_typed, pin.salt, h);
+    if (!strcmp(h, pin.hash) || (pin.decoy_hash[0] && !strcmp(h, pin.decoy_hash))) pin_try();
+    else if (tn == 6 || (longest && tn >= longest)) { last_tried[0] = 0; pin_try(); } // (as long as any can be: wrong)
   }
 }
 

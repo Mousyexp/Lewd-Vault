@@ -109,14 +109,26 @@ static void sign_box(int slot, const char *ic, unsigned col, const char *msg, fl
     text_wrap(x + pad + 24, y + 21, with_alpha(TEXT, full), 12, msg, w - pad * 2 - 26, 16);
     return;
   }
-  rrect(x + 1, y + 1, w - 2, 28, 5, with_alpha(col, a * 70 / 255));     // (its head, in the event's colour)
-  rrect(x + 1, y + 1, w - 2, 12, 5, with_alpha(TEXT, a / 10));          // (light along the top)
-  rrect(x + 1, y + 29, w - 2, 1, 0, with_alpha(TEXT, a / 5));           // (a hairline under the head)
-  circle(x + pad + 8, y + 15, 10, with_alpha(col, full * 90 / 255));
-  icon(ic, x + pad + 8, y + 15, with_alpha(TEXT, full));
-  text(x + pad + 24, y + 20, with_alpha(TEXT, full * 200 / 255), 11, "Lewd Vault");
-  text(x + w - pad - text_w(10, "now"), y + 20, with_alpha(TEXT, full * 140 / 255), 10, "now");
-  text_wrap(x + pad, y + 48, with_alpha(TEXT, full), 12, msg, w - pad * 2, 16);
+  (void)pad;
+}
+// (the app's own events: a wider card reaching further in from the right, its icon in a disc and a
+//  few large words beside it, no head)
+static void ev_box(int slot, const char *ic, unsigned col, const char *msg, float show) {
+  if (show <= 0) return;
+  float e = 1 - (1 - show) * (1 - show) * (1 - show);
+  int full = (int)(255 * e), a = (int)(150 * e);
+  const int w = 250;
+  int lines = sign_wrap_lines(msg, 17, w - 78);
+  if (lines > 2) lines = 2;
+  int h = lines > 1 ? 74 : 56;
+  int x = W - w - 14 + (int)((1 - e) * (w + 24)), y = slot ? sign_next_y : 8;
+  sign_next_y = y + h + 6;
+  unsigned tint = mix_col(SURF2, col, 0.22f);
+  rrect_round(x, y + 3, w, h, 18, RGBA(0, 0, 0, a * 70 / 255));
+  rrect_round(x, y, w, h, 18, with_alpha(tint, a + 60 > 255 ? 255 : a + 60));
+  circle(x + 32, y + h / 2, 17, with_alpha(col, full * 110 / 255));
+  icon(ic, x + 32, y + h / 2, with_alpha(TEXT, full));
+  text_wrap(x + 60, y + (lines > 1 ? 31 : 35), with_alpha(TEXT, full), 17, msg, w - 72, 22);
 }
 // The sign: at the top right (sign_box), the touchpad's icon and what that half is doing; two seconds at
 // least, fading in and out
@@ -234,5 +246,5 @@ static void ev_sign_draw(void) {
   float show = fminf(in_a, out_a);
   if (show <= 0) return;
   int rear_up = rear_seen_at && frame_no - rear_seen_at < 140;
-  sign_box(rear_up ? 1 : 0, ev_icon ? ev_icon : "info", ev_col, ev_text, show, 0);
+  ev_box(rear_up ? 1 : 0, ev_icon ? ev_icon : "info", ev_col, ev_text, show);
 }

@@ -449,14 +449,15 @@ static void draw_cats_sheet(void) {
   for (int k = 0; k < n && k < 65; k++) {
     const char *nm = k < NSMART ? SMART[k] : k == NSMART ? "All categories" : vault.cats[k - 1 - NSMART];
     int w = text_w(17, nm) + 40 + (k < NSMART ? 16 : 0); // (a smart one: its icon too)
+    if (k == NSMART) w = pw - 24; // ("All categories": a row of its own, set apart from the rest)
     if (w > pw - 24) w = pw - 24;
-    if (x + w > pw - 12) { x = 12; y += 52; rows++; }
+    if (x + w > pw - 12 || k == NSMART || k == NSMART + 1) { if (k > 0) { x = 12; y += 52 + (k == NSMART || k == NSMART + 1 ? 6 : 0); rows++; } }
     xs[k] = x; ys[k] = y; ws[k] = w;
     x += w + 8;
   }
   int ph = y + 56;
   if (ph > H - y0 - 20) ph = H - y0 - 20;
-  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, 120));
+  popup_backdrop(90, 1);
   rrect(x0, y0, pw, ph, 22, SURF);
   if (lsheet_sel >= n) lsheet_sel = n - 1;
   for (int k = 0; k < n && k < 65; k++) {
@@ -466,8 +467,14 @@ static void draw_cats_sheet(void) {
     int cx = x0 + xs[k], cy = y0 + ys[k];
     if (cur) rrect(cx - 3, cy - 3, ws[k] + 6, 50, 25, with_alpha(TEXT, 60));
     if (on) glass(cx, cy, ws[k], 44, 0); else rrect(cx, cy, ws[k], 44, 22, k < NSMART ? mix_col(with_alpha(SURF2, 255), ACC, 0.12f) : SURF2);
+    if (k == NSMART) { // (All categories: the accent's outline, its icon, the words in the middle)
+      if (!on) { rrect(cx, cy, ws[k], 44, 22, with_alpha(ACC, 200)); rrect(cx + 2, cy + 2, ws[k] - 4, 40, 20, mix_col(with_alpha(SURF2, 255), ACC, 0.18f)); }
+      icon("all", cx + ws[k] / 2 - text_w(17, nm) / 2 - 16, cy + 22, on ? TEXT : ACC);
+      text(cx + ws[k] / 2 - text_w(17, nm) / 2 + 2, cy + 29, TEXT, 17, nm);
+    } else {
     if (k < NSMART) icon("sparkle", cx + 18, cy + 22, on ? TEXT : ACC);
     text_fit(cx + (k < NSMART ? 34 : 20), cy + 29, TEXT, 17, nm, ws[k] - (k < NSMART ? 46 : 32));
+    }
     if (hit(cx, cy, ws[k], 44)) { lsheet_sel = k; in.pressed |= SCE_CTRL_CROSS; }
   }
   if (in.pressed & SCE_CTRL_RIGHT) { lsheet_sel = (lsheet_sel + 1) % n; sfx(SFX_TICK); }
@@ -514,7 +521,7 @@ static void sheet_frame(int x, int y, int w, int h) {
   last = frame_no;
   unsigned age = frame_no - opened;
   float p = fminf(1, age / 14.0f);
-  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, (int)(150 * fminf(1, age / 6.0f))));
+  popup_backdrop(110, fminf(1, age / 6.0f));
   // (opening: it unrolls from its left edge; what is past the edge reached is not drawn yet)
   float e = 1 - (1 - p) * (1 - p) * (1 - p);
   (void)e; // (it slides in from the side now: sheet_off)

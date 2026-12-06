@@ -85,13 +85,18 @@ const ICONS = {
   all: `<path d="M5.4 3 h4.2 a2.6 2.6 0 0 1 2.6 2.6 v12.8 a2.6 2.6 0 0 1 -2.6 2.6 h-4.2 a2.6 2.6 0 0 1 -2.6 -2.6 v-12.8 a2.6 2.6 0 0 1 2.6 -2.6 Z M7.5 6.8 Q8 11.3 10.6 12 Q8 12.7 7.5 17.2 Q7 12.7 4.4 12 Q7 11.3 7.5 6.8 Z" ${F} fill-rule="evenodd"/><rect x="15" y="3.4" width="6" height="7" rx="2.1" ${S}/><rect x="15" y="13.6" width="6" height="7" rx="2.1" ${S}/>`,
   // the Library's stats corner: three bars rising
   stats: `<path d="M5 20 V13.5 M12 20 V8.5 M19 20 V4" ${S} stroke-width="2.6"/>`,
+  // the Browser's kinds: Clips (a rounded play mark) and Episodes (a film camera)
+  clip: `<path d="M8.2 5.6 Q8.2 4 9.6 4.8 L18.6 10.6 Q20 11.5 18.6 12.4 L9.6 18.2 Q8.2 19 8.2 17.4 Z" ${S}/>`,
+  camera: `<rect x="2.5" y="7" width="13" height="11" rx="2.6" ${S}/><path d="M15.5 11 L20.4 8.2 Q21.5 7.6 21.5 8.9 V16.1 Q21.5 17.4 20.4 16.8 L15.5 14 Z" ${S}/><circle cx="6.2" cy="4.6" r="2" ${S}/><circle cx="11.6" cy="4.6" r="2" ${S}/>`,
   image: `<rect x="3" y="4.5" width="18" height="15" rx="2.8" ${S}/><path d="M5.5 17 l4.5 -4.6 l3.2 3.2 l2.2 -2.2 l3.2 3.4" ${S}/><circle cx="8.6" cy="9.2" r="1.4" ${F}/>`,
 };
 const TAB = ['library', 'library_fill', 'photos', 'photos_fill', 'compass', 'compass_fill', 'play', 'play_fill', 'gear', 'gear_fill'];
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
+const ONLY = process.argv.slice(2); // (names given: only those made again)
 for (const [name, body] of Object.entries(ICONS)) {
+  if (ONLY.length && !ONLY.includes(name)) continue;
   const px = TAB.includes(name) ? 30 : 22;
   await page.setViewportSize({ width: px, height: px });
   await page.setContent(`<body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${px}" height="${px}">${body}</svg></body>`);

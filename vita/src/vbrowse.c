@@ -405,8 +405,16 @@ static int vsource_short(int k) {
   if (kind == BK_XV || kind == BK_HWORLD || kind == BK_HCLOUD || kind == BK_HCITY || kind == BK_HOCEAN) return 0;
   return !strstr(vsource_tags(k), "longest");
 }
+static int vb_last_clip = -1; // (the Clips kind: back to the source last looked at)
+static int vb_first_of(int want_short) {
+  int n = nvsources();
+  if (want_short && vb_last_clip >= 0 && vb_last_clip < n && vsource_short(vb_last_clip)) return vb_last_clip;
+  for (int k = 0; k < n; k++) if (vsource_short(k) == want_short && !vsource_blocked(k)) return k;
+  return -1;
+}
 static void vb_open_grid(int k) {
   int site = vsource_site(k);
+  vb_last_clip = k;
   wq_stash_now(); // (the photo Browser's own search kept aside)
   wq_hidden = 1;
   wvgrid = k;
@@ -1014,8 +1022,8 @@ static void draw_videos(void) {
   rrect(16, 10, sw, 40, 20, with_alpha(TEXT, 40));
   if (si) vita2d_draw_texture_scale(si, 24, 14, 32 / 112.0f, 32 / 112.0f);
   text(64, 37, TEXT, 17, sl);
-  if (hit(16, 10, sw, 40)) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_VIDEOS; sites_tab = 1; sheet_sel = vb_src; sites_scroll = 0; return; }
-  int kbw = kind_buttons(16 + sw + 10, 11, 1);
+  if (hit(16, 10, sw, 40)) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_VIDEOS; sites_tab = vb_src >= 0 && vsource_short(vb_src) ? 1 : 3; sheet_sel = 0; sites_scroll = 0; return; }
+  int kbw = kind_buttons(16 + sw + 10, 11, 2);
   if (screen != S_VIDEOS) { in = vb_keep; return; }
   (void)kbw;
   // ---- the buttons ----
@@ -1036,7 +1044,7 @@ static void draw_videos(void) {
     sfx(SFX_SELECT); if (cur) vb_detail_open(vb_row, vb_col[vb_row]); else upnext_play(vb_col[vb_row]); return;
   }
   if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); screen = S_LIBRARY; return; } // (nothing behind it: the Library)
-  if (in.pressed & SCE_CTRL_START) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_VIDEOS; sites_tab = 1; sheet_sel = vb_src; sites_scroll = 0; return; }
+  if (in.pressed & SCE_CTRL_START) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_VIDEOS; sites_tab = vb_src >= 0 && vsource_short(vb_src) ? 1 : 3; sheet_sel = 0; sites_scroll = 0; return; }
   // the next ones just out of sight, ready
   if (cur) for (int k = vb_col[vb_row]; k < vb_col[vb_row] + 6 && k < cur->n; k++) vb_ask(vb_row, k);
   for (int k = 0; k < 5; k++) vb_ask(0, k); // (the carousel's)
