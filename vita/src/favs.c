@@ -493,3 +493,34 @@ static void draw_favs(void) {
   if (hit(10, 6, 48, 48) || (in.pressed & SCE_CTRL_CIRCLE)) { sfx(SFX_BACK); fav_drop_textures(); screen = fav_back; return; }
   draw_bar();
 }
+
+// ---- the Library's "Favorited" row (main.c) ----
+static unsigned frow_ver(void) { if (!favs_loaded) favs_load(); return favs_ver; }
+// (mode: the Library's, 0 everything (videos, then comics), 2 videos, 3 comics; 1 pictures: none)
+static int frow_list(int mode, int *out, int max) {
+  if (!favs_loaded) favs_load();
+  int m = 0;
+  for (int pass = 0; pass < 2; pass++) {
+    int kind = pass ? FAV_COMIC : FAV_VIDEO;
+    if ((mode == 2 && kind != FAV_VIDEO) || (mode == 3 && kind != FAV_COMIC) || mode == 1) continue;
+    for (int k = 0; k < nfavs && m < max; k++) if (favs[k].kind == kind) out[m++] = k;
+  }
+  return m;
+}
+static vita2d_texture *frow_tex(int k, int w, int h) {
+  if (k < 0 || k >= nfavs) return NULL;
+  fav_thread_start();
+  if (!fav_tex[k]) fav_ask(k, w, h);
+  return fav_tex[k];
+}
+static int frow_state(int k) { return k >= 0 && k < nfavs ? fav_ts[k] : 3; }
+static int frow_is_video(int k) { return k >= 0 && k < nfavs && favs[k].kind == FAV_VIDEO; }
+static int frow_len(int k) { return k >= 0 && k < nfavs ? favs[k].length : 0; }
+static const char *frow_title(int k) { return k >= 0 && k < nfavs ? favs[k].title : ""; }
+static void frow_take(void) { fav_take(); }
+static void frow_open(int k) {
+  if (k < 0 || k >= nfavs) return;
+  if (favs[k].kind == FAV_VIDEO) { fav_play(k, 0); if (screen == S_WEBVIEW) wv_back = S_LIBRARY; }
+  else { fav_read(k, 0); mg_book_back = S_LIBRARY; }
+}
+static void frow_manage(int k) { favs_open(k >= 0 && k < nfavs && favs[k].kind == FAV_COMIC); fav_back = S_LIBRARY; }

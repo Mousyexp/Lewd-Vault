@@ -126,8 +126,100 @@ static void rd_turn(ComicSrc *s, int dir) { // (dir: +1 the next page, -1 the on
   sfx(SFX_TICK);
 }
 // What the reader's own input does, in reading terms. Returns 1 when the reader was closed.
+// ---- the first comic: a glass window asking the three things that matter most, once ----
+// How to hold the Vita (landscape, or on its side for a tall page), pages one at a time or a strip
+// scrolled, and which way the pages go (manga: right to left). Changed later in the reading options.
+static unsigned ci_at; static int ci_row, ci_closing; static unsigned ci_close_at;
+static float ci_knob[3] = {-1, -1, -1};
+static void glass_panel(float x, float y, float w, float h, float r, int a) {
+  const unsigned WHITE = RGBA(255, 255, 255, 255), BLACK = RGBA(0, 0, 0, 255);
+  for (int s = 5; s >= 1; s--) rrect_round(x - s * 3, y + 10 - s, w + s * 6, h + s * 5, r + s * 3, with_alpha(BLACK, a * (10 + (5 - s) * 7) / 255));
+  rrect_round(x - 1, y - 1, w + 2, h + 2, r + 1, with_alpha(WHITE, a * 70 / 255));                          // (the rim)
+  rrect_round(x, y, w, h, r, with_alpha(mix_col(SURF2, BG, 0.15f), a * 200 / 255));                          // (the body: the page faintly through)
+  rrect_round(x, y, w, h, r, with_alpha(mix_col(ACC, RGBA(160, 180, 220, 255), 0.6f), a * 18 / 255));        // (a cool tint)
+  for (int i = 0; i < 5; i++) { float hh = h * (0.42f - i * 0.07f); rrect_round(x + 2 + i * 2, y + 2 + i * 0.6f, w - 4 - i * 4, hh, fminf(r - 2, hh / 2), with_alpha(WHITE, a * 6 / 255)); } // (light from above)
+  for (int s = 0; s < 4; s++) { float ins = r * 0.8f + s * w * 0.09f; rrect(x + ins, y + 0.6f, w - 2 * ins, 1.3f, 0.6f, with_alpha(WHITE, a * 40 / 255)); } // (the top edge's highlight)
+  rrect(x + r, y + h - 2, w - 2 * r, 1, 0.5f, with_alpha(WHITE, a * 22 / 255));                               // (light caught at the foot)
+}
+// a choice of two: a glass track, the chosen side a lit capsule sliding to it
+static int ci_switch(int row, float x, float y, float w, const char *a, const char *b, int *val, int focus, int alpha) {
+  float h = 38, half = w / 2;
+  if (ci_knob[row] < 0) ci_knob[row] = (float)*val;
+  ci_knob[row] += (*val - ci_knob[row]) * ease(0.28f);
+  rrect_round(x, y, w, h, h / 2, with_alpha(RGBA(0, 0, 0, 255), alpha * 90 / 255));
+  rrect_round(x + 1, y + 1, w - 2, h * 0.45f, h / 2 - 1, with_alpha(RGBA(0, 0, 0, 255), alpha * 40 / 255)); // (pressed in: shade at its top)
+  float kx = x + 3 + ci_knob[row] * (half - 3);
+  rrect_round(kx, y + 3, half - 3, h - 6, (h - 6) / 2, with_alpha(ACC, alpha * (focus ? 255 : 215) / 255));
+  rrect_round(kx + 2, y + 4, half - 7, (h - 6) * 0.45f, (h - 6) / 2 - 2, with_alpha(RGBA(255, 255, 255, 255), alpha * 50 / 255));
+  for (int k = 0; k < 2; k++) {
+    float on = k ? ci_knob[row] : 1 - ci_knob[row];
+    unsigned c = mix_col(with_alpha(TEXT, alpha), RGBA(20, 12, 16, alpha), on);
+    text_center((int)(x + half * k + half / 2), (int)y + 25, c, 15, k ? b : a);
+  }
+  if (focus) focus_ring(x - 2, y - 2, w + 4, h + 4);
+  if (hit((int)x, (int)y - 4, (int)w, (int)h + 8)) { int nv = in.tap_x >= x + half; if (nv != *val) { *val = nv; sfx(SFX_TOGGLE); } ci_row = row; return 1; }
+  return 0;
+}
+static int comic_intro(ComicSrc *s) {
+  if (!ci_at) { ci_at = frame_no ? frame_no : 1; ci_row = 0; ci_closing = 0; for (int k = 0; k < 3; k++) ci_knob[k] = -1; }
+  float in_t = fminf(1, (frame_no - ci_at) / 18.0f), e = 1 - (1 - in_t) * (1 - in_t) * (1 - in_t);
+  float out_t = ci_closing ? fminf(1, (frame_no - ci_close_at) / 12.0f) : 0;
+  float vis = e * (1 - out_t);
+  // behind: the first page, dimmed and darkened, as frosted
+  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, 255));
+  vita2d_texture *pg = s->n > 0 ? s->tex(s->cur) : NULL;
+  if (pg) draw_cover(pg, 0, 0, W, H, RGBA(255, 255, 255, (int)(110 * (1 - out_t) + 255 * out_t)));
+  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, (int)(150 * vis)));
+  int a = (int)(255 * vis);
+  float pw = 560, ph = 372, px = (W - pw) / 2, py = (H - ph) / 2 + (1 - e) * 40 + out_t * 30;
+  float sc = 0.92f + 0.08f * e;
+  float cw = pw * sc, chh = ph * sc, cx = px + (pw - cw) / 2, cy = py + (ph - chh) / 2;
+  glass_panel(cx, cy, cw, chh, 30, a);
+  // its icon: a little Vita, turning as orientation is chosen
+  float ix = cx + 46, iy = cy + 46, ang = (ci_knob[0] < 0 ? cfg.corient : ci_knob[0]) * 1.5708f;
+  for (int k = 0; k < 2; k++) {
+    float ca = cosf(ang), sa = sinf(ang), hw = k ? 15 : 22, hh2 = k ? 9 : 13;
+    float pts[4][2] = {{-hw, -hh2}, {hw, -hh2}, {hw, hh2}, {-hw, hh2}};
+    for (int q = 0; q < 4; q++) { float px2 = pts[q][0], py2 = pts[q][1]; pts[q][0] = ix + px2 * ca - py2 * sa; pts[q][1] = iy + px2 * sa + py2 * ca; }
+    for (int q = 0; q < 4; q++) { int n2 = (q + 1) % 4; for (int t = 0; t <= 12; t++) { float f = t / 12.0f; circle(pts[q][0] + (pts[n2][0] - pts[q][0]) * f, pts[q][1] + (pts[n2][1] - pts[q][1]) * f, k ? 1.0f : 1.6f, with_alpha(k ? TEXT : ACC, a)); } }
+  }
+  text(cx + 86, cy + 44, with_alpha(TEXT, a), 22, "Before you read");
+  text(cx + 86, cy + 66, with_alpha(DIM, a), 13, "Three things, set once. They're in the reading options too.");
+  static const char *lab[3] = {"Hold the Vita", "Read", "Pages go"};
+  int *vals[3] = {&cfg.corient, &cfg.cmode, &cfg.cdir};
+  static const char *opt[3][2] = {{"Landscape", "Portrait"}, {"Page by page", "As a strip"}, {"Left \u2192 right", "Right \u2190 left"}};
+  for (int r = 0; r < 3; r++) {
+    float ry = cy + 100 + r * 66 * sc;
+    text(cx + 34, ry + 25, with_alpha(r == ci_row ? TEXT : DIM, a), 16, lab[r]);
+    int v = *vals[r] ? 1 : 0;
+    if (!ci_closing && ci_switch(r, cx + cw - 34 - 300, ry, 300, opt[r][0], opt[r][1], &v, r == ci_row, a)) *vals[r] = v;
+    else if (ci_closing) ci_switch(r, cx + cw - 34 - 300, ry, 300, opt[r][0], opt[r][1], &v, 0, a);
+  }
+  // the button: a lit capsule
+  float bw = 220, bh = 46, bx = cx + (cw - bw) / 2, by = cy + chh - bh - 26;
+  int bfocus = ci_row == 3;
+  float pulse = bfocus ? 0.5f + 0.5f * sinf(frame_no * 0.12f) : 0;
+  if (bfocus) rrect_round(bx - 4 - pulse * 3, by - 4 - pulse * 3, bw + 8 + pulse * 6, bh + 8 + pulse * 6, bh / 2 + 4, with_alpha(ACC, a * 60 / 255));
+  rrect_round(bx, by + 3, bw, bh, bh / 2, with_alpha(RGBA(0, 0, 0, 255), a * 90 / 255));
+  rrect_round(bx, by, bw, bh, bh / 2, with_alpha(ACC, a));
+  rrect_round(bx + 3, by + 2, bw - 6, bh * 0.45f, bh / 2 - 3, with_alpha(RGBA(255, 255, 255, 255), a * 60 / 255));
+  text_center((int)(bx + bw / 2), (int)by + 30, RGBA(20, 12, 16, a), 17, "Start reading");
+  if (ci_closing) { if (out_t >= 1) { ci_at = 0; return 1; } return 0; }
+  // the buttons: ↑↓ between the rows and the button, ←→ (or ✕) change, ✕ on the button starts
+  if (in.pressed & SCE_CTRL_DOWN) { if (ci_row < 3) { ci_row++; sfx(SFX_TICK); } }
+  if (in.pressed & SCE_CTRL_UP) { if (ci_row > 0) { ci_row--; sfx(SFX_TICK); } }
+  if (ci_row < 3 && (in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_RIGHT | SCE_CTRL_CROSS))) {
+    int nv = (in.pressed & SCE_CTRL_LEFT) ? 0 : (in.pressed & SCE_CTRL_RIGHT) ? 1 : !*vals[ci_row];
+    if (nv != (*vals[ci_row] ? 1 : 0)) { *vals[ci_row] = nv; sfx(SFX_TOGGLE); }
+  }
+  int go = (ci_row == 3 && (in.pressed & SCE_CTRL_CROSS)) || hit((int)bx, (int)by, (int)bw, (int)bh) || (in.pressed & (SCE_CTRL_START | SCE_CTRL_CIRCLE));
+  if (go) { sfx(SFX_DONE); cfg.cintro = 1; cfg_save(); ci_closing = 1; ci_close_at = frame_no; }
+  in.pressed = 0; in.tap = 0; in.touching = 0; in.flicked = 0;
+  return 0;
+}
 static int comic_reader(ComicSrc *s) {
   if (rd.who != s->title) { memset(&rd, 0, sizeof rd); rd.who = s->title; rd.zoom = 1; rd.chrome_until = frame_no + 180; }
+  if (!cfg.cintro || ci_closing) { if (!comic_intro(s)) return 0; ci_closing = 0; rd.chrome_until = frame_no + 180; }
   if (ro_open) { draw_reading_options(); return 0; }
   const float RW = rd_rw(), RH = rd_rh();
   int por = rd_portrait(), rtl = cfg.cdir == 1;

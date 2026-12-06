@@ -109,7 +109,7 @@ static struct {
   size_t rawn;
   char cat[64];
   int nsfw, stars, notags; // (a save: the level, the stars, and 1 to leave the site's tags off; -1 level: from the rating)
-} big_job = {-1, 0, 0, 0, 0, 0, 0, NULL, 0, "", -1, 5, 0};
+} big_job = {-1, 0, 0, 0, 0, 0, -1, NULL, 0, "", -1, 5, 0};
 // the search a page is for, copied when asked (the settings may change while it loads)
 static struct { int site, ratings, sort, span; char q[128], key[200], hidden[512]; } job_q;
 static int saving;
@@ -646,6 +646,31 @@ static long long free_room(const char *root) {
 }
 
 // The save's files, written here on the save thread: the vault is locked only while it's touched.
+// An MP4's length from its header (moov › mvhd: its time scale and duration), 0 when not found
+static double mp4_seconds(const char *path) {
+  SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
+  if (fd < 0) return 0;
+  double r = 0;
+  int64_t at = 0, end = sceIoLseek(fd, 0, SCE_SEEK_END);
+  for (int k = 0; k < 64 && at + 8 <= end; k++) {
+    uint8_t h[16];
+    if (sceIoPread(fd, h, 16, at) < 8) break;
+    uint64_t sz = (uint64_t)h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3], hdr = 8;
+    if (sz == 1) { sz = (uint64_t)h[8] << 56 | (uint64_t)h[9] << 48 | (uint64_t)h[10] << 40 | (uint64_t)h[11] << 32 | (uint64_t)h[12] << 24 | h[13] << 16 | h[14] << 8 | h[15]; hdr = 16; }
+    if (!memcmp(h + 4, "moov", 4)) { at += (int64_t)hdr; end = at - (int64_t)hdr + (int64_t)sz; continue; } // (into it: mvhd is among its first)
+    if (!memcmp(h + 4, "mvhd", 4)) {
+      uint8_t m[32];
+      if (sceIoPread(fd, m, 32, at + (int64_t)hdr) < 32) break;
+      if (m[0] == 1) { uint32_t ts = (uint32_t)m[20] << 24 | m[21] << 16 | m[22] << 8 | m[23]; uint64_t du = (uint64_t)m[24] << 56 | (uint64_t)m[25] << 48 | (uint64_t)m[26] << 40 | (uint64_t)m[27] << 32 | (uint64_t)m[28] << 24 | m[29] << 16 | m[30] << 8 | m[31]; if (ts) r = (double)du / ts; }
+      else { uint32_t ts = (uint32_t)m[12] << 24 | m[13] << 16 | m[14] << 8 | m[15], du = (uint32_t)m[16] << 24 | m[17] << 16 | m[18] << 8 | m[19]; if (ts) r = (double)du / ts; }
+      break;
+    }
+    if (sz < 8) break;
+    at += (int64_t)sz;
+  }
+  sceIoClose(fd);
+  return r;
+}
 static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char *cat, int nsfw, int stars, int notags, int site_idx) {
   int video = lv_post_is_video(post), gif = post->ext[0] && !strcmp(post->ext, "gif");
   const char *sname = (site_idx >= 0 && site_idx < LV_NSITES) ? LV_SITES[site_idx].name : "web";
@@ -657,7 +682,7 @@ static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char 
   const char *ppage = post->page ? post->page : "";
   LvNew nw = {.name = d->name, .category = d->cat, .kind = video ? "video" : gif ? "gif" : "image", .tags = ptags,
               .source = ppage, .added = d->when, .nsfw = nsfw >= 0 ? nsfw : RATING_NSFW[ri], .quality = stars, .width = d->w, .height = d->h,
-              .from = d->a ? NULL : save_src};
+              .from = d->a ? NULL : save_src, .duration = post->duration > 0 ? post->duration : video && !d->a ? mp4_seconds(save_src) : 0};
   saver_flush(); // (a rewrite of index.csv waiting to be written goes first: this appends to it)
   size_t need = d->a ? d->an : 0;
   if (!d->a) { struct stat st; if (stat(save_src, &st) == 0) need = (size_t)st.st_size; d->an = need; }
@@ -1181,6 +1206,9 @@ static void wv_show(int k) {
   big_job.post = wv;
   big_job.gen = wgen;
   big_job.save = 0;
+  // (its own site: a video site's post is its page, the MP4 read from it; left at 0, every video was
+  //  taken for the first site's and its page downloaded as the video: "the site sent a page")
+  big_job.site = posts[wv].site1 > 0 && posts[wv].site1 <= LV_NSITES ? posts[wv].site1 - 1 : job_q.site;
   pthread_cond_broadcast(&wcv);
   pthread_mutex_unlock(&wmx);
   // (and the next ones: their previews ahead of time)
@@ -1698,6 +1726,7 @@ static void src_next_offer(int y) {
 }
 static int nvsources(void);
 static int wq_hidden; // (the search the video browser put there for a row: not shown, gone when the source changes)
+static int wvgrid = -1; // (a short-video source shown as the Browser's own fast grid, its videos as cards: its index; -1 the photo Browser)
 // (the photo Browser's own search, site and order, kept aside while a video row's are in their place:
 //  back when the Browser is gone to on its own, never the row's category left in its search bar)
 static struct { char q[sizeof cfg.wquery]; int site, sort, span, on; } wq_stash;
@@ -1714,6 +1743,7 @@ static void wq_config_values(char *q, size_t cap, int *site, int *sort, int *spa
   *site = own ? wq_stash.site : cfg.site; *sort = own ? wq_stash.sort : cfg.wsort; *span = own ? wq_stash.span : cfg.wspan;
 }
 static void wq_unhide(void) {
+  wvgrid = -1;
   if (!wq_hidden) return;
   wq_hidden = 0;
   if (wq_stash.on) { snprintf(cfg.wquery, sizeof cfg.wquery, "%s", wq_stash.q); cfg.site = wq_stash.site; cfg.wsort = wq_stash.sort; cfg.wspan = wq_stash.span; }
@@ -1756,6 +1786,7 @@ static const char *vsource_name(int k);
 static const char *vsource_icon(int k);
 static const char *vsource_about(int k);
 static int vsource_blocked(int k);
+static int vsource_short(int k);
 static void vb_open(int k);
 static int vsrc_has_site(const char *site);
 static int vsrc_add(const char *site, const char *tags);
@@ -3037,7 +3068,15 @@ static void draw_web(void) {
         if (!flinging && nw < 48) wanted[nw++] = k;
       }
     }
-    const char *badge = lv_post_is_video(p) ? "VIDEO" : !strcmp(p->ext, "gif") ? "GIF" : NULL;
+    char vlen[16] = "";
+    if (lv_post_is_video(p) && p->duration > 0) { int d = p->duration; snprintf(vlen, sizeof vlen, d >= 3600 ? "%d:%02d:%02d" : "%d:%02d", d >= 3600 ? d / 3600 : d / 60, d >= 3600 ? d / 60 % 60 : d % 60, d % 60); }
+    const char *badge = lv_post_is_video(p) ? (vlen[0] ? vlen : "VIDEO") : !strcmp(p->ext, "gif") ? "GIF" : NULL;
+    if (wvgrid >= 0 && lv_post_is_video(p)) { // (a video grid: a play mark in the middle, glass)
+      float pcx = x + cw / 2, pcy = y + ch / 2;
+      circle(pcx, pcy, 17, RGBA(0, 0, 0, 90));
+      circle(pcx, pcy, 15, with_alpha(RGBA(255, 255, 255, 255), 60));
+      icon("play_fill", pcx + 1, pcy, RGBA(255, 255, 255, 230));
+    }
     if (badge) {
       int tw = text_w(12, badge);
       rrect(x + cw - tw - 16, y + ch - 26, tw + 12, 20, 10, RGBA(0, 0, 0, 150));
@@ -3143,7 +3182,7 @@ static void draw_web(void) {
   int hy = HDR_Y;
   vita2d_draw_rectangle(0, hy, W, TOP_FULL, with_alpha(BG, 250));
   char site[80];
-  snprintf(site, sizeof site, "%s", LV_SITES[cfg.site].name);
+  snprintf(site, sizeof site, "%s", wvgrid >= 0 ? vsource_name(wvgrid) : LV_SITES[cfg.site].name);
   int ws = text_w(17, site) + 84;
   if (ws > 250) ws = 250;
   { // (pressed to open the sources: it dips and a ring of its colour spreads from it)
@@ -3160,7 +3199,7 @@ static void draw_web(void) {
   if (sic) vita2d_draw_texture_scale(sic, 16, hy + 12, 32 / 112.0f, 32 / 112.0f);
   text_fit(sic ? 54 : 26, hy + 34, RGBA(20, 12, 16, 255), 17, site, ws - (sic ? 74 : 50));
   icon("chev_r", 10 + ws - 18, hy + 28, RGBA(20, 12, 16, 255));
-  if (!sheet_open && hit(10, hy + 4, ws, 48)) { sfx(SFX_OPEN); sheet = SH_SITES; sheet_sel = site_tile_of(cfg.site); sites_tab = 0; sites_scroll = 0; sites_return = 0; }
+  if (!sheet_open && hit(10, hy + 4, ws, 48)) { sfx(SFX_OPEN); sheet = SH_SITES; sheet_sel = wvgrid >= 0 ? 0 : site_tile_of(cfg.site); sites_tab = wvgrid >= 0 ? 1 : 0; sites_scroll = 0; sites_return = 0; }
   // filter, sort and the light on the right
   char filt[40];
   int nr = 0;
@@ -3182,7 +3221,7 @@ static void draw_web(void) {
   rx -= head_button(rx, "sliders", filt, nr == 4 ? SURF2 : with_alpha(ACC, 110), &hb) + 8;
   if (!sheet_open && (hb || (in.pressed & SCE_CTRL_SQUARE))) { sfx(SFX_OPEN); sheet = SH_FILTER; sheet_sel = 0; in.pressed &= ~SCE_CTRL_SQUARE; }
   int kx = 10 + ws + 8;
-  if (!sheet_open) kx += kind_buttons(kx, hy + 9, 0) + 8; else kx += 3 * 38 + 12 + 8;
+  if (!sheet_open) kx += kind_buttons(kx, hy + 9, wvgrid >= 0 ? 1 : 0) + 8; else kx += 3 * 38 + 12 + 8;
   // the search field: the room between
   int qx = kx, wq = rx - qx - (cfg.wquery[0] && !wq_hidden ? 48 : 0);
   rrect(qx, hy + 8, wq, 40, 20, SURF2);
@@ -3202,6 +3241,12 @@ static void draw_web(void) {
     if (in.flicked && in.down_y > TOP && fabsf(in.fvx) > 16 && fabsf(in.fvx) > 2.5f * fabsf(in.fvy))
       in.pressed |= in.fvx < 0 ? SCE_CTRL_RTRIGGER : SCE_CTRL_LTRIGGER;
     // the sites are tabs: L / R go through them
+    if ((in.pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) && wvgrid >= 0) { // (a video grid: the next short-video source)
+      int n = nvsources(), d = (in.pressed & SCE_CTRL_RTRIGGER) ? 1 : n - 1, k = wvgrid;
+      for (int t = 0; t < n; t++) { k = (k + d) % n; if (vsource_short(k) && !vsource_blocked(k)) break; }
+      in.pressed &= ~(SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER);
+      if (k != wvgrid) { sfx(SFX_TAB); vb_open(k); say(vsource_name(k)); }
+    }
     if (in.pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) {
       sfx(SFX_TAB);
       { // (in the sites window's order: the boorus, then the image sites)
@@ -3218,7 +3263,7 @@ static void draw_web(void) {
     }
     if ((in.pressed & SCE_CTRL_CROSS) && nposts) { sfx(SFX_SELECT); wdetails = 0; wdetails_y = 0; wchrome_until = frame_no + 180; wv_back = S_WEB; screen = S_WEBVIEW; wv_show(wsel); return; }
     if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_TAB); screen = S_SHOW; plan_sel = 0; }
-    if (in.pressed & SCE_CTRL_START) { sfx(SFX_OPEN); sheet = SH_SITES; sheet_sel = site_tile_of(cfg.site); sites_tab = 0; sites_scroll = 0; sites_return = 0; }
+    if (in.pressed & SCE_CTRL_START) { sfx(SFX_OPEN); sheet = SH_SITES; sheet_sel = wvgrid >= 0 ? 0 : site_tile_of(cfg.site); sites_tab = wvgrid >= 0 ? 1 : 0; sites_scroll = 0; sites_return = 0; }
   }
   { // (the sources window open: a tap anywhere is the window's first (outside it closes it), never the bar's)
     int keep_tap = in.tap; if (sheet == SH_SITES) in.tap = 0;
@@ -3737,7 +3782,7 @@ static int mp4_moov_first(const char *path, int64_t have) {
     if (sceIoPread(fd, h, 16, at) < 8) break;
     uint64_t sz = (uint64_t)h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3];
     if (sz == 1) sz = (uint64_t)h[8] << 56 | (uint64_t)h[9] << 48 | (uint64_t)h[10] << 40 | (uint64_t)h[11] << 32 | (uint64_t)h[12] << 24 | h[13] << 16 | h[14] << 8 | h[15];
-    if (!memcmp(h + 4, "moov", 4)) { r = 1; break; }
+    if (!memcmp(h + 4, "moov", 4)) { r = at + (int64_t)sz + 64 * 1024 <= have ? 1 : 2; break; } // (2: first, but not all here yet)
     if (!memcmp(h + 4, "mdat", 4)) { r = 0; break; }
     if (sz < 8) break;
     at += (int64_t)sz;
@@ -3801,10 +3846,13 @@ static void draw_webview(void) {
     //  its index (moov) comes before its pictures: one with it at the end can't start until it's all
     //  here, and a player waiting on reads stalls and jumps)
     int64_t need = vstart_need(g->total);
-    // (no longer: playing while it came stalled on the Vita (frozen frames, "buffering" with minutes
-    //  already here, then stuck for good). A video plays once it's all on the card)
-    (void)need; (void)mp4_moov_first;
-    int streamable = 0;
+    // (played as it comes by our own player (FFmpeg reading as the bytes arrive, the H.264 hardware):
+    //  the system player's way of doing it stalled for good. Only when its index (moov) is first: one
+    //  with it at the end plays once it's all here. Looked at twice a second, not every frame)
+    static int moov_state = -1, moov_for = -1; static unsigned moov_at;
+    if (moov_for != wv) { moov_for = wv; moov_state = -1; moov_at = 0; }
+    if (moov_state < 0 && g->have >= 64 * 1024 && frame_no - moov_at >= 30) { moov_at = frame_no; moov_state = mp4_moov_first(dl_path[dl_slot], g->have); if (moov_state == 2) moov_state = -1; } // (its index still coming: asked again)
+    int streamable = !g->done && !g->failed && moov_state == 1 && g->have >= need;
     if (streamable) {
       stream_tried = wv; stream_tried_gen = wgen;
       make_room(32u << 20); // (a player: room first)
@@ -3841,6 +3889,7 @@ static void draw_webview(void) {
     }
   }
   if (wv_vid) { t = lv_video_frame(wv_vid); is_frame = t != NULL; }
+  int buffering = wv_vid && lv_video_buffering(wv_vid); // (a spinner over it, drawn below)
   vc_frame = is_frame ? t : NULL; if (is_frame) { vc_fw = lv_video_width(wv_vid); vc_fh = lv_video_height(wv_vid); } // (the scrub preview's: this video's, never one closed before)
   if (!t && wv_gif) t = gif_play_frame(wv_gif);
   // (a video playing with no picture after a few seconds: say why, where it's known: the Vita's
@@ -3954,7 +4003,7 @@ static void draw_webview(void) {
       memcpy(copy, wv_raw, wv_rawn);
       pthread_mutex_lock(&wmx);
       free(big_job.raw);
-      big_job.post = wv; big_job.gen = wgen; big_job.save = 0; big_job.hires = 1; big_job.raw = copy; big_job.rawn = wv_rawn;
+      big_job.post = wv; big_job.gen = wgen; big_job.save = 0; big_job.site = posts[wv].site1 > 0 && posts[wv].site1 <= LV_NSITES ? posts[wv].site1 - 1 : job_q.site; big_job.hires = 1; big_job.raw = copy; big_job.rawn = wv_rawn;
       pthread_cond_broadcast(&wcv);
       pthread_mutex_unlock(&wmx);
       wv_hi_post = wv;
@@ -4079,6 +4128,7 @@ static void draw_webview(void) {
     else if (auto_paused && (have > at + 0.05f || wv_stream->failed)) { lv_video_pause(wv_vid, 0); auto_paused = 0; }
     if (auto_paused) { spinner(W / 2, H / 2, 20); text_center(W / 2, H / 2 + 46, DIM, 15, "Buffering\u2026"); }
   }
+  if (buffering && !auto_paused) { spinner(W / 2, H / 2, 20); text_center(W / 2, H / 2 + 46, DIM, 15, "Buffering\u2026"); }
   if ((frame_no < wchrome_until || wdetails || (wv_vid && lv_video_paused(wv_vid) && !auto_paused)) && wv_vid && whero.drag <= 0) {
     int a = frame_no + 30 > wchrome_until && !wdetails ? (int)((wchrome_until - frame_no) * 8) : 240;
     if (a > 240 || a < 0 || lv_video_paused(wv_vid)) a = 240;

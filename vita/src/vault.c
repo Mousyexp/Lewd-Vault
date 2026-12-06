@@ -1060,6 +1060,7 @@ int lv_item_set(LvVault *v, int i, const char *column, const char *value) {
   else if (!strcmp(column, "collection")) it->collection = x;
   else if (!strcmp(column, "original_name")) it->name = x;
   else if (!strcmp(column, "nsfw")) it->nsfw = (int)int_of(x);
+  else if (!strcmp(column, "duration")) it->duration = strtod(x, NULL);
   else if (!strcmp(column, "quality")) { it->quality = (int)int_of(x); v->hot[i].quality = (uint8_t)(it->quality < 0 ? 0 : it->quality); }
   v->index_dirty = 1;
   return 0;

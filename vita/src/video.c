@@ -149,6 +149,7 @@ struct LvVideo {
   // ---- a file still being downloaded (lv_video_open_growing): reads wait for its bytes ----
   const LvGrow *grow;
   SceUID gfd;
+  volatile int starved; // (waiting on the download: "buffering")
 };
 
 static void release_now(vita2d_texture *t) { vita2d_wait_rendering_done(); vita2d_free_texture(t); }
@@ -355,18 +356,36 @@ static vita2d_texture *av_frame(LvVideo *v) {
 
 // ======================= the software player =======================
 
+static int64_t now_us(void);
 static int io_read(void *p, uint8_t *buf, int n) {
   LvVideo *v = p;
+  if (v->grow) {
+    // (still coming: wait for its bytes. The sound runs dry meanwhile and the clock, which is the
+    //  sound's, stops with it: the picture holds, then goes on where it was, nothing skipped)
+    const LvGrow *g = v->grow;
+    int64_t need = v->io_pos + n;
+    while (v->run && g->have < need && !g->done && !g->failed) { v->starved = 1; sceKernelDelayThread(15000); }
+    v->starved = 0;
+    int64_t have = g->have, avail = have - v->io_pos;
+    if (!v->run || avail <= 0) return AVERROR_EOF;
+    if (avail < n) n = (int)avail;
+    int r = sceIoPread(v->gfd, buf, (SceSize)n, (SceOff)v->io_pos);
+    if (r <= 0) return AVERROR_EOF;
+    v->io_pos += r;
+    return r;
+  }
   size_t got = lv_read_at(&v->lf, (uint64_t)v->io_pos, buf, (size_t)n);
   v->io_pos += (int64_t)got;
   return got ? (int)got : AVERROR_EOF;
 }
 static int64_t io_seek(void *p, int64_t off, int whence) {
   LvVideo *v = p;
-  if (whence & AVSEEK_SIZE) return (int64_t)v->lf.len;
+  int64_t len = v->grow ? (v->grow->total > 0 ? v->grow->total : v->grow->done ? v->grow->have : -1) : (int64_t)v->lf.len;
+  if (whence & AVSEEK_SIZE) return len;
   whence &= ~AVSEEK_FORCE;
-  int64_t to = whence == SEEK_SET ? off : whence == SEEK_CUR ? v->io_pos + off : (int64_t)v->lf.len + off;
-  if (to < 0 || to > (int64_t)v->lf.len) return -1;
+  if (len < 0 && whence == SEEK_END) return -1;
+  int64_t to = whence == SEEK_SET ? off : whence == SEEK_CUR ? v->io_pos + off : len + off;
+  if (to < 0 || (len >= 0 && to > len)) return -1;
   v->io_pos = to;
   return to;
 }
@@ -402,6 +421,7 @@ static void ring_put(LvVideo *v, const int16_t *s, int frames) {
 
 static void *sw_sound_main(void *arg) {
   sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_0 << 2); // (off the drawing thread's core)
+  sceKernelChangeThreadPriority(sceKernelGetThreadId(), 0x10000100 - 24); // (the sound first of all: it's the clock; a late block is a stutter)
   LvVideo *v = arg;
   int port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_MAIN, GRAIN, 48000, SCE_AUDIO_OUT_MODE_STEREO);
   int16_t *blk = memalign(64, GRAIN * 2 * sizeof(int16_t));
@@ -610,7 +630,8 @@ static int avc_free_slot(LvVideo *v) {
 }
 // The H.264 hardware's thread: the next packet into a free frame, as long as there is one
 static void *avc_decode_main(void *arg) {
-  sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_0 << 2); // (off the drawing thread's core)
+  sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_0 << 1); // (off the drawing thread's core, and the sound's)
+  sceKernelChangeThreadPriority(sceKernelGetThreadId(), 0x10000100 - 12); // (ahead of the drawing: frames ready before they're due)
   LvVideo *v = arg;
   int seen = v->vflush, errors = 0;
   int64_t skip_until = -1, last_in = 0;
@@ -767,7 +788,8 @@ static void *sw_decode_main(void *arg) {
 }
 
 static int sw_open(LvVideo *v) {
-  if (lv_open(&v->lf, v->path, v->has_key ? v->key : NULL) != 0) return -1;
+  if (v->grow) { v->gfd = sceIoOpen(v->path, SCE_O_RDONLY, 0); if (v->gfd < 0) return -1; } // (still downloading: read as it comes)
+  else if (lv_open(&v->lf, v->path, v->has_key ? v->key : NULL) != 0) return -1;
   pthread_mutex_init(&v->mx, NULL);
   pthread_cond_init(&v->cv, NULL);
   v->vs = v->as = -1;
@@ -878,6 +900,7 @@ static int sw_close(LvVideo *v) {
   if (v->fmt) avformat_close_input(&v->fmt);
   if (v->io) { av_freep(&v->io->buffer); avio_context_free(&v->io); }
   lv_close(&v->lf);
+  if (v->grow && v->gfd >= 0) { sceIoClose(v->gfd); v->gfd = -1; }
   free(v->ring);
   free(v->pix[0]);
   free(v->pix[1]);
@@ -896,8 +919,10 @@ static vita2d_texture *sw_frame(LvVideo *v) {
     // (the clock the frames are picked by: it moves on by the real time between two screens, eased a
     //  little toward the sound's each time; the sound's alone moves in steps as its thread wakes, and
     //  frames picked by it came one screen early, then one late: the judder)
-    int64_t raw = sw_clock(v), tnow = now_us();
-    if (v->paused || !v->sm_at || v->seek_to >= 0) { v->sm_ms = (double)raw; v->sm_at = tnow; }
+    // (the time: the screen's own beat, the last blank plus one frame (when this one shows), so the
+    //  clock moves on by exactly a frame each time; when drawing got here varied by milliseconds)
+    int64_t raw = sw_clock(v), vs = lv_video_vsync_us, tnow = vs && now_us() - vs < 40000 ? vs + 16667 : now_us();
+    if (v->paused || !v->sm_at || v->seek_to >= 0 || v->starved) { v->sm_ms = (double)raw; v->sm_at = tnow; }
     else {
       double pred = v->sm_ms + (double)(tnow - v->sm_at) * (v->speed > 0 ? v->speed : 100) / 100000.0, err = (double)raw - pred;
       v->sm_ms = (err > 150 || err < -150) ? (double)raw : pred + err * 0.04; // (a jump, a stall: taken at once)
@@ -947,6 +972,8 @@ static vita2d_texture *sw_frame(LvVideo *v) {
 }
 
 // ======================= the API =======================
+volatile int64_t lv_video_vsync_us;
+int lv_video_buffering(const LvVideo *v) { return v && v->sw && v->grow && v->starved; }
 
 LvVideo *lv_video_open_growing(const char *path, const LvGrow *g) {
   if (ext(path, "webm") || ext(path, "mkv")) return NULL; // (the system player's MP4 only)
@@ -960,6 +987,21 @@ LvVideo *lv_video_open_growing(const char *path, const LvGrow *g) {
   v->add_thread = v->audio_thread = -1;
   v->run = 1;
   v->seek_to = -1;
+#ifdef LV_FF_MOV
+  // (our own player first, as for a whole file: FFmpeg reads as the bytes come, the H.264 hardware
+  //  decodes; the system player only if that can't open it)
+  extern int lv_video_sys_only;
+  if (!lv_video_sys_only) {
+    v->sw = 1;
+    if (sw_open(v) == 0) return v;
+    LOG("video: growing %s didn't open in FFmpeg: the system player instead\n", path);
+    lv_video_close(v);
+    v = calloc(1, sizeof *v);
+    if (!v) return NULL;
+    snprintf(v->path, sizeof v->path, "%s", path);
+    v->grow = g; v->gfd = -1; v->volume = SCE_AUDIO_VOLUME_0DB; v->speed = 100; v->add_thread = v->audio_thread = -1; v->run = 1; v->seek_to = -1;
+  }
+#endif
   if (av_open(v) != 0) { lv_video_close(v); return NULL; }
   return v;
 }
@@ -1009,6 +1051,7 @@ int lv_video_failed(const LvVideo *v) {
   // (FFmpeg's way, ten seconds open, not paused, and not one picture yet: not playing. A picture
   //  shown that hasn't moved yet is a slow start, not a failure: handing it to the system player
   //  then lost a video that was about to play)
+  if (v->grow && !v->grow->done) return 0; // (still downloading: waiting on it isn't failing)
   return v->sw && v->avc && !v->paused && !v->moved && !v->has_frame && v->opened_us && now_us() - v->opened_us > 10000000;
 }
 int lv_video_sys_only; // (Settings › Video player: the system player for MP4s)

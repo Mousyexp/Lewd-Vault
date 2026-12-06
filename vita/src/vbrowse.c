@@ -397,6 +397,28 @@ static void vb_clear(void) {
 }
 static int vb_key_src = -1; // (a source that needs your API key, asked for: opened once it's typed)
 static void vbd_close(void);
+// (short clips, not episodes: shown as the Browser's own grid, fast, as the photos are)
+static int vsource_short(int k) {
+  int site = vsource_site(k);
+  if (site < 0) return 0;
+  int kind = LV_SITES[site].kind;
+  if (kind == BK_XV || kind == BK_HWORLD || kind == BK_HCLOUD || kind == BK_HCITY || kind == BK_HOCEAN) return 0;
+  return !strstr(vsource_tags(k), "longest");
+}
+static void vb_open_grid(int k) {
+  int site = vsource_site(k);
+  wq_stash_now(); // (the photo Browser's own search kept aside)
+  wq_hidden = 1;
+  wvgrid = k;
+  vb_src = k; vb_cur = k;
+  cfg.site = site;
+  snprintf(cfg.wquery, sizeof cfg.wquery, "%s", vsource_tags(k));
+  if (!LV_SITES[site].hot && cfg.wsort == LV_SORT_HOT) cfg.wsort = LV_SORT_LATEST;
+  web_start();
+  web_search();
+  wscroll = wscroll_v = 0; wsel = 0;
+  screen = S_WEB;
+}
 static void vb_open(int k) {
   vbd_close(); // (another source: no overview left open from the last)
   { int site = vsource_site(k);
@@ -405,6 +427,8 @@ static void vb_open(int k) {
       ime_start(10, "User ID (a number) for your API key", "", 0);
       return;
     } }
+  if (vsource_short(k)) { vb_open_grid(k); return; }
+  wvgrid = -1;
   lv_net_warm(); // (on a thread of its own; the rest on the worker that fetches)
   wlists_load();
   pthread_mutex_lock(&vbmx);
