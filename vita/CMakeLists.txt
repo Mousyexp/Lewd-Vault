@@ -189,6 +189,14 @@ vita_create_vpk(${LV_VPK_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE ui/film.png ui/film.png
   FILE ui/clip.png ui/clip.png
   FILE ui/camera.png ui/camera.png
+  FILE ui/kind_image.png ui/kind_image.png
+  FILE ui/kind_image_l.png ui/kind_image_l.png
+  FILE ui/kind_clip.png ui/kind_clip.png
+  FILE ui/kind_clip_l.png ui/kind_clip_l.png
+  FILE ui/kind_camera.png ui/kind_camera.png
+  FILE ui/kind_camera_l.png ui/kind_camera_l.png
+  FILE ui/kind_book.png ui/kind_book.png
+  FILE ui/kind_book_l.png ui/kind_book_l.png
   FILE ui/gear.png ui/gear.png
   FILE ui/gear_fill.png ui/gear_fill.png
   FILE ui/heart.png ui/heart.png

@@ -89,7 +89,15 @@ const ICONS = {
   clip: `<path d="M8.2 5.6 Q8.2 4 9.6 4.8 L18.6 10.6 Q20 11.5 18.6 12.4 L9.6 18.2 Q8.2 19 8.2 17.4 Z" ${S}/>`,
   camera: `<rect x="2.5" y="7" width="13" height="11" rx="2.6" ${S}/><path d="M15.5 11 L20.4 8.2 Q21.5 7.6 21.5 8.9 V16.1 Q21.5 17.4 20.4 16.8 L15.5 14 Z" ${S}/><circle cx="6.2" cy="4.6" r="2" ${S}/><circle cx="11.6" cy="4.6" r="2" ${S}/>`,
   image: `<rect x="3" y="4.5" width="18" height="15" rx="2.8" ${S}/><path d="M5.5 17 l4.5 -4.6 l3.2 3.2 l2.2 -2.2 l3.2 3.4" ${S}/><circle cx="8.6" cy="9.2" r="1.4" ${F}/>`,
+  // the Browser's four kinds, filled and with more to them (the sources window's tabs at 36 px, the
+  // Browser's top row at 28): Pictures, Clips, Episodes, Comics. A mask cuts the details out.
+  kind_image: `<defs><mask id="m"><rect width="24" height="24" fill="#fff"/><path d="M4.6 18.7 l4.7 -5.1 l3.3 3.4 l2.5 -2.5 l3.9 4.2 Z" fill="#000"/><circle cx="8.4" cy="10.7" r="1.7" fill="#000"/></mask></defs><rect x="6" y="2.6" width="15.6" height="12.4" rx="2.6" ${F} opacity=".45"/><rect x="2.4" y="6.4" width="16.6" height="14.4" rx="2.9" ${F} mask="url(#m)"/>`,
+  kind_clip: `<defs><mask id="m"><rect width="24" height="24" fill="#fff"/><path d="M9.9 7.6 Q9.9 6.3 11 6.9 L16 9.9 Q17.1 10.6 16 11.3 L11 14.3 Q9.9 14.9 9.9 13.6 Z" fill="#000"/><rect x="6.2" y="17.2" width="11.6" height="1.7" rx=".85" fill="#000"/></mask></defs><rect x="3" y="2.6" width="18" height="18.8" rx="5" ${F} mask="url(#m)"/><circle cx="10.2" cy="18.05" r="1.5" ${F}/>`,
+  kind_camera: `<defs><mask id="m"><rect width="24" height="24" fill="#fff"/><circle cx="6.1" cy="5" r=".9" fill="#000"/><circle cx="11.9" cy="5" r=".9" fill="#000"/><rect x="4.6" y="11" width="7" height="1.6" rx=".8" fill="#000"/><circle cx="13.4" cy="11.8" r=".9" fill="#000"/></mask></defs><g mask="url(#m)"><circle cx="6.1" cy="5" r="2.6" ${F}/><circle cx="11.9" cy="5" r="2.6" ${F}/><rect x="2.4" y="8.2" width="13.6" height="11" rx="2.6" ${F}/></g><path d="M16.8 11.4 L20.4 9 Q21.6 8.3 21.6 9.7 V17.7 Q21.6 19.1 20.4 18.4 L16.8 16 Z" ${F}/>`,
+  kind_book: `<defs><mask id="m"><rect width="24" height="24" fill="#fff"/><path d="M4.8 8.4 Q7.4 8.3 9.4 9.1 M4.8 11.4 Q7.4 11.3 9.4 12.1 M4.8 14.4 Q7.4 14.3 9.4 15.1 M14.6 9.1 Q16.6 8.3 19.2 8.4 M14.6 12.1 Q16.6 11.3 19.2 11.4" fill="none" stroke="#000" stroke-width="1.15" stroke-linecap="round"/></mask></defs><g mask="url(#m)"><path d="M11.3 6.2 C9 4.8 6.2 4.3 2.5 4.5 V18.8 C6.2 18.6 9 19.1 11.3 20.4 Z" ${F}/><path d="M12.7 6.2 C15 4.8 17.8 4.3 21.5 4.5 V18.8 C17.8 18.6 15 19.1 12.7 20.4 Z" ${F}/></g><path d="M17.6 4.6 V9.4 L18.7 8.5 L19.8 9.4 V4.5" ${F} opacity=".55"/>`,
 };
+for (const k of ['kind_image', 'kind_clip', 'kind_camera', 'kind_book']) ICONS[k + '_l'] = ICONS[k];
+const SIZE = { kind_image: 28, kind_clip: 28, kind_camera: 28, kind_book: 28, kind_image_l: 36, kind_clip_l: 36, kind_camera_l: 36, kind_book_l: 36 };
 const TAB = ['library', 'library_fill', 'photos', 'photos_fill', 'compass', 'compass_fill', 'play', 'play_fill', 'gear', 'gear_fill'];
 
 const browser = await chromium.launch();
@@ -97,7 +105,7 @@ const page = await browser.newPage();
 const ONLY = process.argv.slice(2); // (names given: only those made again)
 for (const [name, body] of Object.entries(ICONS)) {
   if (ONLY.length && !ONLY.includes(name)) continue;
-  const px = TAB.includes(name) ? 30 : 22;
+  const px = SIZE[name] || (TAB.includes(name) ? 30 : 22);
   await page.setViewportSize({ width: px, height: px });
   await page.setContent(`<body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${px}" height="${px}">${body}</svg></body>`);
   await page.screenshot({ path: join(out, `${name}.png`), omitBackground: true, clip: { x: 0, y: 0, width: px, height: px } });

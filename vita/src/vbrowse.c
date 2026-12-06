@@ -1015,15 +1015,9 @@ static void draw_videos(void) {
   // ---- the top: back, the source (its tab of the site switcher) ----
   grad(0, 0, W, 70, RGBA(8, 6, 10, 255), 210, 0, 0);
   // (no back button: this is the Browser while a video source is chosen; the source chip switches)
-  vita2d_texture *si = site_icon_named(32 + vb_src, src->icon);
-  char sl[64];
-  snprintf(sl, sizeof sl, "%s  ▾", src->name);
-  int sw = text_w(17, sl) + 64;
-  rrect(16, 10, sw, 40, 20, with_alpha(TEXT, 40));
-  if (si) vita2d_draw_texture_scale(si, 24, 14, 32 / 112.0f, 32 / 112.0f);
-  text(64, 37, TEXT, 17, sl);
-  if (hit(16, 10, sw, 40)) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_VIDEOS; sites_tab = vb_src >= 0 && vsource_short(vb_src) ? 1 : 3; sheet_sel = 0; sites_scroll = 0; return; }
-  int kbw = kind_buttons(16 + sw + 10, 11, 2);
+  int sw = source_chip(16, 9, 46, 32 + vb_src, src->icon, src->name, 230, mix_col(SURF2, TEXT, 0.12f), TEXT); // (its logo, then its name)
+  if (hit(16, 7, sw, 50)) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_VIDEOS; sites_tab = vb_src >= 0 && vsource_short(vb_src) ? 1 : 3; sheet_sel = 0; sites_scroll = 0; return; }
+  int kbw = kind_buttons(16 + sw + 10, 10, 2);
   if (screen != S_VIDEOS) { in = vb_keep; return; }
   (void)kbw;
   // ---- the buttons ----

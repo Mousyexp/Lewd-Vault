@@ -38,7 +38,7 @@ const scene = (layer) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="h
 <rect width="840" height="500" fill="url(#sky)"/>
 ${flecks}
 <circle cx="420" cy="222" r="190" fill="url(#halo)"/>
-${layer === 'gate' ? `<g filter="url(#soft)"><image href="${heart}" x="352" y="154" width="136" height="136"/></g>` : ''}
+${layer === 'gate' ? `<g filter="url(#soft)"><image href="${heart}" x="347" y="148" width="146" height="146"/></g>` : ''}
 
 </svg>`;
 

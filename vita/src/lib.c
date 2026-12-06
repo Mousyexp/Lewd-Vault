@@ -565,7 +565,7 @@ static void draw_sort_sheet(void) {
   static unsigned opened_at; static int was;
   if (!was) opened_at = frame_no; was = 1;
   float op = fminf(1, (frame_no - opened_at) / 14.0f);
-  sheet_frame(x, y, w, h);
+  backdrop_light = 1; sheet_frame(x, y, w, h); // (the sort menu: light behind it)
   // the head: a round badge, two lines (as the reference's greeting)
   circle(x + 34, y + 32, 18, with_alpha(ACC, 60));
   icon("sort", x + 34, y + 32, ACC);
@@ -639,49 +639,58 @@ static int coll_next(int d) {
   return n;
 }
 
+// The filters: a thin, tall, very rounded strip, two columns of big icons with their names and what
+// each is set to. ←→↑↓ move, ✕ (or a tap) the next value, L / R the one before or after, ○ closes.
+// (Show, Album and Card size aren't here: the modes at the top and a pinch do those; the tags are the
+//  tab at the right edge)
 static void draw_filters_sheet(void) {
   if (!saved_loaded) saved_load();
-  enum { F_SEARCH, F_KIND, F_NSFW, F_STARS, F_ALBUM, F_COLL, F_SIZE, F_TAGS, F_SAVED, F_SAVE, F_RESET, F_N };
-  // (rows a little taller, each with its icon; the list scrolls to keep the chosen one in sight)
-  int w = 400, x = W - w - 12 + sheet_off(), y = 12, rh = 54, view = H - 24 - 16; // (narrower: no empty middle)
-  static float fs_scroll;
-  float want = lsheet_sel * rh;
-  if (want - fs_scroll > view - rh) fs_scroll = want - (view - rh);
-  if (want < fs_scroll) fs_scroll = want;
-  if (fs_scroll > F_N * rh - view) fs_scroll = F_N * rh - view > 0 ? F_N * rh - view : 0;
-  if (fs_scroll < 0) fs_scroll = 0;
-  sheet_frame(x, y, w, view + 16);
+  enum { F_SEARCH, F_NSFW, F_STARS, F_COLL, F_SAVED, F_SAVE, F_RESET, F_N };
+  static const char *const IC[F_N] = {"search", "flame", "star", "stack", "bookmark", "save", "eraser"};
+  static const char *const NM[F_N] = {"Search", "NSFW level", "Stars", "Collection", "Saved filters", "Save filters", "Clear all"};
+  const int cols = 2, cw = 116, ch = 102, pad = 12, rows = (F_N + cols - 1) / cols;
+  int w = cols * cw + 2 * pad, h = rows * ch + 2 * pad, x = W - w - 12 + sheet_off(), y = (H - h) / 2;
+  backdrop_light = 1; popup_backdrop(110, 1); // (light: the Library stays in sight behind it)
+  rrect_round(x, y + 4, w, h, 34, RGBA(0, 0, 0, 90));
+  rrect_round(x, y, w, h, 34, SURF);
+  rrect_round(x + 16, y + 2, w - 32, 18, 9, with_alpha(TEXT, 10)); // (a little light along its top)
+  if (lsheet_sel < 0 || lsheet_sel >= F_N) lsheet_sel = 0;
   char v[160];
   for (int k = 0; k < F_N; k++) {
-    int ry = y + 8 + k * rh - (int)fs_scroll;
-    if (ry < y || ry + rh > y + 8 + view + 4) continue;
+    int cx = x + pad + (k % cols) * cw, cy = y + pad + (k / cols) * ch, on = k == lsheet_sel;
+    if (on) { rrect_round(cx + 3, cy + 3, cw - 6, ch - 6, 26, SURF2); rrect_round(cx + 10, cy + 5, cw - 20, 16, 8, with_alpha(TEXT, 12)); }
+    const char *val = "";
     switch (k) {
-      case F_SEARCH: sheet_row_i(k, x, ry, w, rh, "search", "Search", query[0] ? query : "tags, -not, ~any, artist:*"); break;
-      case F_KIND: sheet_row_i(k, x, ry, w, rh, "photos", "Show", KIND4[cfg.kind & 3]); break;
-      case F_NSFW: if (lf.nsfw_max) snprintf(v, sizeof v, "up to %d", lf.nsfw_max); else snprintf(v, sizeof v, "Any"); sheet_row_i(k, x, ry, w, rh, "flame", "NSFW level", v); break;
-      case F_STARS: snprintf(v, sizeof v, "%s", lf.stars_min == 0 ? "Any" : lf.stars_min == 1 ? "★ and up" : lf.stars_min == 2 ? "★★ and up" : "★★★"); sheet_row_i(k, x, ry, w, rh, "star", "Stars", v); break;
-      case F_ALBUM: sheet_row_i(k, x, ry, w, rh, "album", "Album", ALBUMS[lf.album]); break;
-      case F_COLL: sheet_row_i(k, x, ry, w, rh, "stack", "Collection", lf.coll[0] ? lf.coll : "All"); break;
-      case F_SIZE: sheet_row_i(k, x, ry, w, rh, "grid", "Card size", SIZES[lf.size]); break;
-      case F_TAGS: sheet_row_i(k, x, ry, w, rh, "tag", "Tags of these", "›"); break;
-      case F_SAVED: snprintf(v, sizeof v, "%s", nsaved_f ? "‹ choose ›" : "none yet"); sheet_row_i(k, x, ry, w, rh, "bookmark", "Saved filters", v); break;
-      case F_SAVE: sheet_row_i(k, x, ry, w, rh, "save", "Save these filters…", ""); break;
-      case F_RESET: sheet_row_i(k, x, ry, w, rh, "eraser", "Clear all filters", ""); break;
+      case F_SEARCH: val = query[0] ? query : ""; break;
+      case F_NSFW: if (lf.nsfw_max) snprintf(v, sizeof v, "up to %d", lf.nsfw_max); else snprintf(v, sizeof v, "Any"); val = v; break;
+      case F_STARS: val = lf.stars_min == 0 ? "Any" : lf.stars_min == 1 ? "★ and up" : lf.stars_min == 2 ? "★★ and up" : "★★★"; break;
+      case F_COLL: val = lf.coll[0] ? lf.coll : "All"; break;
+      case F_SAVED: val = nsaved_f ? "‹ choose ›" : "none yet"; break;
+      default: break;
     }
+    int lit = (k == F_NSFW && lf.nsfw_max) || (k == F_STARS && lf.stars_min) || (k == F_COLL && lf.coll[0]) || (k == F_SEARCH && query[0]);
+    icon_sc(IC[k], cx + cw / 2, cy + (val[0] ? 32 : 38), 1.45f, lit || on ? ACC : TEXT);
+    int nw = text_w(13, NM[k]); if (nw > cw - 12) nw = cw - 12;
+    text_fit(cx + (cw - nw) / 2, cy + (val[0] ? 68 : 76), on ? TEXT : DIM, 13, NM[k], cw - 12);
+    if (val[0]) { int vw = text_w(12, val); if (vw > cw - 14) vw = cw - 14; text_fit(cx + (cw - vw) / 2, cy + 87, lit ? ACC : FAINT, 12, val, cw - 14); }
+    if (hit(cx, cy, cw, ch)) { lsheet_sel = k; in.pressed |= SCE_CTRL_CROSS; }
   }
-  int d = sheet_nav(F_N);
+  // (moving: across the two columns, down and up the rows)
+  { int s0 = lsheet_sel;
+    if (in.pressed & SCE_CTRL_RIGHT) lsheet_sel = lsheet_sel + 1 < F_N ? lsheet_sel + 1 : lsheet_sel;
+    if (in.pressed & SCE_CTRL_LEFT) lsheet_sel = lsheet_sel > 0 ? lsheet_sel - 1 : 0;
+    if (in.pressed & SCE_CTRL_DOWN) lsheet_sel = lsheet_sel + cols < F_N ? lsheet_sel + cols : lsheet_sel;
+    if (in.pressed & SCE_CTRL_UP) lsheet_sel = lsheet_sel - cols >= 0 ? lsheet_sel - cols : lsheet_sel;
+    if (s0 != lsheet_sel) sfx(SFX_TICK); }
+  int d = (in.pressed & (SCE_CTRL_CROSS | SCE_CTRL_RTRIGGER)) ? 1 : (in.pressed & SCE_CTRL_LTRIGGER) ? -1 : 0;
   static int saved_k = -1;
   if (d) {
     int changed = 1;
     switch (lsheet_sel) {
       case F_SEARCH: changed = 0; if ((in.pressed & SCE_CTRL_CROSS) && !ime_open) ime_start(2, "Search: tags, -not, ~any, artist:*", query, 0); break;
-      case F_KIND: cfg.kind = (cfg.kind + d + 4) % 4; break;
       case F_NSFW: lf.nsfw_max = (lf.nsfw_max + d + 11) % 11; break;
       case F_STARS: lf.stars_min = (lf.stars_min + d + 4) % 4; break;
-      case F_ALBUM: lf.album = (lf.album + d + NALBUMS) % NALBUMS; break;
       case F_COLL: if (!coll_next(d)) { changed = 0; sfx(SFX_ERROR); say("No collections in this vault"); } break;
-      case F_SIZE: lf.size = (lf.size + d + 3) % 3; break;
-      case F_TAGS: changed = 0; if (in.pressed & SCE_CTRL_CROSS) { lsheet = LS_NONE; side_set(1); in.pressed = 0; } break;
       case F_SAVED:
         if (!nsaved_f) { changed = 0; break; }
         saved_k = (saved_k + d + nsaved_f + 1) % (nsaved_f + 1) - 0;
@@ -692,8 +701,7 @@ static void draw_filters_sheet(void) {
       case F_SAVE: changed = 0; if ((in.pressed & SCE_CTRL_CROSS) && !ime_open) ime_start(5, "A name for these filters", "", 0); break;
       case F_RESET: cfg.kind = 0; lf.nsfw_max = lf.stars_min = lf.album = 0; lf.coll[0] = 0; query[0] = 0; cat = -1; break;
     }
-    if (changed && lsheet_sel == F_SIZE) { sfx(SFX_TOGGLE); relayout(); cfg_save(); } // (a size: laid out again, the same cards)
-    else if (changed) { sfx(SFX_TOGGLE); lib_after_change(); scroll = 0; sel = 0; cfg_save(); }
+    if (changed) { sfx(SFX_TOGGLE); lib_after_change(); scroll = 0; sel = 0; cfg_save(); }
   }
   // (□ removes the saved filter shown)
   if (lsheet_sel == F_SAVED && (in.pressed & SCE_CTRL_SQUARE) && saved_k >= 0 && saved_k < nsaved_f) {
@@ -705,7 +713,7 @@ static void draw_filters_sheet(void) {
     say("Saved filter removed");
     in.pressed &= ~SCE_CTRL_SQUARE;
   }
-  if ((in.pressed & (SCE_CTRL_CIRCLE | SCE_CTRL_SQUARE)) || (in.tap && in.tap_x < x)) sheet_close();
+  if ((in.pressed & (SCE_CTRL_CIRCLE | SCE_CTRL_SQUARE)) || (in.tap && !(in.tap_x >= x && in.tap_x < x + w && in.tap_y >= y && in.tap_y < y + h))) sheet_close();
   in.pressed = 0; in.tap = 0;
 }
 
@@ -1296,47 +1304,4 @@ static void date_group(const char *added, char *out, size_t cap) {
   if (days_now - days_then < 7 && days_now - days_then > 0) { snprintf(out, cap, "This week"); return; }
   static const char *M[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
   if (y == ty) snprintf(out, cap, "%s", M[m - 1]); else snprintf(out, cap, "%s %d", M[m - 1], y);
-}
-// dragging along the right edge flings through everything; a bubble says which month
-static int fast_scroll(float max_scroll, float view_h) {
-  // (a drag down the right edge: up or down, not in from the side, which opens the tags)
-  static int engaged;
-  if (!(in.touching && in.down_x > W - 36 && in.down_y > TOP && in.down_y < H - BAR) || max_scroll <= 0) { engaged = 0; return 0; }
-  if (!engaged) {
-    int dx = abs(in.tx - in.down_x), dy = abs(in.ty - in.down_y);
-    if (dy > 12 && dy > dx) engaged = 1;
-    else return dx > 8 ? 0 : 1; // (still deciding: the grid doesn't move meanwhile)
-  }
-  float f = (in.ty - TOP) / view_h;
-  f = f < 0 ? 0 : f > 1 ? 1 : f;
-  scroll = f * max_scroll;
-  scroll_v = 0;
-  return 1; // (drawn by scrub_handle, with the grid)
-}
-// The scrubber: a glass handle on the right edge, in while the grid moves (or it's held), out a
-// moment after; held, a bubble beside it says where: the month (by date), else how far along
-static void scrub_handle(float max_scroll, float view_h, int held) {
-  static float last_scroll = -1, show; static unsigned moved_at;
-  if (fabsf(scroll - last_scroll) > 0.5f || held) moved_at = frame_no;
-  last_scroll = scroll;
-  float want = max_scroll > view_h * 0.5f && frame_no - moved_at < 90 ? 1 : 0;
-  show += (want - show) * ease(0.2f);
-  if (show < 0.02f) return;
-  float f = max_scroll > 0 ? fminf(1, fmaxf(0, scroll / max_scroll)) : 0;
-  const float hh = 44, hw = held ? 12 : 8, x = W - 8 - hw + (1 - show) * 24, y = TOP + f * (view_h - hh);
-  rrect_round(x - 1, y + 2, hw + 2, hh, hw / 2, RGBA(0, 0, 0, (int)(90 * show)));
-  rrect_round(x, y, hw, hh, hw / 2, with_alpha(held ? ACC : mix_col(SURF2, TEXT, 0.35f), (int)(235 * show)));
-  for (int g = -1; g <= 1; g++) rrect(x + 2, y + hh / 2 + g * 5, hw - 4, 1.5f, 0.75f, with_alpha(held ? RGBA(20, 12, 16, 255) : BG, (int)(200 * show)));
-  if (held) {
-    int k = grid_first(&lgrid, scroll);
-    if (k < nshown) {
-      char m[40];
-      if (cfg.sort == 0 || cfg.sort == 1) month_of(vault.items[shown[k]].added, m, sizeof m);
-      else snprintf(m, sizeof m, "%d of %d", k + 1, nshown);
-      int w = text_w(16, m) + 28; float by = fminf(H - BAR - 40, fmaxf(TOP, y + hh / 2 - 16));
-      rrect_round(W - 40 - w, by + 3, w, 32, 16, RGBA(0, 0, 0, 90));
-      rrect_round(W - 40 - w, by, w, 32, 16, ACC);
-      text(W - 40 - w + 14, by + 22, RGBA(20, 12, 16, 255), 16, m);
-    }
-  }
 }

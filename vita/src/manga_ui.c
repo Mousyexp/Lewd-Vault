@@ -1155,13 +1155,9 @@ static void draw_manga(void) {
   // the top: back, the source (its tab of the sites window), the search, the order
   vita2d_draw_rectangle(0, 0, W, TOP, with_alpha(BG, 250));
   // (no back button: this is the Browser while a comics source is chosen; the source chip switches)
-  char sl[64];
-  snprintf(sl, sizeof sl, "%s  ▾", LV_MSRC[mg.src].name);
-  int sw = text_w(17, sl) + 36;
-  rrect(16, 8, sw, 36, 18, ACC);
-  text(34, 32, RGBA(20, 12, 16, 255), 17, sl);
-  if (hit(16, 8, sw, 36) || (in.pressed & SCE_CTRL_START)) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_MANGA; sites_tab = 2; sheet_sel = mg.src; sites_scroll = 0; return; }
-  int kbw = kind_buttons(16 + sw + 10, 7, 3);
+  int sw = source_chip(16, 9, 46, 64 + mg.src, LV_MSRC[mg.src].icon, LV_MSRC[mg.src].name, 230, ACC, RGBA(20, 12, 16, 255)); // (its logo, then its name)
+  if (hit(16, 6, sw, 52) || (in.pressed & SCE_CTRL_START)) { sfx(SFX_OPEN); screen = S_WEB; sheet = SH_SITES; sites_return = S_MANGA; sites_tab = 2; sheet_sel = mg.src; sites_scroll = 0; return; }
+  int kbw = kind_buttons(16 + sw + 10, 10, 3);
   if (screen != S_MANGA) return;
   int rx = W - 16, hb;
   if (mg.src == MS_MANGADEX) { // (the order: MangaDex's own)
@@ -1170,19 +1166,19 @@ static void draw_manga(void) {
   } else { // (the filter: English only, a glass button lit when on)
     const char *fl = mg_english ? "English" : "All languages";
     int fw = text_w(14, fl) + 46, fx = rx - fw;
-    if (mg_english) { rrect(fx, 8, fw, 36, 18, with_alpha(ACC, 150)); rrect(fx + 2, 9, fw - 4, 14, 7, with_alpha(TEXT, 30)); } else glass(fx, 8, fw, 36, 0);
-    icon("sliders", fx + 20, 26, TEXT);
-    text(fx + 34, 31, TEXT, 14, fl);
-    if (hit(fx, 4, fw, 44) || (in.pressed & SCE_CTRL_TRIANGLE)) { sfx(SFX_TOGGLE); mg_english = !mg_english; mg_search(); }
+    if (mg_english) { rrect(fx, 12, fw, 40, 20, with_alpha(ACC, 150)); rrect(fx + 2, 13, fw - 4, 15, 7, with_alpha(TEXT, 30)); } else glass(fx, 12, fw, 40, 0);
+    icon("sliders", fx + 20, 32, TEXT);
+    text(fx + 34, 37, TEXT, 14, fl);
+    if (hit(fx, 8, fw, 48) || (in.pressed & SCE_CTRL_TRIANGLE)) { sfx(SFX_TOGGLE); mg_english = !mg_english; mg_search(); }
     rx = fx - 10;
   }
   { // the search, in the same row: the room between
     int qx = 16 + sw + 10 + kbw + 10, qw = rx - qx;
     if (qw > 60) {
-      rrect(qx, 8, qw, 36, 18, SURF2);
-      icon("search", qx + 20, 26, mg.query[0] ? TEXT : FAINT);
-      text_fit(qx + 38, 32, mg.query[0] ? TEXT : FAINT, 15, mg.query[0] ? mg.query : "Search titles", qw - 48);
-      if (hit(qx, 4, qw, 44) && !ime_open) ime_start(15, "Search", mg.query, 0);
+      rrect(qx, 12, qw, 40, 20, SURF2);
+      icon("search", qx + 20, 32, mg.query[0] ? TEXT : FAINT);
+      text_fit(qx + 38, 38, mg.query[0] ? TEXT : FAINT, 15, mg.query[0] ? mg.query : "Search titles", qw - 48);
+      if (hit(qx, 8, qw, 48) && !ime_open) ime_start(15, "Search", mg.query, 0);
     }
   }
   if ((in.pressed & SCE_CTRL_CROSS) && mg.sel < 0) { prog_open(-1 - mg.sel); return; }

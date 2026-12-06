@@ -1,7 +1,7 @@
 # The Vita app's logo (vita/logo.png, 512 x 512 with alpha), made from the zipper heart
 # (tools/logo-src.webp, drawn on a flat maroon square): the square is cut away, the hot pink is
-# brought round to the app's rose (ACC 255,92,138, the plum shadows of the LiveArea), the zipper is
-# given a faint blush, and a pale rose rim goes round it like the old heart's.
+# brought round to the soft rose of the app's loading heart, the zipper is
+# given a faint blush, and a thick white outline goes round it like a sticker.
 # make-livearea.py and make-livearea.mjs draw everything else from logo.png. Run with python3.
 import os
 import numpy as np
@@ -23,20 +23,21 @@ m = (np.asarray(solid) != 128).astype(np.float32)          # holes inside the he
 mask = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
 alpha = np.asarray(mask).astype(np.float32) / 255
 
-# 2. the colour: hot pink -> the app's rose, deep parts -> plum
+# 2. the colour: hot pink -> the milder, lighter rose of the loading screen
 r, g, b = a[..., 0] / 255, a[..., 1] / 255, a[..., 2] / 255
 mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
 sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
 lum = 0.299 * r + 0.587 * g + 0.114 * b
 pink = np.clip((sat - 0.25) / 0.25, 0, 1)                  # 0 = the silver zipper, 1 = the heart
 # a ramp through the app's own colours, indexed by how light the pixel is
+# (milder and lighter than the source's hot pink: the rose of the loading screen's heart, 208,104,125, lifted)
 stops = np.array([
-    [0.00, 70, 22, 50],     # plum
-    [0.30, 160, 36, 90],    # deep rose
-    [0.45, 230, 62, 118],
-    [0.58, 255, 92, 138],   # ACC
-    [0.72, 255, 146, 180],
-    [1.00, 255, 236, 243],  # the gloss
+    [0.00, 118, 50, 78],    # plum-rose
+    [0.30, 206, 92, 124],   # the loading screen's rose, a shade under
+    [0.45, 236, 116, 148],
+    [0.58, 248, 138, 166],
+    [0.72, 253, 170, 192],
+    [1.00, 255, 238, 243],  # the gloss
 ], np.float32)
 t = np.clip((lum - 0.18) / 0.72, 0, 1)
 ramp = np.stack([np.interp(t, stops[:, 0], stops[:, k]) for k in (1, 2, 3)], -1) / 255
@@ -47,14 +48,16 @@ col = rose * pink[..., None] + blush * (1 - pink[..., None])
 
 # a gentle plum fall-off toward the bottom tip, as the rest of the app shades
 yy = np.linspace(0, 1, H)[:, None]
-col *= (1 - 0.18 * np.clip((yy - 0.45) / 0.35, 0, 1))[..., None]
+col *= (1 - 0.12 * np.clip((yy - 0.45) / 0.35, 0, 1))[..., None]
 
-# 3. the rim: a pale rose line just inside the edge
-inner = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13)).filter(ImageFilter.GaussianBlur(1.5))
-ring = np.clip(alpha - np.asarray(inner).astype(np.float32) / 255, 0, 1)
-rim = np.array([255, 194, 214], np.float32) / 255
-k = (ring * 0.85)[..., None]
-col = col * (1 - k) + rim * k
+# 3. a thick white outline round it all, like a sticker
+ow = 30                                                    # (in source pixels: the heart is ~650 across)
+# (round, not square: the shape blurred wide and cut at a low level grows evenly all round)
+grow = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(ow * 0.75))).astype(np.float32) / 255
+oa = np.clip((grow - 0.035) / 0.05, 0, 1)
+white = np.array([255, 251, 252], np.float32) / 255
+col = col * alpha[..., None] + white * (1 - alpha[..., None])  # (the outline under the heart's soft edge)
+alpha = np.maximum(alpha, oa)
 
 out = np.dstack([np.clip(col, 0, 1) * 255, alpha * 255]).astype(np.uint8)
 im = Image.fromarray(out, 'RGBA')

@@ -117,7 +117,11 @@ static int decor_draw(int k, float cx, float bottom, float h, int alpha) {
   }
   float w = tw * sc / squash, hh = th * sc * breath * squash;
   float x = cx - w / 2, y = bottom - hh - hop + bob;
-  if (sheet) vita2d_draw_texture_tint_part_scale(t, x, y, fx, fy, tw, th, w / tw, hh / th, RGBA(255, 255, 255, alpha));
+  if (sheet) { // (each frame read a pixel and a half inside its own square: smoothed, the next frame's arm along the
+               //  shared edge bled in as a flicker down her right side)
+    const float in = 1.5f, sx = w / tw, sy = hh / th;
+    vita2d_draw_texture_tint_part_scale(t, x + in * sx, y + in * sy, fx + in, fy + in, tw - 2 * in, th - 2 * in, sx, sy, RGBA(255, 255, 255, alpha));
+  }
   else vita2d_draw_texture_tint_scale(t, x, y, w / tw, hh / th, RGBA(255, 255, 255, alpha));
   if (in.tap && in.tap_x >= x && in.tap_x < x + w && in.tap_y >= y && in.tap_y < bottom) {
     dec_bounce_at[k] = frame_no ? frame_no : 1;

@@ -919,6 +919,9 @@ static void *sample_main(void *arg) {
         }
         lv_http_set_referer(h, NULL);
         vid_trail("  -> %d, %lld bytes, '%s'", st, (long long)g->have, err ? err : "");
+        // (the connection closed a little early ("end of response with … bytes missing") after most of it
+        //  came: what came plays, so it isn't an error on the screen; the file's own check below decides)
+        if (st < 0 && !(*cancelp) && g->have >= 1024 * 1024) { vid_trail("  (cut short after %lld bytes: kept)", (long long)g->have); st = 200; err = NULL; }
         static char vwhy[96];
         if (st == 200 && !video_file_ok(dl_path[slot], kvs ? 300 * 1024 : 4 * 1024, vwhy, sizeof vwhy)) { st = -2; err = vwhy; }
         if (st == 200) g->done = 1; else g->failed = 1;
@@ -1792,18 +1795,18 @@ static int vb_first_of(int want_short); // (vbrowse.c: the first video source of
 static int vsource_short(int k);
 // the Browser's kinds, side by side: Pictures, Clips (short videos), Episodes (long ones), Comics
 static int kind_buttons(int x, int y, int active) {
-  static const char *ic[4] = {"image", "clip", "camera", "book"};
-  const int s = 38, gap = 6;
+  static const char *ic[4] = {"kind_image", "kind_clip", "kind_camera", "kind_book"}; // (filled, 28 px)
+  const int s = 44, gap = 6;
   for (int k = 0; k < 4; k++) {
     int bx = x + k * (s + gap), on = k == active;
     if (on) { // (pressed in: dark inside, its shadow at the top)
-      rrect(bx, y, s, s, 11, mix_col(SURF2, RGBA(0, 0, 0, 255), 0.45f));
-      rrect(bx + 1, y + 1, s - 2, s * 0.4f, 9, RGBA(0, 0, 0, 70));
+      rrect(bx, y, s, s, 13, mix_col(SURF2, RGBA(0, 0, 0, 255), 0.45f));
+      rrect(bx + 1, y + 1, s - 2, s * 0.4f, 11, RGBA(0, 0, 0, 70));
       rrect(bx + 6, y + s - 3, s - 12, 1.5f, 0.75f, with_alpha(ACC, 160));
     } else {
-      rrect(bx, y + 2, s, s, 11, RGBA(0, 0, 0, 70));
-      rrect(bx, y, s, s, 11, SURF2);
-      rrect(bx + 2, y + 2, s - 4, s * 0.42f, 9, with_alpha(TEXT, 14));
+      rrect(bx, y + 2, s, s, 13, RGBA(0, 0, 0, 70));
+      rrect(bx, y, s, s, 13, SURF2);
+      rrect(bx + 2, y + 2, s - 4, s * 0.42f, 11, with_alpha(TEXT, 14));
     }
     icon(ic[k], bx + s / 2, y + s / 2 + (on ? 1 : 0), on ? ACC : DIM);
     if (!on && hit(bx, y - 4, s, s + 8)) {
@@ -2334,6 +2337,27 @@ static void draw_letter_icon(int x, int y, int sz, const char *name) {
   char l[2] = {(char)toupper((unsigned char)name[0]), 0};
   text_center(x + sz / 2, y + sz / 2 + sz / 5, TEXT, sz / 2, l);
 }
+// The source's button at the top of the Browser's pages: its logo always first, then its name; a name
+// too long for the room fades out at the end rather than pushing the logo off. Returns its width.
+static int source_chip(int x, int y, int h, int slot, const char *ic, const char *name, int maxw, unsigned bg, unsigned fg) {
+  vita2d_texture *logo = site_icon_named(slot, ic);
+  const int fs = 17, isz = h - 10;
+  int nw = text_w(fs, name), w = 6 + isz + 10 + nw + 30;
+  if (w > maxw) w = maxw;
+  rrect(x, y, w, h, h / 2, bg);
+  if (logo) vita2d_draw_texture_scale(logo, x + 5, y + 5, isz / 112.0f, isz / 112.0f);
+  else draw_letter_icon(x + 5, y + 5, isz, name);
+  int tx = x + 5 + isz + 9, room = x + w - 28 - tx;
+  if (room > 8) {
+    vita2d_set_clip_rectangle(tx, y, tx + room, y + h);
+    vita2d_enable_clipping();
+    text(tx, y + h / 2 + 6, fg, fs, name);
+    vita2d_disable_clipping();
+    if (nw > room) grad(tx + room - 26, y + 2, 26, h - 4, bg, 0, 255, 1); // (the end of a long name fading into the button)
+  }
+  icon("chev_r", x + w - 17, y + h / 2, fg);
+  return w;
+}
 // ---------- Check sources: each source of a tab asked once; the ones that don't answer go grey, last ----------
 // (kept by name, for the next launch too: ux0:data/LWDV00001/source_status.txt, "<tab>\t<name>\t<0/1>")
 typedef struct { char name[48]; int tab, st; } SrcStat; // st: 1 asking, 2 answers, 3 doesn't
@@ -2496,7 +2520,18 @@ static int stab_count(int t, int nvis) {
   for (int k = 0; k < raw; k++) n += stab_has(t, k);
   return n;
 }
+static unsigned sites_close_at; // (closing: the window goes up and away over a few frames, then it's shut)
+static void sites_close(void) { if (!sites_close_at) sites_close_at = frame_no ? frame_no : 1; }
 static void draw_sites_sheet(void) {
+  // (closing: no input; up and out, the dim going with it; at the end, shut, back where it was opened from)
+  float close_e = 0;
+  { static unsigned drawn; if (frame_no - drawn > 2) sites_close_at = 0; drawn = frame_no; } // (opened afresh: not closing)
+  if (sites_close_at) {
+    float cu = fminf(1, (frame_no - sites_close_at) / 11.0f);
+    close_e = cu * cu * (3 - 2 * cu);
+    in.pressed = 0; in.tap = 0; in.touching = 0; in.flicked = 0;
+    if (cu >= 1) { sites_close_at = 0; sheet = SH_NONE; if (sites_return) { screen = sites_return; sites_return = 0; } return; }
+  }
   // (a new tab: its tiles slide in from the side it lies on)
   static int seen_tab = -1, dir; static unsigned tab_at;
   if (seen_tab != sites_tab) { dir = seen_tab < 0 ? 0 : stab_pos(sites_tab) > stab_pos(seen_tab) ? 1 : -1; seen_tab = sites_tab; tab_at = frame_no; }
@@ -2507,21 +2542,23 @@ static void draw_sites_sheet(void) {
   if (frame_no - sh_last > 2) sh_open = frame_no;
   sh_last = frame_no;
   float ou = fminf(1, (frame_no - sh_open) / 16.0f), spring = 1 - expf(-5 * ou) * cosf(6 * ou);
-  popup_backdrop(110, ou * 2);
+  popup_backdrop(110, fminf(1, ou * 2) * (1 - close_e));
   const int cols = 6, tw = 142, th = 136, gap = 10;
   int vis[LV_MAX_SITES], nvis = sites_visible(vis);
   int vt = stab_kind(sites_tab);
   int n = stab_count(sites_tab, nvis) + 1; // (+ the add tile)
   int rows = (n + cols - 1) / cols, vis_rows = rows < 2 ? rows : 2;
   int pages = (rows + 1) / 2; // (pages of two rows: twelve tiles a page, every tab alike)
-  int ww = cols * tw + (cols - 1) * gap + 36, wh = vis_rows * th + (vis_rows - 1) * gap + 136;
-  int wx = (W - ww) / 2, wy = 18 - (int)((1 - spring) * 90); // (it drops in from the top)
+  const int segh = 76, top_gap = 14 + segh + 14; // (the tabs' row, then the tiles)
+  int foot = pages > 1 ? 56 : 18;                  // (the pages' dots under the tiles, when there are pages)
+  int ww = cols * tw + (cols - 1) * gap + 36, wh = top_gap + vis_rows * th + (vis_rows - 1) * gap + foot; // (every tile inside it)
+  int wx = (W - ww) / 2, wy = 14 - (int)((1 - spring) * 90) - (int)(close_e * (wh + 40)); // (it drops in from the top; closing, it goes back up)
   rrect(wx, wy + 4, ww, wh, 26, RGBA(0, 0, 0, 90));
   rrect(wx, wy, ww, wh, 26, SURF);
   // the tabs: a liquid-glass pill, its lens sliding to the chosen one (twice the old buttons' height)
   static const char *tabs[4] = {"Pictures", "Clips", "Episodes", "Comics"};
-  static const char *tab_icons[4] = {"image", "clip", "camera", "book"};
-  int segw = 560, tw4 = segw / 4, segx = W / 2 - segw / 2, segy = wy + 14, segh = 76;
+  static const char *tab_icons[4] = {"kind_image_l", "kind_clip_l", "kind_camera_l", "kind_book_l"};
+  int segw = 540, tw4 = segw / 4, segx = wx + 18, segy = wy + 14; // (at the left: Check sources and ✕ share the row at the right)
   {
     static float lens = -1;
     float want = segx + 4 + stab_pos(sites_tab) * tw4;
@@ -2536,16 +2573,25 @@ static void draw_sites_sheet(void) {
     int t = STAB_ORDER[p];
     unsigned c = t == sites_tab ? TEXT : DIM;
     int cx = segx + p * tw4 + tw4 / 2;
-    icon(tab_icons[p], cx, segy + 27, t == sites_tab ? ACC : c);
-    text_center(cx, segy + 60, c, 16, tabs[p]);
+    icon(tab_icons[p], cx, segy + 31, t == sites_tab ? ACC : c); // (the icon the main thing, its name small under it)
+    text_center(cx, segy + 66, c, 12, tabs[p]);
     if (hit(segx + p * tw4, segy, tw4, segh)) { if (sites_tab != t) { sites_tab = t; sheet_sel = 0; sites_scroll = 0; sfx(SFX_TAB); } in.tap = 0; }
   }
-  // (a way out, staying on the source: the ✕ at the top right, a tap outside the window, or ○)
-  circle(wx + ww - 34, segy + 38, 18, SURF2);
-  icon("xmark", wx + ww - 34, segy + 38, DIM);
+  // (a way out, staying on the source: the ✕ at the top right, large and of glass, a tap outside the window, or ○)
+  const float xr = 28, xcx = wx + ww - 18 - xr, xcy = segy + segh / 2.0f;
+  {
+    int down = in.touching && hypotf(in.tx - xcx, in.ty - xcy) < xr + 6;
+    float pr = down ? xr - 2 : xr;
+    circle(xcx, xcy + 2, pr + 1, RGBA(0, 0, 0, 90));                                 // (its shadow)
+    circle(xcx, xcy, pr + 1, with_alpha(TEXT, 34));                                 // (a faint rim)
+    circle(xcx, xcy, pr, with_alpha(mix_col(SURF2, ACC, 0.22f), 240));              // (the glass)
+    for (int k = 0; k < 3; k++) circle(xcx, xcy - pr * (0.28f + k * 0.08f), pr * (0.62f - k * 0.14f), with_alpha(TEXT, 10)); // (light from above)
+    circle(xcx - pr * 0.36f, xcy - pr * 0.42f, pr * 0.16f, with_alpha(TEXT, 40));  // (a glint)
+    icon("xmark", xcx, xcy + 1, TEXT);
+  }
   if (frame_no - sh_open < 3) in.tap = 0; // (the tap that opened it isn't one outside it)
-  if ((in.tap && (hypotf(in.tap_x - (wx + ww - 34), in.tap_y - (segy + 38)) < 24 || in.tap_y > wy + wh || in.tap_x < wx || in.tap_x > wx + ww)) || (in.pressed & SCE_CTRL_CIRCLE)) {
-    in.tap = 0; in.pressed &= ~SCE_CTRL_CIRCLE; sfx(SFX_CLOSE); sheet = SH_NONE; if (sites_return) { screen = sites_return; sites_return = 0; } return;
+  if ((in.tap && (hypotf(in.tap_x - xcx, in.tap_y - xcy) < xr + 8 || in.tap_y > wy + wh || in.tap_x < wx || in.tap_x > wx + ww)) || (in.pressed & SCE_CTRL_CIRCLE)) {
+    in.tap = 0; in.pressed &= ~SCE_CTRL_CIRCLE; sfx(SFX_CLOSE); sites_close(); in.pressed = 0; return;
   }
   if (in.pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) {
     sites_tab = STAB_ORDER[(stab_pos(sites_tab) + ((in.pressed & SCE_CTRL_RTRIGGER) ? 1 : 3)) % 4];
@@ -2574,11 +2620,14 @@ static void draw_sites_sheet(void) {
   {
     char cl[48];
     if (check_left > 0) snprintf(cl, sizeof cl, "Checking\u2026 %d", check_left); else snprintf(cl, sizeof cl, "Check sources");
-    int bw = text_w(15, cl) + 50, bx = wx + ww - bw - 18, by = wy + 14 + segh + 10;
-    rrect(bx, by, bw, 40, 20, SURF2);
-    if (check_left > 0) spinner(bx + 22, by + 20, 8); else icon("refresh", bx + 22, by + 20, TEXT);
-    text(bx + 38, by + 26, TEXT, 15, cl);
-    if (hit(bx, by - 4, bw, 48) || (in.pressed & SCE_CTRL_TRIANGLE)) { check_sources(vt); in.tap = 0; in.pressed &= ~SCE_CTRL_TRIANGLE; }
+    // (on the tabs' row, beside the ✕)
+    int bw = text_w(15, cl) + 54, bh = 48, bx = (int)(xcx - xr) - 12 - bw, by = segy + (segh - bh) / 2;
+    rrect_round(bx, by + 2, bw, bh, bh / 2.0f, RGBA(0, 0, 0, 70));
+    rrect_round(bx, by, bw, bh, bh / 2.0f, SURF2);
+    rrect_round(bx + bh * 0.3f, by + 2, bw - bh * 0.6f, bh * 0.4f, bh * 0.2f, with_alpha(TEXT, 14));
+    if (check_left > 0) spinner(bx + 24, by + bh / 2, 8); else icon("refresh", bx + 24, by + bh / 2, TEXT);
+    text(bx + 42, by + bh / 2 + 6, TEXT, 15, cl);
+    if (hit(bx, by - 4, bw, bh + 8) || (in.pressed & SCE_CTRL_TRIANGLE)) { check_sources(vt); in.tap = 0; in.pressed &= ~SCE_CTRL_TRIANGLE; }
   }
   // (the chosen tile's page shown)
   int srow = sheet_sel / cols;
@@ -2587,7 +2636,7 @@ static void draw_sites_sheet(void) {
   { static int seen_page = -1; static unsigned page_at; static int pdir; int pg = srow / 2;
     if (seen_page != pg) { pdir = seen_page < 0 ? 0 : pg > seen_page ? 1 : -1; seen_page = pg; page_at = frame_no; }
     float pu = fminf(1, (frame_no - page_at) / 14.0f); tab_slide += (int)((1 - pu) * (1 - pu) * (1 - pu) * 220 * pdir); }
-  int top = wy + 14 + segh + 62;
+  int top = wy + top_gap;
   for (int k = 0; k < n; k++) {
     int r = k / cols - (int)sites_scroll;
     if (r < 0 || r >= vis_rows) continue;
@@ -2634,9 +2683,8 @@ static void draw_sites_sheet(void) {
   }
   if (pages > 1) {
     // the pages: a dot each, arrows either side; a swipe sideways across the tiles turns the page
-    // (in the window's top row, at the left, where "L / R" is otherwise)
-    int page = (int)sites_scroll / 2, dy = wy + 14 + segh + 30, lx = wx + 14, dw = pages * 18;
-    rrect(wx + 8, dy - 22, dw + 100, 44, 22, SURF);
+    // (under the tiles, in the middle of the window's foot)
+    int page = (int)sites_scroll / 2, dy = wy + wh - foot / 2 - 2, dw = pages * 18, lx = wx + ww / 2 - (dw + 92) / 2;
     int turn = 0;
     rrect(lx, dy - 18, 36, 36, 18, page > 0 ? SURF2 : with_alpha(SURF2, 80));
     icon("chev_l", lx + 18, dy, page > 0 ? TEXT : FAINT);
@@ -2677,7 +2725,7 @@ static void draw_sites_sheet(void) {
     else if (vt) {
       if (vsource_blocked(pick)) { sfx(SFX_ERROR); say("This site only answers after a browser check (Cloudflare), so the Vita can't reach it"); }
       else { sfx(SFX_SELECT); sheet = SH_NONE; vb_open(pick); }
-    } else { int st = vis[pick]; sfx(SFX_SELECT); sheet = SH_NONE; if (st != cfg.site || wq_hidden) { wq_unhide(); cfg.site = st; if (!LV_SITES[cfg.site].hot && cfg.wsort == LV_SORT_HOT) cfg.wsort = LV_SORT_LATEST; web_search(); } }
+    } else { int st = vis[pick]; sfx(SFX_SELECT); sites_close(); if (st != cfg.site || wq_hidden) { wq_unhide(); cfg.site = st; if (!LV_SITES[cfg.site].hot && cfg.wsort == LV_SORT_HOT) cfg.wsort = LV_SORT_LATEST; web_search(); } }
   }
   // □ on a site added by hand: removed
   else if ((in.pressed & SCE_CTRL_SQUARE) && !vt && pick < nvis && vis[pick] >= LV_NBUILTIN) {
@@ -2688,14 +2736,14 @@ static void draw_sites_sheet(void) {
     sfx(SFX_DELETE);
     say("Site removed");
   }
-  else if ((in.pressed & SCE_CTRL_CIRCLE) || (in.tap && !(in.tap_x >= wx && in.tap_x < wx + ww && in.tap_y >= wy && in.tap_y < wy + wh))) { sfx(SFX_CLOSE); sheet = SH_NONE; if (sites_return) { screen = sites_return; sites_return = 0; in.tap = 0; } }
+  else if ((in.pressed & SCE_CTRL_CIRCLE) || (in.tap && !(in.tap_x >= wx && in.tap_x < wx + ww && in.tap_y >= wy && in.tap_y < wy + wh))) { sfx(SFX_CLOSE); sites_close(); in.tap = 0; }
   in.pressed = 0;
   in.tap = 0;
 }
 
 static void open_search_sheet(void);
 static void draw_filter_sheet(void) {
-  popup_backdrop(100, 1);
+  backdrop_light = 1; popup_backdrop(100, 1); // (light: the grid stays in sight behind it)
   int needs_key = LV_SITES[cfg.site].needs_key;
   enum { R_SEARCH, R_G, R_S, R_Q, R_E, R_SPAN, R_CAT, R_FULL, R_HIDDEN, R_KEY, R_N };
   int nrows = needs_key ? R_N : R_N - 1;
@@ -2714,7 +2762,7 @@ static void draw_filter_sheet(void) {
     const char *name = "", *val = "";
     if (k == R_SEARCH) {
       text(x + 20, ry + 28, TEXT, 17, "Search");
-      text_fit(x + 120, ry + 28, cfg.wquery[0] ? ACC : FAINT, 16, cfg.wquery[0] ? cfg.wquery : "recent, bookmarks, tags here…", w - 140);
+      if (cfg.wquery[0]) text_fit(x + 120, ry + 28, ACC, 16, cfg.wquery, w - 140); // (no placeholder: empty when there is no search)
     } else if (k <= R_E) {
       int bit = 1 << (k - R_G);
       text(x + 20, ry + 28, TEXT, 17, RATING_NAMES[k - R_G]);
@@ -3269,23 +3317,21 @@ static void draw_web(void) {
   vita2d_draw_rectangle(0, hy, W, TOP_FULL, with_alpha(BG, 250));
   char site[80];
   snprintf(site, sizeof site, "%s", wvgrid >= 0 ? vsource_name(wvgrid) : LV_SITES[cfg.site].name);
-  int ws = text_w(17, site) + 84;
-  if (ws > 250) ws = 250;
+  int chip_slot = wvgrid >= 0 ? 32 + wvgrid : cfg.site;
+  const char *chip_ic = wvgrid >= 0 ? vsource_icon(wvgrid) : LV_SITES[cfg.site].icon;
+  int ws;
+  ws = 6 + 36 + 10 + text_w(17, site) + 30; if (ws > 236) ws = 236; // (logo, name, chevron; a long name fades)
   { // (pressed to open the sources: it dips and a ring of its colour spreads from it)
     static unsigned chip_at; static int was_open;
     if (sheet == SH_SITES && !was_open) chip_at = frame_no ? frame_no : 1;
     was_open = sheet == SH_SITES;
     float cu = chip_at ? (frame_no - chip_at) / 18.0f : 1;
-    if (cu < 1) { float g = cu * 16; rrect(10 - g, hy + 8 - g, ws + 2 * g, 40 + 2 * g, 20 + g, with_alpha(ACC, (int)(150 * (1 - cu)))); }
+    if (cu < 1) { float g = cu * 16; rrect(10 - g, hy + 9 - g, ws + 2 * g, 46 + 2 * g, 23 + g, with_alpha(ACC, (int)(150 * (1 - cu)))); }
     else chip_at = 0;
     float dip = cu < 1 ? sinf(cu * 3.14159f) * 3 : 0;
-    rrect(10 + dip, hy + 8 + dip, ws - 2 * dip, 40 - 2 * dip, 20, ACC);
+    source_chip((int)(10 + dip), (int)(hy + 9 + dip), (int)(46 - 2 * dip), chip_slot, chip_ic, site, (int)(ws - 2 * dip), ACC, RGBA(20, 12, 16, 255));
   }
-  vita2d_texture *sic = site_icon_named(cfg.site, LV_SITES[cfg.site].icon);
-  if (sic) vita2d_draw_texture_scale(sic, 16, hy + 12, 32 / 112.0f, 32 / 112.0f);
-  text_fit(sic ? 54 : 26, hy + 34, RGBA(20, 12, 16, 255), 17, site, ws - (sic ? 74 : 50));
-  icon("chev_r", 10 + ws - 18, hy + 28, RGBA(20, 12, 16, 255));
-  if (!sheet_open && hit(10, hy + 4, ws, 48)) { sfx(SFX_OPEN); sheet = SH_SITES; sheet_sel = wvgrid >= 0 ? 0 : site_tile_of(cfg.site); sites_tab = wvgrid >= 0 ? 1 : 0; sites_scroll = 0; sites_return = 0; }
+  if (!sheet_open && hit(10, hy + 8, ws, 48)) { sfx(SFX_OPEN); sheet = SH_SITES; sheet_sel = wvgrid >= 0 ? 0 : site_tile_of(cfg.site); sites_tab = wvgrid >= 0 ? 1 : 0; sites_scroll = 0; sites_return = 0; }
   // filter, sort and the light on the right
   char filt[40];
   int nr = 0;
@@ -3307,19 +3353,19 @@ static void draw_web(void) {
   rx -= head_button(rx, "sliders", filt, nr == 4 ? SURF2 : with_alpha(ACC, 110), &hb) + 8;
   if (!sheet_open && (hb || (in.pressed & SCE_CTRL_SQUARE))) { sfx(SFX_OPEN); sheet = SH_FILTER; sheet_sel = 0; in.pressed &= ~SCE_CTRL_SQUARE; }
   int kx = 10 + ws + 8;
-  if (!sheet_open) kx += kind_buttons(kx, hy + 9, wvgrid >= 0 ? 1 : 0) + 8; else kx += 4 * 38 + 18 + 8;
+  if (!sheet_open) kx += kind_buttons(kx, hy + 10, wvgrid >= 0 ? 1 : 0) + 8; else kx += 4 * 44 + 18 + 8;
   // the search field: the room between
   int qx = kx, wq = rx - qx - (cfg.wquery[0] && !wq_hidden ? 48 : 0);
-  rrect(qx, hy + 8, wq, 40, 20, SURF2);
+  rrect(qx, hy + 12, wq, 40, 20, SURF2);
   int qshow = cfg.wquery[0] && !wq_hidden;
-  icon("search", qx + 22, hy + 28, qshow ? TEXT : FAINT);
-  text_fit(qx + 40, hy + 34, qshow ? TEXT : FAINT, 16, qshow ? cfg.wquery : "Search tags", wq - 50);
-  if (!sheet_open && hit(qx, hy + 4, wq, 48) && !ime_open) { sfx(SFX_OPEN); ime_start(3, "Search tags", cfg.wquery, 0); } // (typed at once; the tag list is under Filter)
+  icon("search", qx + 22, hy + 32, qshow ? TEXT : FAINT);
+  text_fit(qx + 40, hy + 38, qshow ? TEXT : FAINT, 16, qshow ? cfg.wquery : "Search tags", wq - 50);
+  if (!sheet_open && hit(qx, hy + 8, wq, 48) && !ime_open) { sfx(SFX_OPEN); ime_start(3, "Search tags", cfg.wquery, 0); } // (typed at once; the tag list is under Filter)
   if (qshow) {
     int cx = qx + wq + 6;
-    rrect(cx, hy + 8, 40, 40, 20, SURF2);
-    icon("xmark", cx + 20, hy + 28, DIM);
-    if (!sheet_open && hit(cx, hy + 4, 40, 48)) { cfg.wquery[0] = 0; web_search(); }
+    rrect(cx, hy + 12, 40, 40, 20, SURF2);
+    icon("xmark", cx + 20, hy + 32, DIM);
+    if (!sheet_open && hit(cx, hy + 8, 40, 48)) { cfg.wquery[0] = 0; web_search(); }
   }
 
   if (!sheet_open) {
@@ -4039,6 +4085,17 @@ static void draw_webview(void) {
       web_video_open_async(video_path, wv, 1);
     }
   }
+  // (a clip goes round and round: if its player stopped at the end anyway (the system's player, a
+  //  file still growing when it started), it's opened again from the start, once it's all here)
+  if (wv_vid && !wv_is_long() && !lv_video_paused(wv_vid) && lv_video_ended(wv_vid) && video_path[0] && (!wv_stream || wv_stream->done)) {
+    static unsigned relooped_at;
+    if (frame_no - relooped_at > 90) {
+      relooped_at = frame_no;
+      vid_trail("clip ended: round again");
+      video_close_later(wv_vid); wv_vid = NULL;
+      web_video_open_async(video_path, wv, 0);
+    }
+  }
   if (wv_vid) { t = lv_video_frame(wv_vid); is_frame = t != NULL; }
   int buffering = wv_vid && lv_video_buffering(wv_vid); // (a spinner over it, drawn below)
   vc_frame = is_frame ? t : NULL; if (is_frame) { vc_fw = lv_video_width(wv_vid); vc_fh = lv_video_height(wv_vid); } // (the scrub preview's: this video's, never one closed before)
@@ -4217,6 +4274,12 @@ static void draw_webview(void) {
   }
 
   // --- buttons ---
+  // (a video: ←→ ten seconds back or on, as the system's player; L / R the next or the one before)
+  if (wv_vid && lv_video_duration(wv_vid) > 0 && (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_LEFT)) && wzoom < 1.01f) {
+    int sd = (in.pressed & SCE_CTRL_RIGHT) ? 1 : -1;
+    vseek = (int64_t)lv_video_pos(wv_vid) + sd * 10000; vflash(sd); wchrome_until = frame_no + 150;
+    in.pressed &= ~(SCE_CTRL_RIGHT | SCE_CTRL_LEFT);
+  }
   if (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_RTRIGGER)) { sfx(SFX_TICK); wv_show(wv + 1); return; }
   if (in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_LTRIGGER)) { sfx(SFX_TICK); wv_show(wv - 1); return; }
   if ((in.pressed & SCE_CTRL_UP) && !wv_vid && !wdetails && !lv_post_is_video(p) && wzoom < 1.01f) { view_options_open(0); return; } // (↑ on a picture: Viewing)
@@ -4239,6 +4302,9 @@ static void draw_webview(void) {
   }
   if (vseek != INT64_MIN && wv_vid) { wv_seek(vseek < 0 ? 0 : vseek); wchrome_until = frame_no + 150; }
 
+  // (paused by hand: the whole of the controls stays, the top row too, so they come and go together)
+  static int auto_paused;
+  if (wv_vid && lv_video_paused(wv_vid) && !auto_paused && whero.drag <= 0 && (int)(wchrome_until - frame_no) < 40) wchrome_until = frame_no + 40;
   if (whero.drag <= 0) wv_save_pill_draw(frame_no < wchrome_until);
   // --- the controls on top ---
   if ((frame_no < wchrome_until || wdetails) && whero.drag <= 0) {
@@ -4273,8 +4339,7 @@ static void draw_webview(void) {
     (void)0;
   }
   // a video playing as it downloads: paused when it catches up with the download, until there's a
-  // margin again ("Buffering"), so the player never reads past what has come
-  static int auto_paused;
+  // margin again ("Buffering"), so the player never reads past what has come (auto_paused: above)
   static const LvVideo *paused_vid;
   if (paused_vid != wv_vid) { auto_paused = 0; paused_vid = wv_vid; } // (another video: its own state)
   if (auto_paused && wv_vid && (!wv_stream || wv_stream->done)) { lv_video_pause(wv_vid, 0); auto_paused = 0; } // (all here now)
