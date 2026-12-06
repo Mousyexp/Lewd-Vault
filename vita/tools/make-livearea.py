@@ -1,16 +1,14 @@
-# The Vita's pictures, made from the app's heart (art/app-icon.png):
+# The Vita's pictures, made from the app's logo, the zipper heart (logo.png: tools/make-logo.py):
 #   sce_sys/icon0.png                    128 x 128  the bubble on the home screen
 #   sce_sys/pic0.png                     960 x 544  the cover art behind the LiveArea
 #   (the LiveArea page: tools/make-livearea.mjs)
 #   splash.png                           256 x 256  the heart the app's own loading screen draws
 # The system wants the sce_sys ones as 8-bit palette PNGs. Run with python3 (Pillow).
 import math, os, random
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, '..')
-heart = Image.open(os.path.join(root, '..', 'art', 'app-icon.png')).convert('RGBA')
-BOLD = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-REG = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+heart = Image.open(os.path.join(root, 'logo.png')).convert('RGBA')
 
 def backdrop(w, h, cx=0.5, cy=0.45, seed=7):
     # deep plum, a rose glow where the heart sits, and soft out-of-focus flecks of light
@@ -46,15 +44,6 @@ def put_heart(im, size, cx, cy):
     im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(max(2, size // 25))))
     im.alpha_composite(hh, (int(cx - size / 2), int(cy - size / 2)))
 
-def title(im, text, size, x, y, anchor='la', fill=(250, 236, 241, 255), font=BOLD, shadow=True):
-    d = ImageDraw.Draw(im)
-    f = ImageFont.truetype(font, size)
-    if shadow:
-        s = Image.new('RGBA', im.size, (0, 0, 0, 0))
-        ImageDraw.Draw(s).text((x, y + size * 0.06), text, font=f, fill=(0, 0, 0, 170), anchor=anchor)
-        im.alpha_composite(s.filter(ImageFilter.GaussianBlur(max(1, size // 18))))
-    d.text((x, y), text, font=f, fill=fill, anchor=anchor)
-
 def pal(im, rel):
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -62,14 +51,13 @@ def pal(im, rel):
 
 # the bubble
 b = backdrop(128, 128, 0.5, 0.48, seed=3)
-put_heart(b, 98, 64, 66)
+put_heart(b, 104, 64, 65)
 pal(b, 'sce_sys/icon0.png')
 
 # the cover art
-c = backdrop(960, 544, 0.5, 0.42, seed=11)
-put_heart(c, 300, 480, 222)
-title(c, 'Lewd Vault', 64, 480, 418, anchor='mm')
-title(c, 'your private collection, on the go', 24, 480, 470, anchor='mm', fill=(240, 200, 214, 255), font=REG)
+# (no words: the heart alone)
+c = backdrop(960, 544, 0.5, 0.48, seed=11)
+put_heart(c, 340, 480, 268)
 pal(c, 'sce_sys/pic0.png')
 
 # (the LiveArea page itself, bg.png, startup.png and its frames: tools/make-livearea.mjs)

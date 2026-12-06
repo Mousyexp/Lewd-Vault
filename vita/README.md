@@ -286,9 +286,13 @@ you leave the screen (`src/wifi.c`).
 
 ## The LiveArea
 
-The page behind the bubble (`sce_sys/livearea/contents`, drawn by `tools/make-livearea.mjs`; the
-title along the bottom in Great Vibes, SIL OFL, `tools/fonts`): the picture, and the gate in the
-middle (the icon), which starts the app. (It had two frames that opened a vault straight away; a
+The logo is the zipper heart, `logo.png`: `tools/make-logo.py` cuts it out of `tools/logo-src.webp`
+and brings it round to the app's rose and plum. The bubble (`icon0.png`), the cover (`pic0.png`) and
+the loading heart (`splash.png`) are made from it by `tools/make-livearea.py`.
+
+
+The page behind the bubble (`sce_sys/livearea/contents`, drawn by `tools/make-livearea.mjs`, no
+words on it): the picture, and the gate in the middle (the logo), which starts the app. (It had two frames that opened a vault straight away; a
 real Vita never passed their links on to the app, so they're gone.)
 
 ## Google Drive
