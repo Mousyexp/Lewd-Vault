@@ -1013,6 +1013,7 @@ static void web_clear_textures(void) {
   // (the cells stay: only who they belong to is forgotten)
   for (int k = 0; k < WSLOTS; k++) { wslots[k].tex = NULL; wslots[k].post = -1; wslots[k].used = 0; }
 }
+static int wq_hidden; // (the search the video browser put there for a row: not shown, gone when the source changes)
 static void web_search(void) {
   pthread_mutex_lock(&wmx);
   wgen++;
@@ -1763,7 +1764,6 @@ static void src_next_offer(int y) {
   }
 }
 static int nvsources(void);
-static int wq_hidden; // (the search the video browser put there for a row: not shown, gone when the source changes)
 static int wvgrid = -1; // (a short-video source shown as the Browser's own fast grid, its videos as cards: its index; -1 the photo Browser)
 // (the photo Browser's own search, site and order, kept aside while a video row's are in their place:
 //  back when the Browser is gone to on its own, never the row's category left in its search bar)
