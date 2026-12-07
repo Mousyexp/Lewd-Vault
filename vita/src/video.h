@@ -32,6 +32,11 @@ int lv_video_speed(const LvVideo *v);
 // 1 when the player swaps frame buffers synchronously with the caller (sceAvPlayer), 0 for lockstep ring buffers.
 int lv_video_needs_gpu_sync(const LvVideo *v);
 void lv_video_close(LvVideo *v);
+// 1 while the picture has fallen well behind the sound (the decoder can't keep up: a still picture,
+// the sound going on); the caller can pause and let it decode ahead (lv_video_queued of _queue_cap).
+int lv_video_lagging(LvVideo *v);
+int lv_video_queued(const LvVideo *v);
+int lv_video_queue_cap(void);
 // How the player lets go of its textures: the app sets this to free them after the frame that may
 // still draw them (by default: wait for the GPU, then free).
 extern void (*lv_video_release_texture)(vita2d_texture *t);

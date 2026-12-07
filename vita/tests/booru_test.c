@@ -258,8 +258,18 @@ int main(void) {
     CHECK(lv_kvs_video(html, mp4, sizeof mp4, &nev) == 0 && strstr(mp4, "_480p.mp4") && !nev, "kvs mp4 (480p) %s", mp4);
     // a page tagged with one of the never-shown words: no video
     char *bad = malloc(n + 64);
-    snprintf(bad, n + 64, "<a href=\"/tags/loli-elf/\">x</a>%s", html);
-    CHECK(lv_kvs_video(bad, mp4, sizeof mp4, &nev) != 0 && nev, "never-shown tags block the video");
+    char *vt = strstr(html, "video_tags: '");
+    CHECK(vt != NULL, "kvs page has video_tags");
+    if (vt) {
+      size_t at = (size_t)(vt - html) + 13;
+      snprintf(bad, n + 64, "%.*sloli-elf, %s", (int)at, html, html + at);
+      CHECK(lv_kvs_video(bad, mp4, sizeof mp4, &nev) != 0 && nev, "never-shown tags block the video");
+    }
+    // (a never-shown word in the site's menus, not the video's own tags: the video plays)
+    snprintf(bad, n + 64, "<a href=\"/tags/young/\">x</a>%s", html);
+    CHECK(lv_kvs_video(bad, mp4, sizeof mp4, &nev) == 0 && !nev, "the site's other tags don't block the video");
+    // (a page without its own tag list: every /tags/ link counts, as before)
+    CHECK(lv_kvs_video("<a href=\"/tags/loli-elf/\">x</a>", mp4, sizeof mp4, &nev) != 0 && nev, "never-shown /tags/ link blocks a page without video_tags");
     free(bad);
     free(html);
     // a wrapped address: its hash un-shuffled by the license code (checked against yt-dlp's way)

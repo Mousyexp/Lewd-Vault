@@ -1135,6 +1135,25 @@ static void draw_manga(void) {
         if (mg.cstate && mg.cstate[i] == 0 && mg.books[i].cover[0] && !(in.touching && abs(in.drag_dy) > 25)) { mg.cstate[i] = 1; mg_push(MJ_COVER, i, 0, mg.books[i].cover); }
       }
     }
+    { // (started reading: a ribbon of the accent at its top left, where it was left at its foot)
+      int pk = prog_find(LV_MSRC[mg.src].name, mg.books[i].id);
+      if (pk >= 0) {
+        grad(x, y + MG_CH - 40, MG_CW, 40, RGBA(0, 0, 0, 255), 0, 190, 0);
+        float rx = x + 10, rw = 18, rh = 28;
+        vita2d_draw_rectangle(rx, y, rw, rh - 6, ACC);
+        for (int q = 0; q < 6; q++) { vita2d_draw_rectangle(rx, y + rh - 6 + q, rw / 2 - q * 1.5f, 1, ACC); vita2d_draw_rectangle(rx + rw / 2 + q * 1.5f, y + rh - 6 + q, rw / 2 - q * 1.5f, 1, ACC); } // (its notch)
+        vita2d_draw_rectangle(rx + 2, y, 2, rh - 8, RGBA(255, 255, 255, 70));
+        char where[96];
+        if (prog[pk].chlabel[0]) snprintf(where, sizeof where, "%s", prog[pk].chlabel);
+        else snprintf(where, sizeof where, "Page %d", prog[pk].page + 1);
+        text_fit(x + 8, y + MG_CH - 9, TEXT, 12, where, MG_CW - 16);
+        if (!prog[pk].chlabel[0] && mg.books[i].pages > 0) {
+          float f = fminf(1, (prog[pk].page + 1) / (float)mg.books[i].pages);
+          rrect(x + 6, y + MG_CH - 5, MG_CW - 12, 3, 1.5f, RGBA(255, 255, 255, 50));
+          rrect(x + 6, y + MG_CH - 5, (MG_CW - 12) * f, 3, 1.5f, ACC);
+        }
+      }
+    }
     if (on) focus_ring(x, y, MG_CW, MG_CH);
     if (mg.books[i].pages) {
       char p[16];

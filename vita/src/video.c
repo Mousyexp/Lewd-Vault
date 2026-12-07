@@ -124,6 +124,7 @@ struct LvVideo {
   SceAvcdecCtrl avc_ctl;
   SceUID avc_mem;
   int avc_lib, avc_dec;      // (the library started; the decoder made)
+  int avc_pooled;            // (its frames are avc_pool's)
   // (decoded ahead, on a thread of its own, into AVC_N frames; the screen takes each when its time
   //  comes on the sound's clock. Decoding one picture just in time, as before, made every slow
   //  picture or slow read a visible hitch, and the sound wasn't read meanwhile)
@@ -558,6 +559,26 @@ static size_t avc_annexb(LvVideo *v, const AVPacket *pkt) {
   }
   return o;
 }
+// (the frames' video memory, kept from one video to the next: ~30 MB that, once the app had been
+//  used a while, was no longer free in one piece when a video opened (pictures, covers and pages in
+//  it), so the hardware decoder couldn't start and the video stuttered in the slower player that
+//  same video had played smoothly in at first. Each frame fits any picture up to 1280 x 736 either
+//  way round; one player has them at a time, another makes its own as before)
+#define AVC_POOL_BYTES (1280u * 736u * 4u)
+static vita2d_texture *avc_pool[AVC_N];
+static volatile int avc_pool_busy;
+static int avc_pool_take(LvVideo *v) {
+  if (__sync_lock_test_and_set(&avc_pool_busy, 1)) return 0;
+  for (int k = 0; k < AVC_N; k++)
+    if (!avc_pool[k] && !(avc_pool[k] = vita2d_create_empty_texture(1280, 736))) {
+      for (int j = 0; j < k; j++) { lv_video_release_texture(avc_pool[j]); avc_pool[j] = NULL; }
+      __sync_lock_release(&avc_pool_busy);
+      return 0;
+    }
+  for (int k = 0; k < AVC_N; k++) v->avc_tex[k] = avc_pool[k];
+  v->avc_pooled = 1;
+  return 1;
+}
 static int avc_open(LvVideo *v, AVCodecParameters *cp) {
   // (720p at most: 1280 x 720 either way round. Bigger ones aren't offered by the Browser any more; a
   //  Library file that big goes to the system player)
@@ -569,7 +590,11 @@ static int avc_open(LvVideo *v, AVCodecParameters *cp) {
   // (the decode mode wiliwili's Vita decoder (in VitaMediaDeck's FFmpeg) sets before it starts)
   sceAvcdecSetDecodeMode(SCE_VIDEODEC_TYPE_HW_AVCDEC, 0x80);
   SceVideodecQueryInitInfoHwAvcdec init = {sizeof init, (uint32_t)v->avc_w16, (uint32_t)v->avc_h16, 5, 1};
-  if (sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init) < 0) { LOG("avc: init failed\n"); return -1; }
+  if (sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init) < 0) {
+    // (still started by a player that wasn't closed cleanly: ended, and started again once)
+    sceVideodecTermLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC);
+    if (sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init) < 0) { LOG("avc: init failed\n"); return -1; }
+  }
   v->avc_lib = 1;
   SceAvcdecQueryDecoderInfo q = {(uint32_t)v->avc_w16, (uint32_t)v->avc_h16, 5};
   SceAvcdecDecoderInfo di;
@@ -584,9 +609,10 @@ static int avc_open(LvVideo *v, AVCodecParameters *cp) {
   if (sceAvcdecCreateDecoder(SCE_VIDEODEC_TYPE_HW_AVCDEC, &v->avc_ctl, &q) < 0) { LOG("avc: decoder not made\n"); return -1; }
   v->avc_dec = 1;
   // (the frames: the hardware writes into video memory the GPU then draws)
+  int pooled = (size_t)v->avc_w16 * v->avc_h16 * 4 <= AVC_POOL_BYTES && avc_pool_take(v);
   for (int k = 0; k < AVC_N; k++) {
-    v->avc_tex[k] = vita2d_create_empty_texture(v->avc_w16, v->avc_h16);
-    if (!v->avc_tex[k]) return -1;
+    if (!pooled) v->avc_tex[k] = vita2d_create_empty_texture(v->avc_w16, v->avc_h16);
+    if (!v->avc_tex[k]) { LOG("avc: no video memory for frame %d\n", k); return -1; }
     vita2d_texture *view = &v->avc_view[k];
     memset(view, 0, sizeof *view);
     sceGxmTextureInitLinearStrided(&view->gxm_tex, vita2d_texture_get_datap(v->avc_tex[k]), SCE_GXM_TEXTURE_FORMAT_A8B8G8R8, cp->width, cp->height, v->avc_w16 * 4);
@@ -605,6 +631,7 @@ static void avc_close(LvVideo *v) {
   if (v->avc_dec) sceAvcdecDeleteDecoder(&v->avc_ctl);
   if (v->avc_mem > 0) sceKernelFreeMemBlock(v->avc_mem);
   if (v->avc_lib) sceVideodecTermLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC);
+  if (v->avc_pooled) { for (int k = 0; k < AVC_N; k++) v->avc_tex[k] = NULL; v->avc_pooled = 0; __sync_lock_release(&avc_pool_busy); }
   for (int k = 0; k < AVC_N; k++) if (v->avc_tex[k]) lv_video_release_texture(v->avc_tex[k]);
   if (v->vq) { while (v->vq_n) { av_packet_free(&v->vq[v->vq_r]); v->vq_r = (v->vq_r + 1) % v->vq_cap; v->vq_n--; } free(v->vq); v->vq = NULL; }
   free(v->avc_hdr); free(v->avc_buf);
@@ -1083,6 +1110,16 @@ void lv_video_seek(LvVideo *v, int64_t ms) {
 }
 void lv_video_set_volume(LvVideo *v, int vol) { if (v) v->volume = vol; }
 int lv_video_speed(const LvVideo *v) { return v ? v->speed : 100; }
+int lv_video_lagging(LvVideo *v) {
+  if (!v || !v->sw || !v->avc || v->paused || v->seek_to >= 0 || !v->moved || v->speed != 100 || v->starved) return 0;
+  pthread_mutex_lock(&v->mx);
+  int64_t clk = sw_clock(v), pos = v->pos_ms;
+  int qn = v->avc_qn;
+  pthread_mutex_unlock(&v->mx);
+  return qn == 0 && clk - pos > 700;
+}
+int lv_video_queued(const LvVideo *v) { return v && v->sw && v->avc ? v->avc_qn : AVC_N; }
+int lv_video_queue_cap(void) { return AVC_N; }
 void lv_video_set_speed(LvVideo *v, int pct) {
   if (!v || pct == v->speed || (pct != 100 && pct != 200 && pct != 400)) return;
   if (!v->sw) {

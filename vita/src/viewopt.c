@@ -89,18 +89,23 @@ static void draw_view_options(void) {
   in.pressed = 0; in.tap = 0; in.touching = 0; in.dbl = 0; in.flicked = 0;
 }
 // the top bar's button: a badge with the size's name, its right edge at rx
-static void view_btn_rect(int video, int rx, int *bx, int *bw) { *bw = text_w(13, VF_SHORT[view_mode(video)]) + 40; *bx = rx - *bw; }
+// (as big as ♥ Favorite, glass lit with the accent: easy to see and to hit)
+static void view_btn_rect(int video, int rx, int *bx, int *bw) { *bw = text_w(16, VF_SHORT[view_mode(video)]) + 50; *bx = rx - *bw; }
 static void view_btn_draw(int video, int a, int rx) {
   int bx, bw;
   view_btn_rect(video, rx, &bx, &bw);
-  rrect(bx, 16, bw, 28, 14, with_alpha(SURF2, a * 3 / 4));
-  icon(view_portrait(video) ? "rotate" : "zoom", bx + 16, 30, with_alpha(TEXT, a));
-  text(bx + 30, 35, with_alpha(TEXT, a), 13, VF_SHORT[view_mode(video)]);
+  int pressed = in.touching && !in.moved && in.down_y < 64 && in.down_x >= bx && in.down_x < bx + bw;
+  float sq = pressed ? 2 : 0;
+  rrect(bx + sq, 12 + sq, bw - 2 * sq, 38 - 2 * sq, 19 - sq, with_alpha(TEXT, a / 8));                                        // (its rim)
+  rrect(bx + 1 + sq, 13 + sq, bw - 2 - 2 * sq, 36 - 2 * sq, 18 - sq, with_alpha(mix_col(SURF2, ACC, 0.38f), a * 235 / 255)); // (the glass, the accent in it)
+  rrect_round(bx + 5, 14, bw - 10, 15, 7.5f, with_alpha(TEXT, a / 14));                                                       // (light along its top)
+  icon_sc(view_portrait(video) ? "rotate" : "zoom", bx + 21, 31, 1.2f, with_alpha(TEXT, a));
+  text(bx + 38, 37, with_alpha(TEXT, a), 16, VF_SHORT[view_mode(video)]);
 }
 static int view_btn_hit(int video, int rx) {
   int bx, bw;
   view_btn_rect(video, rx, &bx, &bw);
-  return in.tap && in.tap_y < 60 && in.tap_x >= bx - 6 && in.tap_x < bx + bw + 6;
+  return in.tap && in.tap_y < 64 && in.tap_x >= bx - 6 && in.tap_x < bx + bw + 6;
 }
 
 // One finger's drag in a full view: moves a picture bigger than the screen (zoomed in, or by its

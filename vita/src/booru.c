@@ -810,8 +810,38 @@ int lv_kvs_real_url(const char *wrapped, const char *license, char *out, size_t 
 int lv_kvs_video(const char *html, char *out, size_t cap, int *nev) {
   *nev = 0;
   out[0] = 0;
+  // the video's own tags: the player's video_tags (and video_categories), else the page's keywords.
+  // (Only when neither is there: every /tags/ link on the page; those include the site's menus and
+  //  the tags of other videos beside it, which turned videos away for words not theirs)
+  int own = 0;
+  static const char *const lists[] = {"video_tags:", "video_categories:", "name=\"keywords\" content=", NULL};
+  for (int li = 0; lists[li]; li++) {
+    const char *q = strstr(html, lists[li]);
+    if (!q) continue;
+    q += strlen(lists[li]);
+    while (*q == ' ') q++;
+    if (*q != '\'' && *q != '"') continue;
+    char qc = *q++;
+    const char *qe = strchr(q, qc);
+    if (!qe || qe - q > 4000) continue;
+    own = 1;
+    for (const char *t = q; t < qe; ) {
+      while (t < qe && (*t == ',' || *t == ' ')) t++;
+      const char *te = t;
+      while (te < qe && *te != ',') te++;
+      char tag[128], words[128];
+      size_t n = 0;
+      for (const char *c = t; c < te && n < sizeof tag - 1; c++) tag[n++] = (char)tolower((unsigned char)(*c == ' ' || *c == '-' ? '_' : *c));
+      while (n && tag[n - 1] == '_') n--;
+      tag[n] = 0;
+      snprintf(words, sizeof words, "%s", tag);
+      for (char *w = words; *w; w++) if (*w == '_') *w = ' ';
+      if (n && (never(tag, n) || any_never(words))) { *nev = 1; return -1; }
+      t = te;
+    }
+  }
   // the tags: links to /tags/<slug>/
-  for (const char *p = strstr(html, "/tags/"); p; p = strstr(p + 6, "/tags/")) {
+  for (const char *p = own ? NULL : strstr(html, "/tags/"); p; p = strstr(p + 6, "/tags/")) {
     char slug[128];
     size_t k = 0;
     const char *c = p + 6;

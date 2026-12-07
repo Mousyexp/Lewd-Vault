@@ -302,8 +302,8 @@ static void set_mode(int m) {
 static int draw_modes(int x, int y) {
   int x0 = x;
   int ws[4], tot = 0;
-  for (int k = 0; k < 4; k++) { ws[k] = text_w(15, LMODES[k]) + 46; tot += ws[k]; }
-  rrect(x, y, tot + 8, 40, 20, SURF2);
+  for (int k = 0; k < 4; k++) { ws[k] = text_w(16, LMODES[k]) + 52; tot += ws[k]; }
+  rrect(x, y, tot + 8, 46, 23, SURF2);
   x += 4;
   { // (the glass under the chosen mode slides over to a new one, its width following)
     static float gx = -1, gw = 0;
@@ -311,14 +311,14 @@ static int draw_modes(int x, int y) {
     for (int k = 0; k < cfg.lmode && k < 4; k++) tx += ws[k];
     if (gx < 0) { gx = tx; gw = tw2; }
     gx += (tx - gx) * ease(0.25f); gw += (tw2 - gw) * ease(0.25f);
-    glass(gx, y + 4, gw, 32, 0);
+    glass(gx, y + 4, gw, 38, 0);
   }
   for (int k = 0; k < 4; k++) {
     int on = k == cfg.lmode;
     unsigned col = on ? TEXT : DIM;
-    icon(LMODE_ICONS[k], x + 20, y + 20, col);
-    text(x + 34, y + 26, col, 15, LMODES[k]);
-    if (hit(x, y, ws[k], 40)) set_mode(k);
+    icon_sc(LMODE_ICONS[k], x + 22, y + 23, 1.2f, col);
+    text(x + 38, y + 29, col, 16, LMODES[k]);
+    if (hit(x, y, ws[k], 46)) set_mode(k);
     x += ws[k];
   }
   return x + 4 - x0;
@@ -554,56 +554,44 @@ static int sheet_nav(int n) {
   return (in.pressed & SCE_CTRL_RIGHT) ? 1 : (in.pressed & SCE_CTRL_LEFT) ? -1 : (in.pressed & SCE_CTRL_CROSS) ? 1 : 0;
 }
 static void sheet_close(void) { sfx(SFX_CLOSE); lsheet = LS_NONE; save_edits_now(); }
-// The order, as a card (the dating apps' look): at the top the first of the Library in that order,
-// big and rounded with its name over it; under it the orders as round coloured buttons with their
-// names, four to a row. ←→↑↓ move, ✕ or a tap picks, ○ or a tap outside closes.
+// The order: the same thin, tall, very rounded strip as the filters, two columns of big coloured
+// icons with their names under them in small type (no picture). The one in use has a green check; the
+// D-pad's one is drawn bigger. ←→↑↓ move, ✕ or a tap picks, ○ or a tap outside closes.
+static void strip_frame(int x, int y, int w, int h) {
+  rrect_round(x, y + 4, w, h, 34, RGBA(0, 0, 0, 90));
+  rrect_round(x, y, w, h, 34, SURF);
+}
 static void draw_sort_sheet(void) {
   static const char *const SORT_ICONS[NSORTS] = {"newest", "oldest", "eye", "star", "heart", "shuffle", "sparkle", "eye_off", "history", "hourglass", "stack"}; // (one per order: a missing one was a crash)
   static const unsigned SORT_COL[NSORTS] = {RGBA(240, 84, 84, 255), RGBA(150, 96, 240, 255), RGBA(80, 196, 110, 255), RGBA(244, 170, 60, 255), RGBA(240, 100, 170, 255),
                                             RGBA(70, 150, 232, 255), RGBA(60, 196, 196, 255), RGBA(150, 150, 160, 255), RGBA(206, 150, 96, 255), RGBA(120, 128, 240, 255), RGBA(232, 120, 90, 255)};
-  const int w = 372, h = H - 20, x = W - w - 12 + sheet_off(), y = 10, cols = 4;
+  const int cols = 2, cw = 116, ch = 82, pad = 12, rows = (NSORTS + cols - 1) / cols;
+  const int w = cols * cw + 2 * pad, h = rows * ch + 2 * pad, x = W - w - 12 + sheet_off(), y = (H - h) / 2;
   static unsigned opened_at; static int was;
   if (!was) opened_at = frame_no; was = 1;
   float op = fminf(1, (frame_no - opened_at) / 14.0f);
-  backdrop_light = 1; sheet_frame(x, y, w, h); // (the sort menu: light behind it)
-  // the head: a round badge, two lines (as the reference's greeting)
-  circle(x + 34, y + 32, 18, with_alpha(ACC, 60));
-  icon("sort", x + 34, y + 32, ACC);
-  text(x + 60, y + 26, FAINT, 12, "Sort your Library");
-  text(x + 60, y + 45, TEXT, 17, "Order");
-  // the card: the first one in the order now
-  const int cx = x + 14, cy = y + 62, cw = w - 28, ch = 176;
-  int sel_k = lsheet_sel >= 0 && lsheet_sel < NSORTS ? lsheet_sel : cfg.sort;
-  vita2d_texture *t = nshown ? thumb_of(shown[0]) : NULL;
-  rrect_round(cx, cy + 4, cw, ch, 22, RGBA(0, 0, 0, 90));
-  if (t) draw_cover_round(t, cx, cy, cw, ch, 22, RGBA(255, 255, 255, 255));
-  else rrect_round(cx, cy, cw, ch, 22, mix_col(SORT_COL[sel_k], RGBA(0, 0, 0, 255), 0.55f));
-  grad(cx, cy + ch * 0.4f, cw, ch * 0.6f, RGBA(0, 0, 0, 255), 0, 210, 0);
-  { char b[32]; snprintf(b, sizeof b, "%d in the Library", nshown); int bw = text_w(12, b) + 20;
-    rrect_round(cx + 12, cy + 12, bw, 24, 12, RGBA(0, 0, 0, 150)); text(cx + 22, cy + 29, TEXT, 12, b); }
-  text_fit(cx + 18, cy + ch - 34, TEXT, 24, SORTS[sel_k], cw - 40);
-  circle(cx + 18 + text_w(24, SORTS[sel_k]) + 12 > cx + cw - 30 ? cx + cw - 30 : cx + 18 + text_w(24, SORTS[sel_k]) + 12, cy + ch - 42, 5, sel_k == cfg.sort ? RGBA(90, 214, 120, 255) : FAINT);
-  text(cx + 18, cy + ch - 14, DIM, 13, sel_k == cfg.sort ? "In use now" : "✕ to sort this way");
-  // the orders: round buttons
-  const float gw = (w - 28) / (float)cols, gy0 = cy + ch + 22, rhg = 78;
+  backdrop_light = 1; popup_backdrop(110, 1); // (light: the Library stays in sight behind it)
+  strip_frame(x, y, w, h);
+  if (lsheet_sel < 0 || lsheet_sel >= NSORTS) lsheet_sel = cfg.sort;
   for (int k = 0; k < NSORTS; k++) {
-    float bx = x + 14 + (k % cols) * gw + gw / 2, by = gy0 + (k / cols) * rhg + 24;
+    float cx = x + pad + (k % cols) * cw, cy = y + pad + (k / cols) * ch;
     // (they come in one after another as it opens)
     float e = fminf(1, fmaxf(0, op * 1.6f - k * 0.05f)); e = 1 - (1 - e) * (1 - e);
-    by += (1 - e) * 18;
+    cy += (1 - e) * 14;
     int on = k == lsheet_sel, cur = k == cfg.sort;
-    float r = (on ? 25 : 21) * (0.6f + 0.4f * e);
-    circle(bx, by + 3, r, RGBA(0, 0, 0, (int)(90 * e)));
-    circle(bx, by, r, with_alpha(SORT_COL[k], (int)(255 * e)));
-    circle(bx, by - r * 0.32f, r * 0.6f, RGBA(255, 255, 255, (int)(40 * e))); // (glass light on top)
-    icon(SORT_ICONS[k], bx, by, RGBA(255, 255, 255, (int)(255 * e)));
-    if (on) { ring9(bx - r - 5, by - r - 5, 2 * r + 10, 2 * r + 10, with_alpha(TEXT, 220)); }
-    if (cur) { circle(bx + r * 0.72f, by - r * 0.72f, 8, RGBA(90, 214, 120, 255)); icon("check", bx + r * 0.72f, by - r * 0.72f, RGBA(20, 12, 16, 255)); }
-    text_fit((int)(bx - gw / 2 + 4 + fmaxf(0, (gw - 8 - text_w(11, SORTS[k])) / 2)), (int)(by + r + 18), on ? TEXT : DIM, 11, SORTS[k], (int)gw - 8);
-    if (hit((int)(bx - gw / 2), (int)(by - 28), (int)gw, (int)rhg)) { lsheet_sel = k; in.pressed |= SCE_CTRL_CROSS; }
+    float ix = cx + cw / 2, iy = cy + 31;
+    float r = (on ? 23 : 20) * (0.6f + 0.4f * e);
+    circle(ix, iy + 2, r, RGBA(0, 0, 0, (int)(70 * e)));
+    circle(ix, iy, r, with_alpha(SORT_COL[k], (int)(255 * e)));
+    circle(ix, iy - r * 0.32f, r * 0.6f, RGBA(255, 255, 255, (int)(40 * e))); // (glass light on top)
+    icon_sc(SORT_ICONS[k], ix, iy, (on ? 1.35f : 1.2f) * (0.7f + 0.3f * e), RGBA(255, 255, 255, (int)(255 * e)));
+    if (cur) { circle(ix + r * 0.74f, iy - r * 0.74f, 8, RGBA(90, 214, 120, 255)); icon("check", ix + r * 0.74f, iy - r * 0.74f, RGBA(20, 12, 16, 255)); }
+    int nw = text_w(12, SORTS[k]); if (nw > cw - 10) nw = cw - 10;
+    text_fit((int)(cx + (cw - nw) / 2), (int)(cy + 70), on ? TEXT : DIM, 12, SORTS[k], cw - 10);
+    if (hit((int)cx, (int)cy, cw, ch)) { lsheet_sel = k; in.pressed |= SCE_CTRL_CROSS; }
   }
-  // (the D-pad: across the row, and between rows)
-  int nsel = lsheet_sel < 0 ? cfg.sort : lsheet_sel;
+  // (the D-pad: across the two columns, and between rows)
+  int nsel = lsheet_sel;
   if (in.pressed & SCE_CTRL_RIGHT) nsel++;
   if (in.pressed & SCE_CTRL_LEFT) nsel--;
   if (in.pressed & SCE_CTRL_DOWN) nsel += cols;
@@ -614,8 +602,9 @@ static void draw_sort_sheet(void) {
   if ((in.pressed & SCE_CTRL_CROSS) && lsheet_sel >= 0 && lsheet_sel < NSORTS) {
     sfx(SFX_TOGGLE);
     cfg.sort = lsheet_sel; refilter(); cfg_save(); sel = 0; scroll = 0;
+    say(SORTS[cfg.sort]);
     lsheet = LS_NONE; was = 0;
-  } else if ((in.pressed & (SCE_CTRL_CIRCLE | SCE_CTRL_TRIANGLE)) || (in.tap && !(in.tap_x >= x && in.tap_y >= y && in.tap_y < y + h))) { sheet_close(); was = 0; }
+  } else if ((in.pressed & (SCE_CTRL_CIRCLE | SCE_CTRL_TRIANGLE)) || (in.tap && !(in.tap_x >= x && in.tap_x < x + w && in.tap_y >= y && in.tap_y < y + h))) { sheet_close(); was = 0; }
 }
 
 // the vault's collections, for cycling through
@@ -651,14 +640,11 @@ static void draw_filters_sheet(void) {
   const int cols = 2, cw = 116, ch = 102, pad = 12, rows = (F_N + cols - 1) / cols;
   int w = cols * cw + 2 * pad, h = rows * ch + 2 * pad, x = W - w - 12 + sheet_off(), y = (H - h) / 2;
   backdrop_light = 1; popup_backdrop(110, 1); // (light: the Library stays in sight behind it)
-  rrect_round(x, y + 4, w, h, 34, RGBA(0, 0, 0, 90));
-  rrect_round(x, y, w, h, 34, SURF);
-  rrect_round(x + 16, y + 2, w - 32, 18, 9, with_alpha(TEXT, 10)); // (a little light along its top)
+  strip_frame(x, y, w, h);
   if (lsheet_sel < 0 || lsheet_sel >= F_N) lsheet_sel = 0;
   char v[160];
   for (int k = 0; k < F_N; k++) {
     int cx = x + pad + (k % cols) * cw, cy = y + pad + (k / cols) * ch, on = k == lsheet_sel;
-    if (on) { rrect_round(cx + 3, cy + 3, cw - 6, ch - 6, 26, SURF2); rrect_round(cx + 10, cy + 5, cw - 20, 16, 8, with_alpha(TEXT, 12)); }
     const char *val = "";
     switch (k) {
       case F_SEARCH: val = query[0] ? query : ""; break;
@@ -669,7 +655,7 @@ static void draw_filters_sheet(void) {
       default: break;
     }
     int lit = (k == F_NSFW && lf.nsfw_max) || (k == F_STARS && lf.stars_min) || (k == F_COLL && lf.coll[0]) || (k == F_SEARCH && query[0]);
-    icon_sc(IC[k], cx + cw / 2, cy + (val[0] ? 32 : 38), 1.45f, lit || on ? ACC : TEXT);
+    icon_sc(IC[k], cx + cw / 2, cy + (val[0] ? 32 : 38), on ? 1.65f : 1.45f, lit || on ? ACC : TEXT); // (the D-pad's one: bigger)
     int nw = text_w(13, NM[k]); if (nw > cw - 12) nw = cw - 12;
     text_fit(cx + (cw - nw) / 2, cy + (val[0] ? 68 : 76), on ? TEXT : DIM, 13, NM[k], cw - 12);
     if (val[0]) { int vw = text_w(12, val); if (vw > cw - 14) vw = cw - 14; text_fit(cx + (cw - vw) / 2, cy + 87, lit ? ACC : FAINT, 12, val, cw - 14); }
