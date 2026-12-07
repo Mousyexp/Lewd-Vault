@@ -59,7 +59,7 @@ typedef struct {
 } WDone;
 static WDone wdone[24];
 static int nwdone;
-// (each step of a save written to the card as it happens, in every build: ux0:data/LWDV00001/save_trail.txt.
+// (each step of a save written to the card as it happens, in the Test build only: ux0:data/LWDV00001/save_trail.txt.
 //  After a crash its last line says how far the save got. Started afresh with each save)
 static int trail_frames;
 // (both trails written by a thread of their own: the drawing thread only queues the line. Written in
@@ -106,6 +106,9 @@ static void trail_put(int video, int fresh, const char *b, int n) {
   pthread_mutex_unlock(&trq_mx);
 }
 static void save_trail(int fresh, const char *fmt, ...) {
+#ifndef LV_DEBUG
+  (void)fresh; (void)fmt; return; // (off in the app: only the Test build keeps the save trail)
+#endif
   char b[240];
   struct tm l; lv_local_tm(time(NULL), &l);
   int n = snprintf(b, sizeof b, "%02d:%02d:%02d f%u ", l.tm_hour, l.tm_min, l.tm_sec, frame_no);
