@@ -227,13 +227,6 @@ static int heap_room(size_t need) {
   size_t heap = (size_t)_newlib_heap_size_user, used = (size_t)mi.uordblks;
   return used + need <= heap / 100 * 95;
 }
-// Whether a picture may be fetched ahead (one that may never be looked at): not while lean, and only
-// with room to spare in the heap and in video memory (where it's kept, up to twice the screen).
-static int ahead_ok(void) {
-  if (lean() || !heap_room(8u << 20)) return 0;
-  int fu = 0, fc = 0;
-  return mem_free(&fu, &fc) != 0 || (size_t)fc >= RESERVE_CDRAM + (16u << 20) || (size_t)fu >= RESERVE_USER + (24u << 20);
-}
 
 #define W 960
 #define H 544
@@ -514,6 +507,13 @@ static unsigned frame_no;
 // below), nothing is fetched ahead and the screen shown keeps only what it draws.
 static unsigned lean_until;
 static int lean(void) { return (int)(lean_until - frame_no) > 0; }
+// Whether a picture may be fetched ahead (one that may never be looked at): not while lean, and only
+// with room to spare in the heap and in video memory (where it's kept, up to twice the screen).
+static int ahead_ok(void) {
+  if (lean() || !heap_room(8u << 20)) return 0;
+  int fu = 0, fc = 0;
+  return mem_free(&fu, &fc) != 0 || (size_t)fc >= RESERVE_CDRAM + (16u << 20) || (size_t)fu >= RESERVE_USER + (24u << 20);
+}
 // How long the last frame took, in 60ths of a second (1 at 60 fps; 2 for a frame that took two): the
 // motion goes by the clock, not by frames, so a slow frame moves things as far as two quick ones
 // would, never a stutter backwards or a slowed animation.
@@ -580,15 +580,16 @@ static void focus_ring(float x, float y, float w, float h) {
 }
 // A card still loading: its shape, with a light passing over it (and its ring, small, in the middle)
 static void grad(float x, float y, float w, float h, unsigned col, int a0, int a1, int across);
-static void skeleton(float x, float y, float w, float h, float r) {
+static void skeleton_c(float x, float y, float w, float h, float r, unsigned base) {
   DRAW_GUARD(x, y, w, h);
-  rrect(x, y, w, h, r, SURF);
+  rrect(x, y, w, h, r, base);
   float band = fmaxf(40, w * 0.4f), span = w + band;
   float p = fmodf(frame_no * 6.0f + x * 0.7f + y * 0.3f, span * 1.6f) - band;
   float b0 = fmaxf(x, x + p), mid = x + p + band / 2, b1 = fminf(x + w, x + p + band);
   if (mid > b0 && mid < x + w) grad(b0, y + 2, fminf(mid, x + w) - b0, h - 4, TEXT, 0, 18, 1);
   if (b1 > mid && mid > x) grad(fmaxf(mid, x), y + 2, b1 - fmaxf(mid, x), h - 4, TEXT, 18, 0, 1);
 }
+static void skeleton(float x, float y, float w, float h, float r) { skeleton_c(x, y, w, h, r, SURF); }
 static vita2d_texture *ui_icon(const char *name);
 static void heart(float cx, float cy, float s, unsigned c) {
   DRAW_GUARD(cx, cy, s);
@@ -1041,6 +1042,79 @@ static unsigned long fnv(const char *s) {
   unsigned long h = 2166136261u;
   while (*s) { h ^= (unsigned char)*s++; h *= 16777619u; }
   return h;
+}
+// ---------- each picture's colour ----------
+// Its thumbnail's average colour, kept by its id once it's been seen: a card still loading is that
+// colour, not grey, so a grid coming in already looks like itself. Kept in the vault's cache folder
+// (tints.txt) between sessions, read when the vault opens and written when it closes; not for a vault
+// with a password (nothing about its pictures left on the card in the clear).
+static uint32_t *tint_k, *tint_v; // (an open table: id hash (never 0) -> 0xRRGGBB)
+static unsigned tint_cap, tint_n;
+static int tint_dirty;
+static uint32_t tint_hash(const char *id) { uint32_t h = (uint32_t)fnv(id); return h ? h : 1; }
+static int tint_get(const char *id, unsigned *rgb) {
+  if (!tint_cap || !id || !id[0]) return 0;
+  uint32_t h = tint_hash(id);
+  for (unsigned k = h & (tint_cap - 1);; k = (k + 1) & (tint_cap - 1)) {
+    if (!tint_k[k]) return 0;
+    if (tint_k[k] == h) { *rgb = tint_v[k]; return 1; }
+  }
+}
+static void tint_put_h(uint32_t h, uint32_t rgb) {
+  if ((tint_n + 1) * 2 > tint_cap) { // (half full at most: grown, twice the size)
+    unsigned nc = tint_cap ? tint_cap * 2 : 1024;
+    if (nc > (1u << 18)) return; // (a quarter of a million: enough)
+    uint32_t *nk = calloc(nc, 4), *nv = malloc(nc * 4);
+    if (!nk || !nv) { free(nk); free(nv); return; }
+    for (unsigned k = 0; k < tint_cap; k++) if (tint_k[k]) {
+      unsigned j = tint_k[k] & (nc - 1);
+      while (nk[j]) j = (j + 1) & (nc - 1);
+      nk[j] = tint_k[k]; nv[j] = tint_v[k];
+    }
+    free(tint_k); free(tint_v);
+    tint_k = nk; tint_v = nv; tint_cap = nc;
+  }
+  unsigned k = h & (tint_cap - 1);
+  while (tint_k[k] && tint_k[k] != h) k = (k + 1) & (tint_cap - 1);
+  if (tint_k[k] == h && tint_v[k] == rgb) return;
+  if (!tint_k[k]) tint_n++;
+  tint_k[k] = h; tint_v[k] = rgb;
+  tint_dirty = 1;
+}
+// (from a thumbnail just come: 64 of its pixels, evenly spread)
+static void tint_learn(const char *id, const LvPixels *px) {
+  if (!id || !id[0] || !px->rgba || px->w < 1 || px->h < 1) return;
+  unsigned r = 0, g = 0, b = 0;
+  for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+    const uint8_t *p = px->rgba + ((size_t)((y * 2 + 1) * px->h / 16) * px->w + (x * 2 + 1) * px->w / 16) * 4;
+    r += p[0]; g += p[1]; b += p[2];
+  }
+  tint_put_h(tint_hash(id), (r >> 6) << 16 | (g >> 6) << 8 | (b >> 6));
+}
+static void tint_free(void) { free(tint_k); free(tint_v); tint_k = tint_v = NULL; tint_cap = tint_n = 0; tint_dirty = 0; }
+static void tint_load(const char *dir) {
+  tint_free();
+  char p[700];
+  snprintf(p, sizeof p, "%s/tints.txt", dir);
+  FILE *f = fopen(p, "r");
+  if (!f) return;
+  char line[40];
+  while (fgets(line, sizeof line, f)) {
+    char *e = NULL;
+    unsigned long h = strtoul(line, &e, 16), c = e && *e == ' ' ? strtoul(e + 1, NULL, 16) : 0;
+    if (h && e && *e == ' ') tint_put_h((uint32_t)h, (uint32_t)(c & 0xFFFFFF));
+  }
+  fclose(f);
+  tint_dirty = 0;
+}
+static void tint_save(const char *dir, int keyed) {
+  if (!tint_dirty || keyed || !dir[0]) return;
+  tint_dirty = 0;
+  MemF m = {0};
+  for (unsigned k = 0; k < tint_cap; k++) if (tint_k[k]) mf_printf(&m, "%08x %06x\n", (unsigned)tint_k[k], (unsigned)tint_v[k]);
+  char p[700];
+  snprintf(p, sizeof p, "%s/tints.txt", dir);
+  file_save(p, &m);
 }
 
 // The size to decode a thumbnail at: whole, inside a cell (the grid keeps each picture's shape).
@@ -1606,6 +1680,7 @@ static void take_results(void) {
       for (int s = 1; s < SLOTS; s++) if (slots[s].used < slots[best].used) best = s;
       if (slots[best].tex && slots[best].item >= 0 && slots[best].item < vault.n) { tstate[slots[best].item] = 0; slot_of[slots[best].item] = -1; }
       slots[best].tex = put_cell(best, &d->px);
+      if (slots[best].tex && d->item < vault.n) tint_learn(vault.items[d->item].id, &d->px);
       slots[best].item = d->item;
       slot_of[d->item] = (short)best;
       slots[best].used = frame_no;
@@ -2058,7 +2133,7 @@ static void saver_start(void) {
   pthread_attr_setstacksize(&at, 128 * 1024);
   saver_started = pthread_create(&t, &at, saver_main, NULL) == 0;
 }
-static void save_job(const char *name, char *data, char ***rows, int *nc, int nrows) {
+static void vault_job(const char *name, char *data, char ***rows, int *nc, int nrows) {
   if (!data && !rows) return;
   saver_start();
   if (!saver_started) {
@@ -2090,7 +2165,7 @@ static void save_job(const char *name, char *data, char ***rows, int *nc, int nr
   pthread_cond_signal(&scv);
   pthread_mutex_unlock(&smx);
 }
-static void save_async(const char *name, char *data) { save_job(name, data, NULL, NULL, 0); }
+static void save_async(const char *name, char *data) { vault_job(name, data, NULL, NULL, 0); }
 // An app file (not the vault's): its text queued for the writer, the same file asked for again
 // before it's written written once, the newer text
 static void file_save(const char *path, MemF *m) {
@@ -2179,7 +2254,7 @@ static int index_save_async(void) {
   pthread_mutex_unlock(&vmx);
   if (!rows || !nc) { free(rows); free(nc); return -1; }
   vault.index_dirty = 0;
-  save_job("index.csv", NULL, rows, nc, nrows);
+  vault_job("index.csv", NULL, rows, nc, nrows);
   return 0;
 }
 // (the vault's strings about to go: any index text still to be made from them made now)
@@ -2210,6 +2285,7 @@ static void close_vault(void) {
   nwant = 0;
   big_ask.item = -1;
   pthread_mutex_unlock(&mx);
+  tint_save(cache_dir, vault.has_key);
   saver_flush();
   snap_settle();
   pthread_mutex_lock(&vmx);
@@ -2218,6 +2294,7 @@ static void close_vault(void) {
   loaded_vault = 0;
   lv_vault_free(&vault);
   pthread_mutex_unlock(&vmx);
+  tint_free();
   free(picked); picked = NULL; npicked = 0; selecting = 0; // (sized for this vault: the next may be bigger)
 }
 static int decoy_session; // (opened with the decoy PIN: nothing about the lock, or which vault, changes)
@@ -2297,6 +2374,7 @@ static void finish_open(void) {
   snprintf(cache_dir, sizeof cache_dir, DATA "/cache/%08lx", fnv(vault.root));
   sceIoMkdir(DATA "/cache", 0777);
   sceIoMkdir(cache_dir, 0777);
+  tint_load(cache_dir);
   apply_theme();
   cat = -1;
   query[0] = 0;
@@ -3659,7 +3737,7 @@ static void draw_library(void) {
       if (tstate[i] == 3) { rrect(x - grow, y - grow, cw + 2 * grow, ch + 2 * grow, 8, SURF); text_center(x + cw / 2, y + ch / 2, FAINT, 14, "No picture"); }
       else {
         // (still coming: a shimmering card with a small loading ring; the grid never waits for it)
-        skeleton(x - grow, y - grow, cw + 2 * grow, ch + 2 * grow, 8);
+        { unsigned tc; if (tint_get(it->id, &tc)) skeleton_c(x - grow, y - grow, cw + 2 * grow, ch + 2 * grow, 8, mix_col(SURF, RGBA(tc >> 16, (tc >> 8) & 255, tc & 255, 255), 0.8f)); else skeleton(x - grow, y - grow, cw + 2 * grow, ch + 2 * grow, 8); }
         spinner(x + cw / 2, y + ch / 2, 8);
         if (!flinging && nw < 64) { want_size(i, cw, ch); wanted[nw++] = i; }
       }
@@ -3756,7 +3834,7 @@ static void draw_library(void) {
       }
     }
     if (popping) { int pa = (int)(200 * (1 - (frame_no - lib_pop_at) / 40.0f)); for (int g = 1; g <= 3; g++) ring9(x - g * 3, y - g * 3, cw + g * 6, ch + g * 6, with_alpha(ACC, pa / g)); } // (and a pink glow)
-    { int sl = slot_of ? slot_of[i] : -1; if (t && sl >= 0 && sl < SLOTS && frame_no - slots[sl].at < 12) vita2d_draw_rectangle(x, y, cw, ch, with_alpha(SURF, (int)(255 * (1 - (frame_no - slots[sl].at) / 12.0f)))); } // (its picture just come: fading up from the loading card)
+    { int sl = slot_of ? slot_of[i] : -1; if (t && sl >= 0 && sl < SLOTS && frame_no - slots[sl].at < 12) { unsigned tc, ph = tint_get(it->id, &tc) ? mix_col(SURF, RGBA(tc >> 16, (tc >> 8) & 255, tc & 255, 255), 0.8f) : SURF; vita2d_draw_rectangle(x, y, cw, ch, with_alpha(ph, (int)(255 * (1 - (frame_no - slots[sl].at) / 12.0f)))); } } // (its picture just come: fading up from the loading card)
     if (ap < 1) vita2d_draw_rectangle(x - 4, y - 4, cw + 8, ch + 8, with_alpha(BG, (int)(255 * (1 - ap))));
     if (in.touching && in.tx >= x && in.tx < x + cw && in.ty >= y && in.ty < y + ch && lib_long_press_card(k)) { sel = k; }
     if (hit((int)x, (int)y, (int)cw, (int)ch) && in.tap_y > TOP && in.tap_y < (selecting ? H - BAR - 58 : H - BAR)) { // (choosing: not under its bar)
@@ -6685,7 +6763,7 @@ int main(void) {
       if (vid && !lv_video_paused(vid)) lv_video_pause(vid, 1);
       if (wv_vid && !lv_video_paused(wv_vid)) lv_video_pause(wv_vid, 1);
       slideshow = 0;
-      if (loaded_vault) { save_edits_now(); views_save_async(); resume_save(); saver_flush(); } // (on the card before the app can be closed from the LiveArea: queued wasn't enough)
+      if (loaded_vault) { save_edits_now(); views_save_async(); resume_save(); tint_save(cache_dir, vault.has_key); saver_flush(); } // (on the card before the app can be closed from the LiveArea: queued wasn't enough)
       flush_settings();
       saver_flush();
       plain_wipe_ask(); plain_wipe_try();
