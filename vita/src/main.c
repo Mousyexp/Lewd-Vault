@@ -2710,6 +2710,7 @@ static int head_button(int right, const char *ic, const char *label, unsigned bg
   if (ic) { if (big || popping) icon_sc(ic, x + (big ? 25 : 22), cy, (big ? 1.25f : 1) * isc, TEXT); else icon(ic, x + 22, cy, TEXT); }
   text(x + (ic ? (big ? 44 : 38) : 16), cy + 6 + roll, with_alpha(TEXT, la), ts, label);
   *hit_out = hit(x, y + 4, w, bh + 8);
+  if (*hit_out && ic) head_pop(ic); // (a tap; a button that does the same pops it too, where it's handled)
   return w;
 }
 // (following the scroll: down a little way tucks the header and the bar away, up brings them back)
@@ -3280,6 +3281,7 @@ static void draw_library(void) {
           }
           if (anchor < 0) anchor = sel;
           lf.size = ns;
+          pop_hit(1); // (the card size's button pops, as a tap on it does)
           relayout(); // (the same cards, a new size: not filtered and sorted again)
           if (anchor >= 0 && anchor < lgrid.n) { scroll = TOP + 6 + lgrid.r[anchor].y - ay; sel = anchor; }
           sfx(SFX_TOGGLE);
@@ -3629,7 +3631,7 @@ static void draw_library(void) {
     sx -= 54;
   }
   sx -= head_button(sx, "sliders", kl, nf ? with_alpha(ACC, 110) : SURF2, &hb) + 8;
-  if (hb || (!selecting && (in.pressed & SCE_CTRL_SQUARE))) { sfx(SFX_OPEN); lsheet = LS_FILTERS; lsheet_sel = 0; }
+  if (hb || (!selecting && (in.pressed & SCE_CTRL_SQUARE))) { sfx(SFX_OPEN); head_pop("sliders"); lsheet = LS_FILTERS; lsheet_sel = 0; }
   sx -= online_inset(sx) + 8; // (the connection, left of Filters: a small pressed-in button, green or red)
   { // (the card size: the same pressed-in look, a grid; a tap goes round the three sizes, the button popping)
     int d = INSET_D, x = sx - d, y = HDR_Y + HDR_PAD + 7;
@@ -4708,7 +4710,7 @@ static void draw_viewer(void) {
   if ((in.pressed & prev_b) && !(in.now & SCE_CTRL_RTRIGGER)) { sfx(SFX_TICK); show_item(vk - 1); return; }
   if (in.pressed & SCE_CTRL_CIRCLE) { if (details) details = 0; else { view_leave(); return; } }
   if (in.pressed & SCE_CTRL_TRIANGLE) { sfx(details ? SFX_CLOSE : SFX_OPEN); details = !details; }
-  if (in.pressed & SCE_CTRL_SQUARE) { sfx(SFX_DONE); char now[40]; now_iso(now, sizeof now); lv_liked(&vault, it, now); beat_at = frame_no ? frame_no : 1; chrome_until = frame_no + 240; }
+  if (in.pressed & SCE_CTRL_SQUARE) { sfx(SFX_DONE); char now[40]; now_iso(now, sizeof now); lv_liked(&vault, it, now); beat_at = heart_at = frame_no ? frame_no : 1; chrome_until = frame_no + 240; } // (the big heart, as a double tap shows)
   if (in.pressed & SCE_CTRL_START) {
     // (a slideshow goes through its own list: from here, if this one's in it, else from its start)
     if (!slideshow && !show_pool) { int was = shown[vk], k = show_pool_on(was); if (!nshown) { show_pool = 0; refilter(); say("No pictures, GIFs or short clips to show"); return; } if (shown[k] != was) { show_item(k); } else vk = k; }
@@ -5114,7 +5116,9 @@ static void draw_wheel(void) {
   if (held & SCE_CTRL_LEFT) { cfg.acc_h = (cfg.acc_h + 358) % 360; ch = 1; }
   { // (a colour picked, the finger lifted: it ripples out over the screen from where it was picked)
     static int dragging; static unsigned rip_at; static float rip_x, rip_y;
-    if (in.touching && ch) dragging = 1;
+    // (the D-pad and L/R held, changing it, count as the finger: let go, the same ripple)
+    unsigned keys = held & (SCE_CTRL_RIGHT | SCE_CTRL_LEFT | SCE_CTRL_UP | SCE_CTRL_DOWN | SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER);
+    if ((in.touching && ch) || keys) dragging = 1;
     else if (dragging && !in.touching) { dragging = 0; rip_at = frame_no ? frame_no : 1; rip_x = cx + cosf(a) * rr; rip_y = cy + sinf(a) * rr; }
     if (rip_at && frame_no - rip_at < 34) {
       float p = (frame_no - rip_at) / 34.0f, e = 1 - (1 - p) * (1 - p);
@@ -5268,7 +5272,7 @@ static void draw_settings(void) {
     text_fit(px + 72, py + 54, DIM, 13, l2, (int)(pw * 0.42f));
     if (cfg.streak_n >= 2) icon("flame", px + 72 + fminf(text_w(13, l2), pw * 0.42f) + 12, py + 50, ACC);
     text(px + 72, py + 76, FAINT, 11, "Tap for your stats and achievements \u203a");
-    if (hit((int)px, (int)py, (int)pw, (int)ph) && in.tap_y > top && in.tap_y < H - BAR) { sfx(SFX_OPEN); stats_back = S_SETTINGS; stats_open_at = frame_no; screen = S_STATS; return; }
+    if (hit((int)px, (int)py, (int)pw, (int)ph) && in.tap_y > top && in.tap_y < H - BAR) { sfx(SFX_OPEN); stats_back = S_SETTINGS; stats_open_at = frame_no ? frame_no : 1; screen = S_STATS; return; }
     // the ring: pictures, videos, comics, the app's own data
     if (store_state == 0) store_measure();
     float rcx = px + pw * 0.56f, rcy = py + ph / 2, rr = 28;
@@ -5463,7 +5467,7 @@ static void draw_settings(void) {
           else say("Put a second vault on the card for the decoy to open");
         }
         break;
-      case ST_STATS: if (cross) { sfx(SFX_OPEN); stats_back = S_SETTINGS; screen = S_STATS; return; } break;
+      case ST_STATS: if (cross) { sfx(SFX_OPEN); stats_back = S_SETTINGS; stats_open_at = frame_no ? frame_no : 1; screen = S_STATS; return; } break;
       case ST_WIFI: if (cross) { sfx(SFX_OPEN); wf_return = S_SETTINGS; wf_last[0] = 0; screen = S_WIFI; return; } break;
       case ST_VAULT: if (cross) { views_save_async(); resume_save(); find_vaults(); screen = S_PICK; return; } break;
       case ST_THEME:

@@ -1181,7 +1181,7 @@ static void draw_manga(void) {
   int rx = W - 16, hb;
   if (mg.src == MS_MANGADEX) { // (the order: MangaDex's own)
     rx -= head_button(rx, "sort", MD_ORDER[mg.order], SURF2, &hb) + 10;
-    if (hb || (in.pressed & SCE_CTRL_TRIANGLE)) { sfx(SFX_TOGGLE); mg.order = (mg.order + 1) % 3; mg_search(); }
+    if (hb || (in.pressed & SCE_CTRL_TRIANGLE)) { sfx(SFX_TOGGLE); head_pop("sort"); mg.order = (mg.order + 1) % 3; mg_search(); }
   } else { // (the filter: English only, a glass button lit when on)
     const char *fl = mg_english ? "English" : "All languages";
     int fw = text_w(14, fl) + 46, fx = rx - fw;
@@ -1326,7 +1326,7 @@ static void draw_book(void) {
     float fx = cvx + cvw / 2 - 48, ox = cvx + cvw / 2 + 48;
     for (int k2 = 0; k2 < 2; k2++) {
       float cx = k2 ? ox : fx;
-      int lit = k2 ? msave_on : fav, pressed = in.touching && hypotf(in.tx - cx, in.ty - by) < r + 6;
+      int lit = k2 ? msave_on : fav, pressed = (in.touching && hypotf(in.tx - cx, in.ty - by) < r + 6) || (in.now & (k2 ? SCE_CTRL_TRIANGLE : SCE_CTRL_SQUARE)); // (its button held: squeezed too)
       float rr = r * (pressed ? 0.92f : 1);
       circle(cx, by + 3, rr + 1, RGBA(0, 0, 0, 110));
       circle(cx, by, rr, lit ? ACC : mix_col(SURF2, ACC, 0.18f));

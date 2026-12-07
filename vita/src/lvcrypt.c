@@ -160,6 +160,7 @@ int lv_open(LvFile *lf, const char *path, const uint8_t *key) {
   fseek(lf->f, 0, SEEK_END);
   long size = ftell(lf->f);
   fseek(lf->f, 0, SEEK_SET);
+  if (size < 0) { fclose(lf->f); lf->f = NULL; return -1; }
   uint8_t h[16];
   if (size >= 16 && fread(h, 1, 16, lf->f) == 16 && memcmp(h, MAGIC, 4) == 0) {
     if (!key) { fclose(lf->f); lf->f = NULL; return -2; } // encrypted, and no password given
@@ -290,6 +291,7 @@ int lv_copy_file(const char *from, const char *to, const uint8_t *key) {
     at += n;
   }
   if (buf != small_buf) free(buf);
+  ok &= !ferror(a); // (a read that failed part way: not a shorter copy said to be whole)
   fclose(a);
   ok &= fclose(b) == 0;
   if (!ok) { remove(tmp); return -1; }

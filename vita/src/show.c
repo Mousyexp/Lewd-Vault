@@ -541,6 +541,7 @@ static void draw_show_plan(void) {
   if (th > 104) th = 104;
   int d = (in.pressed & SCE_CTRL_RIGHT) ? 1 : (in.pressed & SCE_CTRL_LEFT) ? -1 : 0;
   int tapped = -1, tap_d = 0;
+  static unsigned pop_at[16][2]; // (a − or + just used, by a tap or ←→: its ring and bounce)
   for (int k = 0; k < n; k++) {
     int x = gx + (k % 2) * (tw + 12), y = cy + (k / 2) * (th + 12);
     int on = plan_sel == k + 1;
@@ -555,7 +556,6 @@ static void draw_show_plan(void) {
     for (int b = 0; b < 2; b++) {
       float bcx = x + tw - 74 + b * 46, bcy = y + th - 28, r = 19;
       int pressed = in.touching && hypotf(in.tx - bcx, in.ty - bcy) < r + 8;
-      static unsigned pop_at[16][2];
       float pu = pop_at[k & 15][b] ? (frame_no - pop_at[k & 15][b]) / 20.0f : 1;
       if (pu >= 1) pop_at[k & 15][b] = 0;
       else { circle(bcx, bcy, r + 4 + pu * 16, with_alpha(ACC, (int)(120 * (1 - pu)))); circle(bcx, bcy, r + 3 + pu * 14, with_alpha(SURF, (int)(255 * (1 - pu)))); } // (a ring spreading out)
@@ -573,6 +573,7 @@ static void draw_show_plan(void) {
     if (hit(x, y, tw, th)) { tapped = k; tap_d = in.tap_x < x + tw / 2 ? -1 : 1; } // (the rest of the tile, as before)
   }
   if (tapped >= 0) { plan_sel = tapped + 1; d = tap_d; }
+  if (d && plan_sel >= 1 && plan_sel <= n) pop_at[(plan_sel - 1) & 15][d > 0] = frame_no ? frame_no : 1; // (←→ too, not only a tap)
 
   // --- the buttons ---
   if (in.pressed & (SCE_CTRL_DOWN | SCE_CTRL_UP)) sfx(SFX_TICK);

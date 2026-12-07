@@ -92,6 +92,12 @@ static void pin_lock(int from) {
   pin_shown = frame_no; pin_ok_at = 0; pin_ok_kind = 0;
   memset(pin_dot_at, 0, sizeof pin_dot_at); memset(pin_dot_gone_at, 0, sizeof pin_dot_gone_at);
   pin_sel = 4;
+  // (five wrong already, the last under 30 s ago: the wait carries on, a restart doesn't skip it; a
+  //  clock set back counts as just now)
+  if (pin.wrong >= 5) {
+    long long el = (long long)time(NULL) - pin.wrong_at;
+    if (el < 30) { unsigned w = frame_no + (unsigned)((el < 0 ? 30 : 30 - el) * 60); if (w > pin_wait_until) pin_wait_until = w; }
+  }
   screen = S_PIN;
 }
 

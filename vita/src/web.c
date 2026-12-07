@@ -833,7 +833,8 @@ static void *sample_main(void *arg) {
         uint8_t *b = NULL;
         size_t n = 0;
         const char *err = NULL;
-        if (lv_http_get(h, post.file, &b, &n, 48u * 1024 * 1024, cancelp, &big_progress, &err) == 200 && n) { free(raw); raw = b; rawn = n; }
+        // (only with room for it beside the sample: else the sample is what's saved, as when it fails)
+        if (heap_room(rawn + (56u << 20)) && lv_http_get(h, post.file, &b, &n, 48u * 1024 * 1024, cancelp, &big_progress, &err) == 200 && n) { free(raw); raw = b; rawn = n; }
         else { free(b); full = 0; }
       }
       // (a video: only a whole download of this very one is copied; else it's fetched now, whole.
@@ -3391,7 +3392,7 @@ static void draw_web(void) {
   }
   if (sort_tap_at && frame_no - sort_tap_at > 30) { sort_tap_at = 0; web_search(); }
   rx -= head_button(rx, "sliders", filt, nr == 4 ? SURF2 : with_alpha(ACC, 110), &hb) + 8;
-  if (!sheet_open && (hb || (in.pressed & SCE_CTRL_SQUARE))) { sfx(SFX_OPEN); sheet = SH_FILTER; sheet_sel = 0; in.pressed &= ~SCE_CTRL_SQUARE; in.tap = 0; } // (the tap that opened it isn't also a tap outside it: that closed it at once)
+  if (!sheet_open && (hb || (in.pressed & SCE_CTRL_SQUARE))) { sfx(SFX_OPEN); head_pop("sliders"); sheet = SH_FILTER; sheet_sel = 0; in.pressed &= ~SCE_CTRL_SQUARE; in.tap = 0; } // (the tap that opened it isn't also a tap outside it: that closed it at once)
   int kx = 10 + ws + 8;
   if (!sheet_open) kx += kind_buttons(kx, hy + 10, wvgrid >= 0 ? 1 : 0) + 8; else kx += 4 * 44 + 18 + 8;
   // the search field: the room between
@@ -4080,7 +4081,7 @@ static void wv_save_pill_draw(int chrome) {
   if (!wv_save_pill(&x, &y, &w, &h)) return;
   int saved = is_saved(&posts[wv]), a = chrome ? 255 : 190;
   float cx = x + w / 2.0f, cy = y + h / 2.0f, r = w / 2.0f;
-  int pressed = in.touching && hypotf(in.tx - cx, in.ty - cy) < r + 8;
+  int pressed = (in.touching && hypotf(in.tx - cx, in.ty - cy) < r + 8) || (in.now & SCE_CTRL_TRIANGLE); // (△ held: squeezed too)
   if (pressed) r *= 0.92f;
   // (round glass: a shadow, its colour (the accent; saved: glass with a check), light from above, a rim)
   circle(cx, cy + 3, r + 1, RGBA(0, 0, 0, a / 3));

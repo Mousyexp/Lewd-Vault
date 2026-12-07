@@ -466,11 +466,14 @@ static void sw_show(LvVideo *v, vpx_image_t *img) {
 static void sw_show_planes(LvVideo *v, int iw, int ih, int f, const uint8_t *const planes[3], const int strides[3]) {
   // made 480p (854 x 480 at most) before it's drawn: a bigger frame is scaled down here, once, and the
   // GPU takes it from there to the screen
+  if (iw < 2 || ih < 2) return;
   int ow = iw, oh = ih;
   if (ow > 854 || oh > 480) {
     double s = ow * 480.0 > oh * 854.0 ? 854.0 / ow : 480.0 / oh;
     ow = ((int)(ow * s)) & ~1;
     oh = ((int)(oh * s)) & ~1;
+    if (ow < 2) ow = 2;
+    if (oh < 2) oh = 2;
   }
   if (!v->sws || v->sws_w != iw || v->sws_h != ih || v->sws_fmt != f || v->pix_w != ow || v->pix_h != oh) {
     if (v->sws) sws_freeContext(v->sws);
@@ -486,7 +489,7 @@ static void sw_show_planes(LvVideo *v, int iw, int ih, int f, const uint8_t *con
       pthread_mutex_unlock(&v->mx);
     }
   }
-  if (!v->sws || !v->pix[0]) return;
+  if (!v->sws || !v->pix[0] || !v->pix[1]) return; // (either buffer may be the one written)
   int back = v->pix_ready == 0 ? 1 : 0;
   uint8_t *dst[1] = {v->pix[back]};
   int dst_stride[1] = {ow * 4};

@@ -335,7 +335,11 @@ static size_t on_data(char *p, size_t sz, size_t nm, void *u) {
       curl_off_t len = -1;
       if (curl_easy_getinfo(s->curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &len) == CURLE_OK && len > 0 && (size_t)len < s->max) cap = (size_t)len + 1;
     }
-    while (cap < s->n + n + 1) cap *= 2;
+    // (half again each time, not double, and never past the most it may be: a 33 MB file asked for
+    //  64 MB, and the old block too while it was copied, on a 128 MB heap)
+    while (cap < s->n + n + 1) cap += cap / 2;
+    if (s->max && cap > s->max + 1) cap = s->max + 1;
+    if (cap < s->n + n + 1) cap = s->n + n + 1;
     uint8_t *b = realloc(s->b, cap);
     if (!b) return 0;
     s->b = b;
