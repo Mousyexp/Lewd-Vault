@@ -1069,6 +1069,63 @@ static void web_shed(void) {
   free(pb_raw); pb_raw = NULL; pb_post = -1;
   pthread_mutex_unlock(&wmx);
 }
+// Each site's own order, time span and ratings, remembered: going back to a site brings back how it
+// was last looked at. Kept in the app's data (a line a site: its name, then the three numbers).
+#define SITE_PREFS DATA "/site_prefs.txt"
+static struct { char name[40]; int sort, span, ratings; } sprefs[64];
+static int nsprefs, sprefs_read, sprefs_site = -1;
+static int sprefs_find(const char *nm) {
+  for (int k = 0; k < nsprefs; k++) if (!strcmp(sprefs[k].name, nm)) return k;
+  return -1;
+}
+static void sprefs_load(void) {
+  if (sprefs_read) return;
+  sprefs_read = 1;
+  FILE *fp = fopen(SITE_PREFS, "r");
+  if (!fp) return;
+  char ln[128];
+  while (nsprefs < 64 && fgets(ln, sizeof ln, fp)) {
+    char *tab = strchr(ln, '\t');
+    if (!tab || tab == ln || tab - ln >= (int)sizeof sprefs[0].name) continue;
+    int so, sp, ra;
+    if (sscanf(tab + 1, "%d %d %d", &so, &sp, &ra) != 3) continue;
+    if (so < 0 || so >= LV_NSORTS || sp < 0 || sp >= LV_NSPANS || !(ra & LV_R_ALL)) continue;
+    *tab = 0;
+    if (sprefs_find(ln) >= 0) continue;
+    snprintf(sprefs[nsprefs].name, sizeof sprefs[0].name, "%s", ln);
+    sprefs[nsprefs].sort = so; sprefs[nsprefs].span = sp; sprefs[nsprefs].ratings = ra & LV_R_ALL;
+    nsprefs++;
+  }
+  fclose(fp);
+}
+static void sprefs_save(void) {
+  FILE *fp = fopen(SITE_PREFS ".tmp", "w");
+  if (!fp) return;
+  for (int k = 0; k < nsprefs; k++) fprintf(fp, "%s\t%d %d %d\n", sprefs[k].name, sprefs[k].sort, sprefs[k].span, sprefs[k].ratings);
+  if (fclose(fp) == 0) { sceIoRemove(SITE_PREFS); sceIoRename(SITE_PREFS ".tmp", SITE_PREFS); }
+}
+// (on every search: a site just come to gets its own back; then what it's searched with is kept for it)
+static void sprefs_sync(void) {
+  if (wq_hidden || cfg.site < 0 || cfg.site >= LV_NSITES) return; // (a clip source's row: not the Browser's own)
+  sprefs_load();
+  const char *nm = LV_SITES[cfg.site].name;
+  int k = sprefs_find(nm);
+  if (cfg.site != sprefs_site && k >= 0) {
+    cfg.wsort = sprefs[k].sort; cfg.wspan = sprefs[k].span; cfg.ratings = sprefs[k].ratings;
+    if (!LV_SITES[cfg.site].hot && cfg.wsort == LV_SORT_HOT) cfg.wsort = LV_SORT_LATEST;
+  }
+  sprefs_site = cfg.site;
+  if (k < 0) {
+    if (nsprefs == 64) { memmove(sprefs, sprefs + 1, sizeof sprefs[0] * 63); nsprefs--; }
+    k = nsprefs++;
+    snprintf(sprefs[k].name, sizeof sprefs[0].name, "%s", nm);
+    sprefs[k].sort = -1;
+  }
+  if (sprefs[k].sort != cfg.wsort || sprefs[k].span != cfg.wspan || sprefs[k].ratings != cfg.ratings) {
+    sprefs[k].sort = cfg.wsort; sprefs[k].span = cfg.wspan; sprefs[k].ratings = cfg.ratings;
+    sprefs_save();
+  }
+}
 static void web_search(void) {
   pthread_mutex_lock(&wmx);
   wgen++;
@@ -1098,6 +1155,7 @@ static void web_search(void) {
   wloading = 1;
   list_want = 1;
   big_cancel = 1;
+  sprefs_sync();
   job_q.site = cfg.site;
   job_q.ratings = cfg.ratings;
   job_q.sort = cfg.wsort;
@@ -2705,8 +2763,10 @@ static void draw_sites_sheet(void) {
   {
     char cl[48];
     if (check_left > 0) snprintf(cl, sizeof cl, "Checking\u2026 %d", check_left); else snprintf(cl, sizeof cl, "Check sources");
-    // (on the tabs' row, beside the ✕)
-    int bw = text_w(15, cl) + 54, bh = 48, bx = (int)(xcx - xr) - 12 - bw, by = segy + (segh - bh) / 2;
+    // (on the tabs' row, centred in the room between the tabs' pill and the ✕)
+    int bw = text_w(15, cl) + 54, bh = 48, by = segy + (segh - bh) / 2;
+    int room_l = segx + segw, room_r = (int)(xcx - xr), bx = (room_l + room_r) / 2 - bw / 2;
+    if (bx < room_l + 8) bx = room_l + 8; // (a long label: kept off the pill)
     rrect_round(bx, by + 2, bw, bh, bh / 2.0f, RGBA(0, 0, 0, 70));
     rrect_round(bx, by, bw, bh, bh / 2.0f, SURF2);
     rrect_round(bx + bh * 0.3f, by + 2, bw - bh * 0.6f, bh * 0.4f, bh * 0.2f, with_alpha(TEXT, 14));

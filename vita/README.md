@@ -62,7 +62,7 @@ chosen row and the edge tabs are glass, and Settings' rows slide in.
 |---|---|---|
 | Library | tap a mode (All, Pictures, Videos, Comics) or a category chip; tap a card; drag to scroll; hold a card for its quick actions; drag the right edge to fly through the months | D-pad/stick; ✕ open (hold: quick actions); L/R the mode; △ sort; □ filters; START slideshow; ○ next tab (in a book: back to the shelf) |
 | Full view | swipe for the next; pinch to zoom; double-tap zoom (or heart: Settings); the filmstrip at the bottom; pull up for details | ←/→ or L/R next; ✕ zoom; △ details (↑↓ choose, ←→ change: stars, level, category, tags, delete); □ heart; START slideshow; ○ back |
-| A video | tap the bar to jump | ✕ play/pause; ←/→ 10 s; the stick scrubs; ↑ 2× / 4× (no sound); ↓ A-B loop (A, B, off); L/R next |
+| A video | tap the bar to jump; drag it for a strip of seven frames along the video | ✕ play/pause; ←/→ 10 s; the stick scrubs; ↑ 2× / 4× (no sound); ↓ A-B loop (A, B, off); L/R next |
 | Browser | tap the site button (the tabs), Filter, the sort, the search box; tap a card | L/R previous/next site; △ sort; □ filter; START the site list; ✕ open; ○ next tab |
 | Browser's full view | swipe; pinch; tap Save; pull up for details, tap a tag to search it | ←/→ next; □ save; △ details; ✕ zoom or play/pause; ○ back |
 | Anywhere | | SELECT covers the screen with a plain clock (again to come back); ○ in the Library, Browser and Settings goes round those three |
@@ -94,7 +94,8 @@ side; sheets spring open. The video browser's banner drifts slowly; each source 
 "Did you mean" offers the tags the last word could be (from the results and past searches);
 **≈ Similar** in either full view's details (✕ there) searches for what that one is most about.
 **Three fingers tapped together** (all at once, kept still, lifted quickly) bring up the calculator
-cover at once, as SELECT does. The very first start shows four liquid-glass cards over slowly drifting
+cover at once, as SELECT does (the Vita has no share button: this is the panic button, and the
+first welcome card says so). The very first start shows four liquid-glass cards over slowly drifting
 colours: the vault, the gestures, Wi-Fi transfer, and a few choices (PIN lock, save quality, rear
 touchpad, decorations, battery saver), every line with its icon in a glass bubble. Each card's
 pieces come in one after another; the page dots stretch between cards like a drop; the choices have
@@ -168,7 +169,9 @@ levels as a bar, Start), the settings as tiles on the right, two across, each va
 
 **Reading comics** (`src/reader.c`): a book from the Library and a chapter from the Comics tab are read
 the same way, as the reading options say. They're in Settings (Comics) and in the reader (△, or Options
-at the top): **Reading** pages one at a time, or a continuous strip scrolled down; **Orientation**
+at the top): **Reading** pages one at a time, or a continuous strip scrolled down; **Two pages**
+(landscape, pages one at a time) two pages side by side, turned a spread at a time, optionally with the
+cover alone (wide scans and the last page show alone); **Orientation**
 landscape, or portrait with the Vita on its side (right edge up: the D-pad turns with it); **Page turn**
 slide, fade, zoom or none; **Direction** left to right, or right to left for manga; **Taps** the sides
 turn pages, anywhere turns to the next, or taps only show the controls; **Double tap** zoom or nothing;
@@ -233,7 +236,8 @@ address): the strip is downloaded once and cut top to bottom in one pass (`lv_de
 `src/image.c`), each band kept as a small JPEG for the last two strips, and the reader asks for one band
 at a time; Save keeps the bands as the chapter's pages. Comics are always 18+ (there's no switch). Where each book was left (its chapter and page) is kept
 (`comic_progress.tsv`): a book shows **Continue** (or R), and the top of a source's list has a
-**Continue reading** row of the books left part way, from any source. **↓ All** on a book with
+**Continue reading** row of the books left part way, from any source: their covers, with a ring for
+how far (or the page, in a chapter), the chapter or "Page x of y" under each. **↓ All** on a book with
 chapters saves every chapter not in the vault yet, one after another, each a comic of its own.
 MangaDex
 chapters only published officially elsewhere have no pages on MangaDex: when a book has no English
@@ -261,7 +265,9 @@ card still (or △ on it) for its quick actions: Play, Details, Favourite, Save 
 (never shown in the catalogue again: `ux0:data/LWDV00001/vb_hidden.txt`). **Rule34Video** (its hentai, Genshin Impact and Blue Archive tags) is read as a
 KVS site: its list pages as HTML, each video's MP4 (the 360p one, quickest to come) from its own page,
 whose tags are checked again. **Check sources** in the sites window asks every source of the tab and
-moves the ones that don't answer to the end, greyed. hanime.tv and MissAV are listed but locked: both only answer after a
+moves the ones that don't answer to the end, greyed (the button sits centred between the tabs' pill
+and the ✕). Each site keeps its own order, time span and ratings (`site_prefs.txt` in the app's data):
+going back to a site brings back how it was last searched. hanime.tv and MissAV are listed but locked: both only answer after a
 Cloudflare browser check, which an app can't pass. Sakugabooru brings anime animation clips; Xbooru Comics and Danbooru Comics are those sites' comic pages. Gelbooru and Rule34 are there too, with your account's API key (Filter → API key: the user ID and the
 key from the site's My Account → Options). As on the desktop, posts tagged as sexual content involving
 minors are never shown or searched for.

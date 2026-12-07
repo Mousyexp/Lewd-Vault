@@ -722,6 +722,7 @@ static struct {
   int datediv; // the Library's date labels (Newest/Oldest): off unless chosen
   int vsys;    // MP4s through the system player (sceAvPlayer), not FFmpeg and the H.264 hardware
   int rdim, rwarm; // the comic reader's dimming (0-6: tenths) and warmth (0-5: fifths)
+  int cspread; // the comic reader, landscape: two pages side by side (0 off, 1 on, 2 on with the cover alone)
   int streak_day, streak_n, streak_best; // days the app was opened in a row (day number, count, longest)
   int eco;     // the battery saver: the clocks at the system's usual, no decorations, lighter (off unless chosen)
   int cel;     // the milestones already celebrated (a bit each; 1 << 30: those reached before there were any, marked)
@@ -781,6 +782,7 @@ static void cfg_load(void) {
     else if (!strcmp(line, "notags")) cfg.notags = atoi(eq) != 0;
     else if (!strcmp(line, "datediv")) cfg.datediv = atoi(eq) != 0;
     else if (!strcmp(line, "vplayer")) cfg.vsys = atoi(eq) != 0;
+    else if (!strcmp(line, "cspread")) { cfg.cspread = atoi(eq); if (cfg.cspread < 0 || cfg.cspread > 2) cfg.cspread = 0; }
     else if (!strcmp(line, "reader_light")) { sscanf(eq, "%d,%d", &cfg.rdim, &cfg.rwarm); if (cfg.rdim < 0 || cfg.rdim > 6) cfg.rdim = 0; if (cfg.rwarm < 0 || cfg.rwarm > 5) cfg.rwarm = 0; }
     else if (!strcmp(line, "streak")) sscanf(eq, "%d,%d,%d", &cfg.streak_day, &cfg.streak_n, &cfg.streak_best);
     else if (!strcmp(line, "view")) sscanf(eq, "%d,%d,%d,%d", &cfg.ifit, &cfg.iorient, &cfg.vfit, &cfg.vorient);
@@ -833,6 +835,7 @@ static void cfg_write(void) {
           cfg.cmode, cfg.corient, cfg.canim, cfg.cdir, cfg.ctap, cfg.cdbl, cfg.cback, cfg.ifit, cfg.iorient, cfg.vfit, cfg.vorient, cfg.tscale, cfg.accpic, cfg.wsize, cfg.rear_l, cfg.rear_r, cfg.autorot, cfg.nodecor, cfg.notags);
   mf_printf(&f, "vplayer=%d\ncintro=%d\neco=%d\ncel=%d\nowl=%d\n", cfg.vsys, cfg.cintro, cfg.eco, cfg.cel, cfg.owl);
 
+  mf_printf(&f, "cspread=%d\n", cfg.cspread);
   mf_printf(&f, "datediv=%d\nreader_light=%d,%d\nstreak=%d,%d,%d\n", cfg.datediv, cfg.rdim, cfg.rwarm, cfg.streak_day, cfg.streak_n, cfg.streak_best);
   file_save(DATA "/config.txt", &f);
 }
@@ -5064,8 +5067,10 @@ static void closer_start(void) {
   pthread_attr_setstacksize(&at, 512 * 1024); // (it opens videos: FFmpeg and libvpx want room)
   closer_on = pthread_create(&t, &at, closer_main, NULL) == 0 ? 1 : -1;
 }
+static const void *vs_of; // (the video the scrub strip's frames are of: forgotten when it closes)
 static void videos_close_now(void) {
   if (!nclosing) return;
+  for (int k = 0; k < nclosing; k++) if (closing[k] == vs_of) vs_of = NULL;
   closer_start();
   pthread_mutex_lock(&cmx);
   int64_t now = (int64_t)sceKernelGetProcessTimeWide();
@@ -5315,6 +5320,82 @@ static void vctl_flash_draw(void) {
 #define VC_BAND 46       // (the bar's touch band, either side of it)
 static int vc_scrub; static float vc_scrub_f;
 static vita2d_texture *vc_frame; static int vc_fw, vc_fh;
+// ----- the scrub strip: a row of small frames along the video, shown over the bar while it's dragged -----
+// Each slot is a seventh of the video; a frame shown while the video is in a slot's middle (playing,
+// or moved there by the drag) is copied, small, into it. Read from the frame on the CPU, a few
+// thousand pixels once a slot: the decoder's ABGR, or the system player's YVU 4:2:0.
+enum { VS_N = 7, VS_W = 112, VS_H = 64 };
+static vita2d_texture *vs_tex[VS_N];
+static unsigned char vs_have[VS_N];
+static uint64_t vs_dur; static unsigned vs_seek_at;
+static void vs_feed(const LvVideo *v, vita2d_texture *t, int fw, int fh) {
+  uint64_t d = v ? lv_video_duration(v) : 0;
+  if (!v || !t || d < 4000 || fw < 16 || fh < 16) return;
+  if (vs_of != v || vs_dur != d) { vs_of = v; vs_dur = d; memset(vs_have, 0, sizeof vs_have); }
+  if (frame_no - vs_seek_at < 14 || lv_video_buffering(v)) return; // (just moved: the frame may still be the one before)
+  uint64_t q = lv_video_pos(v);
+  int j = (int)(q * VS_N / d);
+  if (j < 0 || j >= VS_N || vs_have[j]) return;
+  uint64_t mid = d * (2 * j + 1) / (2 * VS_N);
+  if ((q > mid ? q - mid : mid - q) > d / (VS_N * 3)) return; // (near the slot's middle only)
+  if (!vs_tex[j] && !(vs_tex[j] = tex_new(VS_W, VS_H))) return;
+  const SceGxmTexture *g = &t->gxm_tex;
+  const unsigned char *src = sceGxmTextureGetData(g);
+  unsigned tw = sceGxmTextureGetWidth(g), th = sceGxmTextureGetHeight(g);
+  SceGxmTextureFormat fmt = sceGxmTextureGetFormat(g);
+  if (!src || tw < 16 || th < 16) return;
+  if ((unsigned)fw > tw) fw = tw;
+  if ((unsigned)fh > th) fh = th;
+  uint32_t *dst = vita2d_texture_get_datap(vs_tex[j]);
+  unsigned dstr = vita2d_texture_get_stride(vs_tex[j]) / 4;
+  if (!dst) return;
+  // (the frame fitted into the slot, cut at the sides or the top and bottom, as a cover)
+  float sc = fmaxf((float)VS_W / fw, (float)VS_H / fh), ox = (fw - VS_W / sc) / 2, oy = (fh - VS_H / sc) / 2;
+  if (fmt == SCE_GXM_TEXTURE_FORMAT_A8B8G8R8) {
+    unsigned stride = sceGxmTextureGetType(g) == SCE_GXM_TEXTURE_LINEAR_STRIDED ? sceGxmTextureGetStride(g) : ((tw + 7) & ~7u) * 4;
+    for (int y = 0; y < VS_H; y++) {
+      unsigned sy = (unsigned)(oy + (y + 0.5f) / sc); if (sy >= (unsigned)fh) sy = fh - 1;
+      const uint32_t *row = (const uint32_t *)(src + (size_t)sy * stride);
+      for (int x = 0; x < VS_W; x++) { unsigned sx = (unsigned)(ox + (x + 0.5f) / sc); if (sx >= (unsigned)fw) sx = fw - 1; dst[y * dstr + x] = row[sx] | 0xFF000000u; }
+    }
+  } else if (fmt == SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC1) {
+    // (Y a byte a pixel, then V and U together at half the size each way; every read kept inside the
+    //  smallest the frame can be, whatever its rows' real length)
+    size_t stride = (tw + 15) & ~15u, lim = (size_t)tw * th * 3 / 2;
+    for (int y = 0; y < VS_H; y++) {
+      unsigned sy = (unsigned)(oy + (y + 0.5f) / sc); if (sy >= (unsigned)fh) sy = fh - 1;
+      for (int x = 0; x < VS_W; x++) {
+        unsigned sx = (unsigned)(ox + (x + 0.5f) / sc); if (sx >= (unsigned)fw) sx = fw - 1;
+        size_t yi = (size_t)sy * stride + sx, ci = stride * th + (size_t)(sy / 2) * stride + (sx & ~1u);
+        if (yi >= lim || ci + 1 >= lim) { dst[y * dstr + x] = 0xFF000000u; continue; }
+        int Y = src[yi] - 16, V = src[ci] - 128, U = src[ci + 1] - 128;
+        int r = (298 * Y + 409 * V + 128) >> 8, gg = (298 * Y - 100 * U - 208 * V + 128) >> 8, b = (298 * Y + 516 * U + 128) >> 8;
+        r = r < 0 ? 0 : r > 255 ? 255 : r; gg = gg < 0 ? 0 : gg > 255 ? 255 : gg; b = b < 0 ? 0 : b > 255 ? 255 : b;
+        dst[y * dstr + x] = 0xFF000000u | (unsigned)b << 16 | (unsigned)gg << 8 | (unsigned)r;
+      }
+    }
+  } else return; // (another kind of frame: its slot stays a blank)
+  vs_have[j] = 1;
+}
+// The strip, centred over the bar at y; the slot under the drag lit
+static void vs_draw(const LvVideo *v, float y, float f, int a) {
+  uint64_t d = lv_video_duration(v);
+  if (vs_of != v || vs_dur != d) { vs_of = v; vs_dur = d; memset(vs_have, 0, sizeof vs_have); }
+  const int gap = 6, tot = VS_N * VS_W + (VS_N - 1) * gap;
+  float x0 = (W - tot) / 2.0f;
+  int cur = (int)(f * VS_N); if (cur >= VS_N) cur = VS_N - 1;
+  rrect_round(x0 - 8, y - 8, tot + 16, VS_H + 16, 16, RGBA(0, 0, 0, 110 * a / 255));
+  for (int j = 0; j < VS_N; j++) {
+    float x = x0 + j * (VS_W + gap);
+    if (j == cur) rrect_round(x - 3, y - 3, VS_W + 6, VS_H + 6, 10, with_alpha(ACC, a));
+    if (vs_have[j] && vs_tex[j]) vita2d_draw_texture_tint(vs_tex[j], x, y, RGBA(255, 255, 255, j == cur ? a : a * 170 / 255));
+    else {
+      rrect_round(x, y, VS_W, VS_H, 8, with_alpha(SURF2, a * 200 / 255));
+      char tl[16]; fmt_time(d * (2 * j + 1) / (2 * VS_N), tl, sizeof tl);
+      text_center((int)(x + VS_W / 2), (int)(y + VS_H / 2 + 5), with_alpha(FAINT, a), 12, tl);
+    }
+  }
+}
 // (sound for a while and still no picture: its picture is in a format the Vita's player can't show)
 static void no_picture_note(const LvVideo *v) {
   if (lv_video_pos(v) < 4000 || lv_video_paused(v)) return;
@@ -5433,8 +5514,12 @@ static void vctl_draw(const LvVideo *v, int a, float have) {
   //  now and then while dragging (twice a second, and only for a real change), not every frame)
   if (vc_scrub && d) {
     static unsigned seek_at; static float seek_f = -1;
-    if (frame_no - seek_at > 30 && fabsf(vc_scrub_f - seek_f) * d > 2000) { seek_at = frame_no; seek_f = vc_scrub_f; lv_video_seek((LvVideo *)v, (int64_t)(d * vc_scrub_f)); }
-    float pw = 192, ph = 108, pcx = fminf(W - 20 - pw / 2, fmaxf(20 + pw / 2, bx + bw * vc_scrub_f)), py = VC_BAR_Y - VC_BAND - ph;
+    if (frame_no - seek_at > 30 && fabsf(vc_scrub_f - seek_f) * d > 2000) { seek_at = vs_seek_at = frame_no; seek_f = vc_scrub_f; lv_video_seek((LvVideo *)v, (int64_t)(d * vc_scrub_f)); }
+    // (the strip of frames along the video just over the bar; the picture of where it is above that)
+    int strip = d >= 4000 && v == vs_of;
+    float sy0 = VC_BAR_Y - VC_BAND - VS_H - 6;
+    if (strip) vs_draw(v, sy0, vc_scrub_f, a);
+    float pw = 192, ph = 108, pcx = fminf(W - 20 - pw / 2, fmaxf(20 + pw / 2, bx + bw * vc_scrub_f)), py = (strip ? sy0 - 14 : VC_BAR_Y - VC_BAND) - ph;
     rrect_round(pcx - pw / 2 - 3, py - 3 + 4, pw + 6, ph + 6, 14, RGBA(0, 0, 0, 120));
     rrect_round(pcx - pw / 2 - 3, py - 3, pw + 6, ph + 6, 14, with_alpha(TEXT, a));
     rrect_round(pcx - pw / 2, py, pw, ph, 11, RGBA(0, 0, 0, 255));
@@ -5451,7 +5536,7 @@ static void vctl_draw(const LvVideo *v, int a, float have) {
   }
   // (dragging the bar: the place follows the finger; let go, it plays from there)
   if (in.touching && in.down_y > VC_BAR_Y - VC_BAND + 8 && in.down_y < VC_BAR_Y + VC_BAND && d && !vc_in_pill(in.down_x, in.down_y)) { vc_scrub = 1; vc_scrub_f = fminf(1, fmaxf(0, (in.tx - bx) / bw)); }
-  else if (vc_scrub) { vc_scrub = 0; lv_video_seek((LvVideo *)v, (int64_t)(d * vc_scrub_f)); }
+  else if (vc_scrub) { vc_scrub = 0; vs_seek_at = frame_no; lv_video_seek((LvVideo *)v, (int64_t)(d * vc_scrub_f)); }
 }
 // (a touch that began on the bar or the volume while the controls show: theirs, nothing else moves)
 static int vctl_owns_touch(int shown) {
@@ -5664,7 +5749,7 @@ static void draw_viewer(void) {
     }
   }
   if (vid) { t = lv_video_frame(vid); is_frame = t != NULL; }
-  vc_frame = is_frame ? t : NULL; if (is_frame) { vc_fw = lv_video_width(vid); vc_fh = lv_video_height(vid); }
+  vc_frame = is_frame ? t : NULL; if (is_frame) { vc_fw = lv_video_width(vid); vc_fh = lv_video_height(vid); vs_feed(vid, t, vc_fw, vc_fh); }
   if (!t) t = big_item == shown[vk] ? big_tex : NULL;
   if (!t && xfade_wanted && big_tex && big_item >= 0 && !vid) t = big_tex;
   if (!t) t = th_now;
@@ -6426,7 +6511,7 @@ static void draw_settings(void) {
     {"Video conversion", vconv, cfg.conv ? "Big booru videos made 480p by a service for offline (your key; it sees the address) \u00b7 \u2190\u2192 Off or which \u00b7 \u2715 key \u00b7 \u25a1 remove" : "Off: \u2190\u2192 to turn it on (big booru videos made 480p by a service, for offline)"},
     {"Open another vault", "", "The vaults on the memory card"},
     {"Clear the thumbnail cache", "", "They're made again as you scroll"},
-    {"Reading comics", cfg.cmode ? "Strip" : "Pages", "Pages or a strip, portrait, page turns, direction, taps, the rear touchpad"},
+    {"Reading comics", cfg.cmode ? "Strip" : "Pages", "Pages or a strip, two pages side by side, portrait, page turns, direction, taps, the rear touchpad"},
     {"Viewing pictures and videos", vview, "Fit, fill, original size or fit width; landscape or portrait (in the full view: ↑ or the size button)"},
     {"Text size", vtext, "\u2190\u2192: smaller or bigger, everywhere"},
     {"Accent from the picture", cfg.accpic ? "On" : "Off", "The accent colour takes the picture's own, as you look through them"},
@@ -6454,7 +6539,7 @@ static void draw_settings(void) {
   changed[ST_PIN] = pin.on && !decoy_session; changed[ST_DECOY] = pin.decoy_hash[0] && !decoy_session; changed[ST_COVER] = cfg.hide != 0;
   changed[ST_TLOCK] = (cfg.tlock & 3) != 0; changed[ST_THEME] = cfg.theme != 0; changed[ST_BGS] = cfg.bgstyle != 0;
   changed[ST_SNDPACK] = cfg.sndpack != 0; changed[ST_CONV] = cfg.conv != 0;
-  changed[ST_COMICS] = cfg.cmode || cfg.corient || cfg.canim || cfg.cdir || cfg.ctap || cfg.cdbl || cfg.cback;
+  changed[ST_COMICS] = cfg.cmode || cfg.corient || cfg.canim || cfg.cdir || cfg.ctap || cfg.cdbl || cfg.cback || cfg.cspread;
   changed[ST_VIEW] = cfg.ifit || cfg.iorient || cfg.vfit || cfg.vorient; changed[ST_TEXT] = text_pct != 100;
   changed[ST_ACCPIC] = cfg.accpic != 0; changed[ST_REAR] = cfg.rear_l || cfg.rear_r; changed[ST_AUTOROT] = cfg.autorot != 0;
   changed[ST_DECOR] = cfg.nodecor != 0; changed[ST_OTAGS] = cfg.notags != 0; changed[ST_SAVEQ] = cfg.wfull != 0; changed[ST_ECO] = cfg.eco != 0;
@@ -6971,11 +7056,12 @@ static void draw_onboarding(void) {
     {{"photos", "Pictures, videos and comics, kept in a folder on the memory card"},
      {"refresh", "The same vault as on the PC and the phones: it moves between them as it is"},
      {"lock", "A PIN can lock it, and a decoy PIN opens a harmless one"},
-     {"chev_r", "Next, pick a vault or start a new one"}, {NULL, NULL}},
+     {"calc", "Panic: three fingers or SELECT, and a calculator covers it at once"},
+     {"chev_r", "Next, pick a vault or start a new one"}},
     {{"swipe", "Swipe across: the next one. Swipe down: close it"},
      {"zoom", "Pinch the Library: bigger or smaller cards"},
      {"tap", "Double tap a video's side: ten seconds back or on"},
-     {"eye_off", "Three fingers, or SELECT: the calculator covers it"},
+     {"eye_off", "Panic: three fingers, or SELECT: the calculator covers it"},
      {"touchpad", "Hold L and R: touch lock"}},
     {{"wifi", "Settings · Wi-Fi transfer shows an address"},
      {"compass", "Open it in a browser on the same Wi-Fi"},
@@ -7045,9 +7131,9 @@ static void draw_onboarding(void) {
     rrect_round(tx, sy + 118, 8 + 52 * e2, 4, 2, with_alpha(ACC, (int)(a * e2))); // (the stroke under it, drawn out)
     if (k < NP - 1) {
       for (int m = 0; m < 5 && LINES[k][m].icon; m++) {
-        float e = OB_IN(10 + m * 5), ry = sy + 146 + m * (k == 1 ? 48 : 58);
-        int la = (int)(a * fminf(1, e * 1.3f));
         int nl = 0; while (nl < 5 && LINES[k][nl].icon) nl++;
+        float e = OB_IN(10 + m * 5), ry = sy + 146 + m * (nl == 5 ? 48 : 58);
+        int la = (int)(a * fminf(1, e * 1.3f));
         float hl = fmodf((frame_no - page_at) / 70.0f, (float)nl + 1.5f) - m; // (each line in turn, gently lit)
         if (k == cur && hl > 0 && hl < 1 && age > 60) {
           float g = sinf(hl * 3.14159f);

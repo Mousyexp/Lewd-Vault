@@ -53,7 +53,9 @@ static int mg_chapters(int src) { return src == MS_MANGADEX || (LV_MSRC[src].fam
 static int mg_src_now(void) { return mg.src; }
 
 // ---------- the worker ----------
-enum { MJ_NONE, MJ_LIST, MJ_COVER, MJ_BIGCOVER, MJ_CHAPTERS, MJ_PAGES, MJ_PAGE };
+enum { MJ_NONE, MJ_LIST, MJ_COVER, MJ_BIGCOVER, MJ_CHAPTERS, MJ_PAGES, MJ_PAGE, MJ_PCOVER };
+#define PC_W 100 // (the Continue row's covers)
+#define PC_H 142
 typedef struct { int kind, a, b, gen, src; char url[600]; } MJob;
 static MJob mjobs[32];
 static int nmjobs;
@@ -76,6 +78,34 @@ static void mg_push(int kind, int a, int b, const char *url) {
   }
   pthread_cond_signal(&mgcv);
   pthread_mutex_unlock(&mgmx);
+}
+// ---------- the Continue row's covers: a few kept by their address (the books may be from any source) ----------
+enum { PC_N = 8 };
+static struct { char url[400]; vita2d_texture *t; int state, gen; unsigned used, asked; } pcov[PC_N]; // (state: 0, 1 asked, 2 here, 3 failed)
+static int pc_hash(const char *s) { unsigned h = 2166136261u; while (*s) { h ^= (unsigned char)*s++; h *= 16777619u; } return (int)(h & 0x7FFFFFFF); }
+static void mg_push(int kind, int a, int b, const char *url);
+static vita2d_texture *pcov_get(const char *url) {
+  if (!url || !url[0]) return NULL;
+  int k = -1;
+  for (int s = 0; s < PC_N && k < 0; s++) if (pcov[s].state && !strcmp(pcov[s].url, url)) k = s;
+  if (k < 0) { // (the one used longest ago, not one being fetched)
+    for (int s = 0; s < PC_N; s++) if (!(pcov[s].state == 1 && pcov[s].gen == mg_gen) && (k < 0 || pcov[s].used < pcov[k].used)) k = s;
+    if (k < 0) return NULL;
+    release_tex(pcov[k].t); pcov[k].t = NULL;
+    snprintf(pcov[k].url, sizeof pcov[k].url, "%s", url);
+    pcov[k].state = 0;
+  }
+  pcov[k].used = frame_no;
+  // (its fetch dropped with a new list, or lost from a full queue: asked again)
+  if (pcov[k].state == 1 && (pcov[k].gen != mg_gen || frame_no - pcov[k].asked > 900)) pcov[k].state = 0;
+  if (pcov[k].state == 0) { pcov[k].state = 1; pcov[k].gen = mg_gen; pcov[k].asked = frame_no; mg_push(MJ_PCOVER, k, pc_hash(url), url); }
+  return pcov[k].state == 2 ? pcov[k].t : NULL;
+}
+static void pcov_done(int k, int hash, const LvPixels *px) {
+  if (k < 0 || k >= PC_N || pcov[k].state != 1 || pc_hash(pcov[k].url) != hash) return; // (its slot gone to another since)
+  release_tex(pcov[k].t);
+  pcov[k].t = px->rgba ? upload(px) : NULL;
+  pcov[k].state = pcov[k].t ? 2 : 3;
 }
 // (the Comics tab left: the covers waiting to be fetched dropped, asked again when it's back)
 static void mg_drop_covers(void) {
@@ -279,9 +309,9 @@ static void *mg_main(void *arg) {
         }
         if (d.n < 0) snprintf(d.err, sizeof d.err, "%s", err && err[0] ? err : "The site's answer couldn't be read");
         break;
-      case MJ_COVER: case MJ_BIGCOVER:
+      case MJ_COVER: case MJ_BIGCOVER: case MJ_PCOVER:
         if (mg_get(h, j.url, &b, &n, 4u << 20, &err) == 200)
-          decode_exact(b, n, j.kind == MJ_COVER ? MG_CW : 220, j.kind == MJ_COVER ? MG_CH : 312, &d.px);
+          decode_exact(b, n, j.kind == MJ_COVER ? MG_CW : j.kind == MJ_PCOVER ? PC_W : 220, j.kind == MJ_COVER ? MG_CH : j.kind == MJ_PCOVER ? PC_H : 312, &d.px);
         break;
       case MJ_CHAPTERS:
         if (j.src == MS_MANGADEX) {
@@ -895,6 +925,7 @@ static void mg_take(void) {
         if (d->a == mg.book && d->px.rgba) { release_tex(mg.big_cover); mg.big_cover = upload(&d->px); }
         free(d->px.rgba);
         break;
+      case MJ_PCOVER: pcov_done(d->a, d->b, &d->px); free(d->px.rgba); break;
       case MJ_CHAPTERS:
         mg.ch_loading = 0;
         if (d->a == mg.book) {
@@ -947,7 +978,7 @@ static vita2d_texture *mg_cover(int i) {
 // ---------- where each book was left: picked up again (ux0:data/LWDV00001/comic_progress.tsv) ----------
 // A line each, the most recent first: the source, the book (its address, title, cover), the chapter
 // (its address and label) and the page. Kept as reading goes, written a second after the last change.
-typedef struct { char src[32], id[200], title[160], cover[400], chid[200], chlabel[80]; int page; long long at; } Prog;
+typedef struct { char src[32], id[200], title[160], cover[400], chid[200], chlabel[80]; int page; long long at; int total; } Prog; // (total: its pages, 0 not known)
 #define PROG_MAX 60
 static Prog *prog;
 static int nprog, prog_loaded;
@@ -963,21 +994,23 @@ static void prog_load(void) {
   char line[1400];
   while (nprog < PROG_MAX && fgets(line, sizeof line, f)) {
     line[strcspn(line, "\r\n")] = 0;
-    char *c[8] = {0};
+    char *c[9] = {0};
     int k = 0;
-    for (char *p = line; k < 8; k++) { c[k] = p; p = strchr(p, '\t'); if (!p) { k++; break; } *p++ = 0; }
-    if (k < 8) continue;
+    for (char *p = line; k < 9; k++) { c[k] = p; p = strchr(p, '\t'); if (!p) { k++; break; } *p++ = 0; }
+    if (k < 8) continue; // (a ninth, the pages, is new: a line without it still read)
     Prog *g = &prog[nprog++];
     snprintf(g->src, sizeof g->src, "%s", c[0]); snprintf(g->id, sizeof g->id, "%s", c[1]); snprintf(g->title, sizeof g->title, "%s", c[2]);
     snprintf(g->cover, sizeof g->cover, "%s", c[3]); snprintf(g->chid, sizeof g->chid, "%s", c[4]); snprintf(g->chlabel, sizeof g->chlabel, "%s", c[5]);
-    g->page = atoi(c[6]); g->at = atoll(c[7]);
+    g->page = atoi(c[6]); g->at = atoll(c[7]); g->total = c[8] ? atoi(c[8]) : 0;
+    if (g->page < 0) g->page = 0;
+    if (g->total < 0 || g->total > 100000) g->total = 0;
   }
   fclose(f);
 }
 static void prog_write(void) {
   prog_dirty_at = 0;
   MemF f = {0};
-  for (int k = 0; k < nprog; k++) mf_printf(&f, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%lld\n", prog[k].src, prog[k].id, prog[k].title, prog[k].cover, prog[k].chid, prog[k].chlabel, prog[k].page, prog[k].at);
+  for (int k = 0; k < nprog; k++) mf_printf(&f, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%lld\t%d\n", prog[k].src, prog[k].id, prog[k].title, prog[k].cover, prog[k].chid, prog[k].chlabel, prog[k].page, prog[k].at, prog[k].total);
   file_save(DATA "/comic_progress.tsv", &f);
 }
 static int prog_find(const char *src, const char *id) {
@@ -999,6 +1032,7 @@ static void prog_note(void) {
   if (mg_chapters(mg.src) && mg.ch && mg.chapter < mg.nch) { prog_field(g.chid, sizeof g.chid, mg.ch[mg.chapter].id); prog_field(g.chlabel, sizeof g.chlabel, mg.ch[mg.chapter].label); }
   else { g.chid[0] = 0; g.chlabel[0] = 0; }
   g.page = mg.page; g.at = (long long)time(NULL);
+  g.total = mg.pages_total > 0 ? mg.pages_total : mg.npages;
   if (k < 0) { k = nprog < PROG_MAX ? nprog++ : PROG_MAX - 1; }
   memmove(prog + 1, prog, k * sizeof *prog); // (to the front)
   prog[0] = g;
@@ -1051,7 +1085,7 @@ static void draw_manga(void) {
   int rows = (mg.nbooks + cols - 1) / cols;
   // the Continue row: the books left part way, from any source (not while searching)
   prog_load();
-  int ncont = !mg.query[0] ? (nprog < 8 ? nprog : 8) : 0, cont_h = ncont ? 52 : 0;
+  int ncont = !mg.query[0] ? (nprog < 8 ? nprog : 8) : 0, cont_h = ncont ? PC_H + 74 : 0;
   float content = rows * (MG_CH + 52) + 20 + cont_h, view_h = H - TOP - BAR + 40;
   float max_scroll = fmaxf(0, content - view_h);
   // moving: touch, the stick, the D-pad
@@ -1098,24 +1132,44 @@ static void draw_manga(void) {
   if (mg.scroll < 0) mg.scroll = 0;
   int last = 0;
   if (ncont) {
-    float cy = TOP + 8 - mg.scroll, cx = x0;
-    if (cy > TOP - 48) {
-      text(x0, cy + 14, FAINT, 13, "Continue reading");
-      cx = x0 + text_w(13, "Continue reading") + 14;
-    }
-    for (int k = 0; k < ncont && cy > TOP - 48; k++) {
-      char l[200];
-      if (prog[k].chlabel[0]) snprintf(l, sizeof l, "%.60s \u00b7 %.30s", prog[k].title, prog[k].chlabel);
-      else snprintf(l, sizeof l, "%.60s \u00b7 page %d", prog[k].title, prog[k].page + 1);
-      int cw = text_w(14, l) + 30;
-      if (cw > 280) cw = 280;
-      if (cx + cw > W - 10) break;
-      int on = mg.sel == -1 - k;
-      if (on) glass(cx, cy, cw, 34, 0); else rrect(cx, cy, cw, 34, 12, SURF2);
-      text_fit(cx + 14, cy + 23, on ? TEXT : DIM, 14, l, cw - 24);
-      if (on) focus_ring(cx, cy, cw, 34);
-      if (hit((int)cx, (int)cy, cw, 34) && in.tap_y > TOP) { prog_open(k); return; }
-      cx += cw + 8;
+    // the books left part way: their covers, a ring in the corner for how far, the chapter or page under
+    float cy = TOP + 8 - mg.scroll;
+    if (cy + cont_h > TOP) {
+      icon_sc("book", x0 + 12, cy + 9, 0.8f, FAINT);
+      text(x0 + 26, cy + 14, FAINT, 13, "Continue reading");
+      const int step = PC_W + 14;
+      for (int k = 0; k < ncont; k++) {
+        float x = x0 + k * step, y = cy + 26;
+        if (x + PC_W > W - 4) break;
+        int on = mg.sel == -1 - k;
+        float lift = on ? 4 : 0;
+        y -= lift;
+        rrect_round(x + 2, y + 4, PC_W - 4, PC_H, 10, RGBA(0, 0, 0, 70));
+        vita2d_texture *t = pcov_get(prog[k].cover);
+        if (t) draw_cover_round(t, x, y, PC_W, PC_H, 10, RGBA(255, 255, 255, 255));
+        else { skeleton(x, y, PC_W, PC_H, 10); icon("book", x + PC_W / 2, y + PC_H / 2, FAINT); }
+        float f = prog[k].total > 0 ? fminf(1, (prog[k].page + 1) / (float)prog[k].total) : -1;
+        if (f >= 0 && !prog[k].chlabel[0]) { // (how far: a ring of dots, the share in it)
+          float rcx = x + PC_W - 18, rcy = y + PC_H - 18, rr = 11;
+          circle(rcx, rcy, rr + 4, RGBA(0, 0, 0, 160));
+          for (int d = 0; d < 32; d++) { float an = -1.5708f + d / 32.0f * 6.2832f; circle(rcx + cosf(an) * rr, rcy + sinf(an) * rr, 1.6f, d < (int)(32 * f) ? ACC : with_alpha(TEXT, 40)); }
+          char pc[8]; if (f >= 1) snprintf(pc, sizeof pc, "\u2713"); else snprintf(pc, sizeof pc, "%d", (int)(f * 100));
+          text_center((int)rcx, (int)rcy + 4, TEXT, f >= 1 ? 12 : 9, pc);
+        } else { // (a chapter's: its page, small, in a dark capsule)
+          char pc[16]; snprintf(pc, sizeof pc, "p. %d", prog[k].page + 1);
+          int pw = text_w(11, pc) + 14;
+          rrect_round(x + PC_W - pw - 6, y + PC_H - 26, pw, 20, 10, RGBA(0, 0, 0, 170));
+          text(x + PC_W - pw + 1, y + PC_H - 12, TEXT, 11, pc);
+        }
+        text_fit((int)x, (int)(y + PC_H + 18), on ? TEXT : DIM, 13, prog[k].title, PC_W);
+        char sub[96];
+        if (prog[k].chlabel[0]) snprintf(sub, sizeof sub, "%s", prog[k].chlabel);
+        else if (prog[k].total > 0) snprintf(sub, sizeof sub, "Page %d of %d", prog[k].page + 1, prog[k].total);
+        else snprintf(sub, sizeof sub, "Page %d", prog[k].page + 1);
+        text_fit((int)x, (int)(y + PC_H + 34), FAINT, 11, sub, PC_W);
+        if (on) focus_ring(x, y, PC_W, PC_H);
+        if (hit((int)x, (int)y, PC_W, PC_H + 40) && in.tap_y > TOP) { prog_open(k); return; }
+      }
     }
   }
   for (int i = 0; i < mg.nbooks; i++) {
@@ -1367,6 +1421,14 @@ static void mg_turn(int d) {
   else if (d == -1) { // (the one before: what was shown is now the next, nothing thrown away)
     release_tex(mg.ptex[2]); mg.ptex[2] = mg.ptex[1]; mg.ptex[1] = mg.ptex[0]; mg.ptex[0] = NULL;
     mg.ptex_page[2] = mg.ptex_page[1]; mg.ptex_page[1] = mg.ptex_page[0]; mg.ptex_page[0] = -1;
+  }
+  else if (d == 2) { // (two pages side by side: the third kept is now the first)
+    release_tex(mg.ptex[0]); release_tex(mg.ptex[1]); mg.ptex[0] = mg.ptex[2]; mg.ptex[1] = mg.ptex[2] = NULL;
+    mg.ptex_page[0] = mg.ptex_page[2]; mg.ptex_page[1] = mg.ptex_page[2] = -1;
+  }
+  else if (d == -2) { // (back a spread: what was shown is now the third)
+    release_tex(mg.ptex[1]); release_tex(mg.ptex[2]); mg.ptex[2] = mg.ptex[0]; mg.ptex[0] = mg.ptex[1] = NULL;
+    mg.ptex_page[2] = mg.ptex_page[0]; mg.ptex_page[0] = mg.ptex_page[1] = -1;
   }
   else { for (int k = 0; k < 3; k++) { release_tex(mg.ptex[k]); mg.ptex[k] = NULL; mg.ptex_page[k] = -1; } }
   mg.page = np;

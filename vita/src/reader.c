@@ -29,21 +29,23 @@ static const char *const RD_DIR[] = {"Left to right", "Right to left (manga)"};
 static const char *const RD_TAP[] = {"Sides turn pages", "Anywhere: the next", "Only the controls"};
 static const char *const RD_DBL[] = {"Zoom", "Nothing", "Fit width"};
 static const char *const RD_BACK[] = {"Swipe turns pages", "Nothing"};
-enum { RO_MODE, RO_ORIENT, RO_ANIM, RO_DIR, RO_TAP, RO_DBL, RO_BACK, RO_DIM, RO_WARM, RO_N };
-static const char *const RO_ICON[RO_N] = {"pages", "rotate", "swipe", "direction", "tap", "zoom", "touchpad", "eye", "flame"};
-static const char *const RO_NAME[RO_N] = {"Reading", "Orientation", "Page turn", "Direction", "Taps", "Double tap", "Rear touchpad", "Dimmer", "Warmth (for the night)"};
+static const char *const RD_SPREAD[] = {"Off", "On", "On, cover alone"};
+enum { RO_MODE, RO_SPREAD, RO_ORIENT, RO_ANIM, RO_DIR, RO_TAP, RO_DBL, RO_BACK, RO_DIM, RO_WARM, RO_N };
+static const char *const RO_ICON[RO_N] = {"pages", "book", "rotate", "swipe", "direction", "tap", "zoom", "touchpad", "eye", "flame"};
+static const char *const RO_NAME[RO_N] = {"Reading", "Two pages (landscape)", "Orientation", "Page turn", "Direction", "Taps", "Double tap", "Rear touchpad", "Dimmer", "Warmth (for the night)"};
 static int *ro_val(int k) {
   switch (k) {
     case RO_MODE: return &cfg.cmode; case RO_ORIENT: return &cfg.corient; case RO_ANIM: return &cfg.canim;
-    case RO_DIR: return &cfg.cdir; case RO_TAP: return &cfg.ctap; case RO_DBL: return &cfg.cdbl; case RO_DIM: return &cfg.rdim; case RO_WARM: return &cfg.rwarm; default: return &cfg.cback;
+    case RO_DIR: return &cfg.cdir; case RO_TAP: return &cfg.ctap; case RO_DBL: return &cfg.cdbl; case RO_DIM: return &cfg.rdim; case RO_WARM: return &cfg.rwarm;
+    case RO_SPREAD: return &cfg.cspread; default: return &cfg.cback;
   }
 }
-static int ro_count(int k) { static const int N[RO_N] = {2, 2, 4, 2, 3, 3, 2, 7, 6}; return N[k]; } // (dimmer: off, 10..60 %; warmth: off, 20..100 %)
+static int ro_count(int k) { static const int N[RO_N] = {2, 3, 2, 4, 2, 3, 3, 2, 7, 6}; return N[k]; } // (dimmer: off, 10..60 %; warmth: off, 20..100 %)
 static const char *ro_text(int k) {
   int v = *ro_val(k);
   switch (k) {
     case RO_MODE: return RD_MODE[v]; case RO_ORIENT: return RD_ORIENT[v]; case RO_ANIM: return RD_ANIM[v];
-    case RO_DIR: return RD_DIR[v]; case RO_TAP: return RD_TAP[v]; case RO_DBL: return RD_DBL[v];
+    case RO_DIR: return RD_DIR[v]; case RO_TAP: return RD_TAP[v]; case RO_DBL: return RD_DBL[v]; case RO_SPREAD: return RD_SPREAD[v];
     case RO_DIM: case RO_WARM: { static char b[16]; if (!v) return "Off"; snprintf(b, sizeof b, "%d%%", v * (k == RO_DIM ? 10 : 20)); return b; }
     default: return RD_BACK[v];
   }
@@ -53,14 +55,14 @@ static const char *ro_text(int k) {
 static int ro_open, ro_sel;
 static void draw_reading_options(void) {
   vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, 160));
-  const int w = 560, rh = 48, x = (W - w) / 2, y = 14, h = RO_N * rh + 66;
+  const int w = 560, rh = 46, x = (W - w) / 2, y = 4, h = RO_N * rh + 66;
   rrect(x, y, w, h, 22, SURF);
   icon("book", x + 30, y + 30, ACC);
   text(x + 50, y + 37, TEXT, 20, "Reading comics");
   text(x + w - 24 - text_w(13, "←→ change  ·  ○ done"), y + 36, FAINT, 13, "←→ change  ·  ○ done");
   int d = 0;
   for (int k = 0; k < RO_N; k++) {
-    int ry = y + 58 + k * rh, on = k == ro_sel;
+    int ry = y + 56 + k * rh, on = k == ro_sel;
     if (on) rrect(x + 10, ry, w - 20, rh - 6, 14, SURF2);
     int cy = ry + (rh - 6) / 2;
     rrect(x + 22, cy - 16, 32, 32, 10, with_alpha(ACC, on ? 255 : 45));
@@ -117,8 +119,24 @@ static float rd_len(ComicSrc *s, int k) {
   return rd_rw() * a;
 }
 static void rd_go(ComicSrc *s, int k) { s->go(k); s->cur = s->now(); }
+// ----- two pages side by side (landscape, pages one at a time, not zoomed) -----
+static int rd_spread_on(ComicSrc *s) { return cfg.cspread && !rd_portrait() && cfg.cmode == 0 && !s->strip && rd.zoom < 1.01f && s->n > 1; }
+static int rd_wide(ComicSrc *s, int k) { // (a page wider than tall, a scan of two: shown alone)
+  vita2d_texture *t = s->tex(k);
+  float a = t ? vita2d_texture_get_height(t) / fmaxf(1, vita2d_texture_get_width(t)) : s->aspect(k);
+  return a > 0 && a < 0.9f;
+}
+// (how many show from page k: two, or one for the cover (when alone), the last, or a wide page)
+static int rd_pair(ComicSrc *s, int k) {
+  if (k < 0 || k + 1 >= s->n || (cfg.cspread == 2 && k == 0)) return 1;
+  return rd_wide(s, k) || rd_wide(s, k + 1) ? 1 : 2;
+}
 static void rd_turn(ComicSrc *s, int dir) { // (dir: +1 the next page, -1 the one before)
   int k = s->cur + dir, was = s->cur;
+  if (rd_spread_on(s)) { // (a spread at a time: on past both, or back by the one before's size)
+    if (dir > 0) k = s->cur + rd_pair(s, s->cur);
+    else { k = s->cur - 2; if (k < 0 || rd_pair(s, k) < 2) k = s->cur - 1; if (k < 0) k = -1; }
+  }
   rd_go(s, k); // (past the ends, the source may go on to another chapter)
   if (s->cur == was) return;
   rd.anim_from = was; rd.anim_dir = dir; rd.anim_at = frame_no;
@@ -294,7 +312,24 @@ static int comic_reader(ComicSrc *s) {
         else rd_draw(o, ox, oy, dw, dh, (int)(255 * (1 - e)));
       }
     }
-    if (t) {
+    int spread = t && rd_spread_on(s) && rd_pair(s, s->cur) == 2;
+    if (spread) {
+      // two pages meeting at the middle, each fitted into its half (right to left: the first at the right)
+      float sx = rd.swipe, alpha_f = 1, half = RW / 2 - 2;
+      if (rd.anim_at) { if (cfg.canim == 0) sx += side * RW * (1 - e); else alpha_f = e; }
+      for (int p = 0; p < 2; p++) {
+        int k = s->cur + p, right = rtl ? p == 0 : p == 1;
+        vita2d_texture *pt = s->tex(k);
+        float a = pt ? vita2d_texture_get_height(pt) / fmaxf(1, vita2d_texture_get_width(pt)) : s->aspect(k);
+        if (a < 0.2f || a > 30) a = 1.45f;
+        float sc = fminf(half, RH / a), dw = sc, dh = sc * a;
+        float x = (right ? RW / 2 + 2 : RW / 2 - 2 - dw) + sx, y = (RH - dh) / 2;
+        if (pt) rd_draw(pt, x, y, dw, dh, (int)(255 * alpha_f));
+        else { rrect(x, y, dw, dh, 8, RGBA(30, 26, 32, (int)(255 * alpha_f))); spinner(x + dw / 2, y + dh / 2, 14); }
+      }
+      vita2d_draw_rectangle(RW / 2 - 1 + sx, 0, 2, RH, RGBA(0, 0, 0, 120)); // (the fold)
+      rd.fitw = 1;
+    } else if (t) {
       float tw = vita2d_texture_get_width(t), th = vita2d_texture_get_height(t);
       int tall = th > tw * 2.2f;
       float fit = tall ? RW / tw : fminf(RW / tw, RH / th);
@@ -376,7 +411,8 @@ static int comic_reader(ComicSrc *s) {
     icon("back", 34, 30, with_alpha(TEXT, a));
     if (hit(8, 4, 56, 52)) { sfx(SFX_BACK); s->close(); return 1; }
     char pn[64];
-    snprintf(pn, sizeof pn, "%d / %d", s->cur + 1, s->n);
+    if (rd_spread_on(s) && rd_pair(s, s->cur) == 2) snprintf(pn, sizeof pn, "%d-%d / %d", s->cur + 1, s->cur + 2, s->n);
+    else snprintf(pn, sizeof pn, "%d / %d", s->cur + 1, s->n);
     text_fit(70, 36, with_alpha(TEXT, a), 16, s->title ? s->title : "", W - 360);
     text_center(W - 170, 36, with_alpha(DIM, a), 15, pn);
     rrect(W - 112, 10, 100, 40, 20, RGBA(0, 0, 0, a / 2));
@@ -386,7 +422,8 @@ static int comic_reader(ComicSrc *s) {
   } else {
     // (just the page, faint, at the foot)
     char pn[32];
-    snprintf(pn, sizeof pn, "%d / %d", s->cur + 1, s->n);
+    if (rd_spread_on(s) && rd_pair(s, s->cur) == 2) snprintf(pn, sizeof pn, "%d-%d / %d", s->cur + 1, s->cur + 2, s->n);
+    else snprintf(pn, sizeof pn, "%d / %d", s->cur + 1, s->n);
     int pw = text_w(13, pn) + 20;
     rrect(W / 2 - pw / 2, H - 28, pw, 22, 11, RGBA(0, 0, 0, 140));
     text_center(W / 2, H - 12, DIM, 13, pn);
@@ -453,7 +490,7 @@ static void draw_lib_comic(void) {
   lc_take();
   // the pictures wanted: this page, then the next ones (two in a strip), one at a time
   if (lc_asked < 0) {
-    for (int d = 0; d <= (cfg.cmode == 1 ? 2 : 1); d++) {
+    for (int d = 0; d <= (cfg.cmode == 1 || (cfg.cspread && !rd_portrait()) ? 2 : 1); d++) { // (two pages side by side: the next spread's first too)
       int k = vk + d;
       if (k >= nshown) break;
       if (!lc_find(shown[k])) { ask_big(shown[k]); lc_asked = shown[k]; lc_asked_gen = big_gen; lc_asked_at = frame_no; break; }
