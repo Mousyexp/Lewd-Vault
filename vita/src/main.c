@@ -6473,8 +6473,12 @@ int main(void) {
     conv_take();
     favs_drive_take();
     if (frame_no % 30 == 0 && screen != S_WEBVIEW) plain_wipe_try();
-    if (refilter_wanted && loaded_vault) {
+    // (filtered and sorted again: at once where the Library shows; elsewhere, a chapter or a Wi-Fi batch
+    //  coming in, at most every 3/4 s: a big vault's sort isn't done frame after frame)
+    static unsigned refilter_last;
+    if (refilter_wanted && loaded_vault && (screen == S_LIBRARY || screen == S_VIEWER || frame_no - refilter_last >= 45)) {
       refilter_wanted = 0;
+      refilter_last = frame_no;
       int keep = sel >= 0 && sel < nshown ? shown[sel] : -1; // (the card chosen stays chosen)
       int keep_v = vk >= 0 && vk < nshown ? shown[vk] : -1;  // (and the one open in the full view)
       refilter();
