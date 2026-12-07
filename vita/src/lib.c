@@ -982,7 +982,12 @@ static void library_shrank(void) {
   big_ask.item = -1;
   for (int i = 0; i <= vault.n; i++) { tstate[i] = 0; slot_of[i] = -1; }
   for (int k = 0; k < SLOTS; k++) { slots[k].tex = NULL; slots[k].item = -1; slots[k].used = 0; }
+  big_pref_item = -1;
   pthread_mutex_unlock(&mx);
+  // (the full view's pictures are kept by number, and the numbers after a deleted one moved down: a
+  //  kept one would show for the item that took its place)
+  for (int c = 0; c < 2; c++) { release_tex(bigc_tex[c]); bigc_tex[c] = NULL; bigc_item[c] = -1; }
+  release_tex(big_tex); big_tex = NULL; big_item = -1; big_hi_item = -1;
   if (picked) memset(picked, 0, vault.n + 1);
   npicked = 0;
   lib_after_change();

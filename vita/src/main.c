@@ -1995,6 +1995,7 @@ static int index_save_async(void) {
   return 0;
 }
 
+static unsigned char *picked; static int npicked, selecting; // (lib.c's: tentative definitions)
 static void close_vault(void) {
   if (!loaded_vault) return;
   pthread_mutex_lock(&mx);
@@ -2009,6 +2010,7 @@ static void close_vault(void) {
   loaded_vault = 0;
   lv_vault_free(&vault);
   pthread_mutex_unlock(&vmx);
+  free(picked); picked = NULL; npicked = 0; selecting = 0; // (sized for this vault: the next may be bigger)
 }
 static int decoy_session; // (opened with the decoy PIN: nothing about the lock, or which vault, changes)
 static int is_drive_vault(const char *root); // (livearea.c)
