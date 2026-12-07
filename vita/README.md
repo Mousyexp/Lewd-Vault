@@ -439,7 +439,8 @@ libjpeg keeps for the whole picture, are held compressed in RAM by our own backi
 instead of ~50), a WebP a few bands per pass, a PNG in one pass (`lv_decode_bands` in `src/image.c`).
 
 The drawing thread has the first CPU core to itself (every worker is pinned to the other two), the
-clocks are at their highest (444 / 222 / 222 / 166 MHz), and the network starts on a thread of its
+clocks are set at launch to the highest a game is given (CPU 444, bus 222, GPU 222, GPU crossbar
+166 MHz; not overclocked), and the network starts on a thread of its
 own at launch. Anything that takes a while shows a loading circle. Nothing slow happens on the
 drawing thread: `index.csv` and `views.csv` are written by a writer
 thread (for `index.csv` the drawing thread only takes a pointer to each row, the writer makes the
@@ -463,8 +464,12 @@ the compiler inlines across them); textures are only freed after the frame that 
 **Light on the battery.** Nothing runs in the background that the app doesn't need: no logs, trails
 or watchers in the app (those are the test kit's). With nothing pressed, touched, moving or playing
 for two seconds, a frame is drawn every other beat (half the drawing), and every beat again the
-moment anything moves. On the battery at 15% or less that comes sooner and nothing is fetched
-ahead. A window opened again over the same screen reuses its blur.
+moment anything moves. A window opened again over the same screen reuses its blur.
+
+**Battery low.** The first time the battery is at 15% or less and not charging (looked at every ten
+seconds), a glass card says so, with a little battery and the percentage. It goes after seven
+seconds or with a tap, ✕ or ○, and doesn't come back in that run. Nothing else changes: the app
+runs just as fast.
 
 ## On a real Vita
 

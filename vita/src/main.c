@@ -507,11 +507,10 @@ static unsigned frame_no;
 // below), nothing is fetched ahead and the screen shown keeps only what it draws.
 static unsigned lean_until;
 static int lean(void) { return (int)(lean_until - frame_no) > 0; }
-static int batt_low; // (on the battery, 15% or less: nothing fetched ahead, and idle frames come sooner)
 // Whether a picture may be fetched ahead (one that may never be looked at): not while lean, and only
 // with room to spare in the heap and in video memory (where it's kept, up to twice the screen).
 static int ahead_ok(void) {
-  if (lean() || batt_low || !heap_room(8u << 20)) return 0;
+  if (lean() || !heap_room(8u << 20)) return 0;
   int fu = 0, fc = 0;
   return mem_free(&fu, &fc) != 0 || (size_t)fc >= RESERVE_CDRAM + (16u << 20) || (size_t)fu >= RESERVE_USER + (24u << 20);
 }
@@ -2021,6 +2020,59 @@ static int nfound, pick_sel;
 static char message[256];
 static unsigned message_until;
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = frame_no + 150; }
+
+// ---------- the battery low: a card that says so, once a run ----------
+// (looked at every ten seconds; the first time it's 15% or less and not charging, a glass card drops in
+//  over the screen. It never comes back in that run, and it changes nothing: the app runs as it did)
+static unsigned mix_col(unsigned a, unsigned b, float t);
+static unsigned batt_at; // (the frame the card came; 0: not up)
+static int batt_done;    // (it has been shown: never again this run)
+static float batt_t;     // (0..1: how far in it is, eased)
+static int batt_pc;
+static void batt_watch(void) {
+  if (!batt_done && frame_no % 600 == 300) {
+    int pc = scePowerGetBatteryLifePercent();
+    if (pc >= 0 && pc <= 15 && !scePowerIsBatteryCharging() && screen != S_COVER && screen != S_CALC) {
+      batt_done = 1; batt_at = frame_no; batt_pc = pc; sfx(SFX_TICK);
+    }
+  }
+  if (!batt_at) return;
+  int up = frame_no - batt_at < 420; // (seven seconds, then it goes by itself)
+  if (screen == S_COVER || screen == S_CALC) up = 0;
+  if (up && frame_no - batt_at > 12 && (in.tap || (in.pressed & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)))) up = 0;
+  if (up) { in.pressed &= ~(SCE_CTRL_CROSS | SCE_CTRL_CIRCLE); in.tap = 0; } // (the tap that puts it away does nothing under it)
+  else if (frame_no - batt_at < 420 && (in.tap || in.pressed)) { in.tap = 0; in.pressed = 0; }
+  batt_t += ((up ? 1.0f : 0.0f) - batt_t) * fminf(1, 0.18f * ft);
+  if (!up && batt_t < 0.01f) { batt_at = 0; batt_t = 0; }
+  else if (!up && frame_no - batt_at < 420) batt_at = frame_no - 420; // (going: the timer done, so it isn't held)
+}
+static void batt_draw(void) {
+  if (!batt_at || batt_t <= 0.01f) return;
+  float e = 1 - (1 - batt_t) * (1 - batt_t);
+  int a = (int)(255 * e);
+  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, a / 3)); // (the screen behind dimmed a little)
+  float bw = 400, bh = 168, bx = W / 2 - bw / 2, by = H / 2 - bh / 2 + (1 - e) * 26;
+  unsigned warm = RGBA(0xff, 0x8a, 0x5c, 255);
+  rrect_round(bx, by + 5, bw, bh, 26, RGBA(0, 0, 0, a / 3));
+  rrect_round(bx, by, bw, bh, 26, with_alpha(mix_col(SURF2, RGBA(0, 0, 0, 255), 0.35f), a * 240 / 255));
+  rrect_round(bx + 1, by, bw - 2, bh, 26, with_alpha(TEXT, a / 9));
+  rrect_round(bx + 2, by + 1, bw - 4, bh - 2, 25, with_alpha(mix_col(SURF2, ACC, 0.18f), a * 240 / 255));
+  rrect_round(bx + 10, by + 3, bw - 20, 38, 19, with_alpha(TEXT, a / 18)); // (the glass's shine)
+  // (a little battery, its last sliver of charge breathing)
+  float ix = W / 2 - 24, iy = by + 26;
+  rrect_round(ix, iy, 44, 22, 6, with_alpha(TEXT, a * 200 / 255));
+  rrect_round(ix + 2, iy + 2, 40, 18, 5, with_alpha(mix_col(SURF2, RGBA(0, 0, 0, 255), 0.35f), a));
+  rrect_round(ix + 45, iy + 7, 4, 8, 2, with_alpha(TEXT, a * 200 / 255));
+  float br = 0.6f + 0.4f * sinf(frame_no * 0.09f);
+  rrect_round(ix + 5, iy + 5, 9, 12, 3, with_alpha(warm, (int)(a * br)));
+  char t[48];
+  snprintf(t, sizeof t, "Battery low \u00b7 %d%%", batt_pc);
+  text_center(W / 2, (int)(by + 84), with_alpha(TEXT, a), 22, t);
+  text_center(W / 2, (int)(by + 114), with_alpha(mix_col(TEXT, SURF2, 0.35f), a), 16, "Plug the Vita in soon to keep going.");
+  // (the time it stays, a thin accent line running down)
+  float left = 1 - fminf(1, (frame_no - batt_at) / 420.0f);
+  if (left > 0) rrect_round(bx + 40, by + bh - 22, (bw - 80) * left, 4, 2, with_alpha(ACC, a * 200 / 255));
+}
 // (the small buttons' pop: further down, with the icons they're used on)
 static float pop_sc_at(unsigned at);
 static float pop_sc(int id);
@@ -6616,6 +6668,12 @@ int main(void) {
   memset(&ip, 0, sizeof ip);
   memset(&bp, 0, sizeof bp);
   sceAppUtilInit(&ip, &bp);
+  // (the clocks at the highest a game is given, the same any game can ask for: the CPU 444 MHz, the bus
+  //  and GPU 222, the GPU's crossbar 166. Not overclocked: these are the system's own top steps)
+  scePowerSetArmClockFrequency(444);
+  scePowerSetBusClockFrequency(222);
+  scePowerSetGpuClockFrequency(222);
+  scePowerSetGpuXbarClockFrequency(166);
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
@@ -6721,6 +6779,7 @@ int main(void) {
     rear_apply(); // (the rear touchpad: what each half does)
     PT("read_input");
     if (frame_no < splash_until) { in.pressed = 0; in.tap = 0; in.touching = 0; } // (nothing happens under the loading screen)
+    batt_watch(); // (the battery low for the first time: a card saying so, once; a tap or a button puts it away)
     // (under the loading screen, a size a frame: the letters the screens use most drawn into the font's
     //  cache now, so the first time a screen shows text at that size it isn't drawing them then)
     {
@@ -7009,6 +7068,7 @@ int main(void) {
         message_until = frame_no + 60;
       }
     }
+    batt_draw();
     if (frame_no < message_until && screen != S_COVER && screen != S_CALC) {
       int w = text_w(16, message) + 44;
       int a = message_until - frame_no < 20 ? (message_until - frame_no) * 12 : 240;
@@ -7089,13 +7149,11 @@ int main(void) {
     vita2d_end_drawing();
     vita2d_common_dialog_update();
     // (idle: nothing pressed, touched or moving for two seconds (a fling's slow end long over), and nothing playing: a frame
-    //  every other beat, half the drawing and half the power; on a low battery, after under a second.
-    //  The moment anything is touched or pressed it's every beat again)
+    //  every other beat, half the drawing and half the power. The moment anything is touched or pressed it's every beat again)
     {
-      if (frame_no % 600 == 1) { int pc = scePowerGetBatteryLifePercent(); batt_low = pc >= 0 && pc <= 15 && !scePowerIsBatteryCharging(); }
       int playing = vid || wv_vid || wv_gif || slideshow || fade_tex || drive.state == DRV_SYNCING || ime_open
                     || fabsf(in.lx) > 0.1f || fabsf(in.ly) > 0.1f || fabsf(in.rx) > 0.1f || in.back_on; // (a stick held, or the rear pad: moving)
-      idle_beat = !playing && still_frames > (batt_low ? 45u : 120u);
+      idle_beat = !playing && still_frames > 120u;
       if (idle_beat) sceDisplayWaitVblankStartCB();
     }
     sceDisplayWaitVblankStartCB(); // (the frame's wait, letting callbacks run: vita2d's own is off)
