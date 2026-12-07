@@ -6056,9 +6056,12 @@ static void ob_switch(float x, float y, int on, float *kp, float *kv, int a) {
   float kx = x + sh / 2 + kpos * (sw - sh), sq = 1 + 0.25f * fabsf(*kv) * 4; // (stretched as it moves: liquid)
   rrect_round(kx - (sh / 2 - 3) * sq, y + 4.5f, (sh - 6) * sq, sh - 6, sh / 2 - 3, RGBA(0, 0, 0, 70 * a / 255));
   rrect_round(kx - (sh / 2 - 3) * sq, y + 3, (sh - 6) * sq, sh - 6, sh / 2 - 3, RGBA(250, 246, 248, a));
+  float ck = ob_back(fminf(1, fmaxf(0, (*kp - 0.55f) / 0.45f))); // (on: a check mark pops into the knob)
+  if (ck > 0.02f) icon_sc("check", kx, y + sh / 2, 0.62f * ck, with_alpha(ACC, (int)(a * fminf(1, ck))));
 }
+static unsigned ob_chg_at[5]; // (when each choice last changed: its ripple, its icon's bounce, its value's swap)
 static void onb_choose(int m) { // (a choice on the last card changed)
-  sfx(SFX_TOGGLE);
+  sfx(SFX_TOGGLE); ob_chg_at[m] = frame_no ? frame_no : 1;
   if (m == 0 && !pin.on && !ime_open) { ime_number = 1; ime_start(12, "A new PIN (4 to 6 digits)", "", 1); }
   if (m == 1) cfg.wfull = !cfg.wfull;
   if (m == 2) { int off = rear_of(0) == 6 /* REAR_OFF (rear.c) */; cfg.rear_l = cfg.rear_r = off ? 2 /* REAR_SCROLL */ : 6 /* REAR_OFF (rear.c) */; }
@@ -6070,8 +6073,9 @@ static void draw_onboarding(void) {
   enum { NP = 4 };
   static int page, shown_page = -1, osel = 5;
   static float slide, dot_a, dot_b; // (the page indicator's two ends: the leading one quicker, so it stretches)
-  static unsigned page_at, born;
+  static unsigned page_at, born, leave_at;
   if (!born) born = frame_no ? frame_no : 1;
+  if (leave_at) { in.pressed = 0; in.tap = 0; in.touching = 0; } // (going: nothing more taken)
   static const struct { const char *kicker, *kic, *title; } CARDS[NP] = {
     {"WELCOME", "heart_fill", "Your vault"},
     {"HOW IT MOVES", "swipe", "Gestures"},
@@ -6117,6 +6121,8 @@ static void draw_onboarding(void) {
   int cur = (int)roundf(slide);
   if (cur != shown_page) { shown_page = cur; page_at = frame_no; if (cur == NP - 1) osel = 5; }
   float t = frame_no * 0.016f, life = ob_out((frame_no - born) / 40.0f); // (the whole screen fading in, once)
+  float go = leave_at ? ob_out((frame_no - leave_at) / 22.0f) : 0; // (and out, when started: up and away)
+  life *= 1 - go;
   int A = (int)(255 * life);
   // ---- behind: the background, slow liquid blobs of the accent's two colours drifting (moving against the cards) ----
   vita2d_draw_rectangle(0, 0, W, H, BG);
@@ -6142,7 +6148,7 @@ static void draw_onboarding(void) {
     float x = W / 2 - cw / 2 + off * (cw + 50);
     if (x > W || x + cw < 0) continue;
     float nr = 1 - fminf(1, fabsf(off)); // (1: the card in view)
-    float sc = 0.94f + 0.06f * nr, sy = cy + (1 - life) * 30 + (1 - nr) * 14;
+    float sc = (0.94f + 0.06f * nr) * (1 + 0.06f * go), sy = cy + (1 - life) * 30 * (go > 0 ? -1 : 1) + (1 - nr) * 14;
     int a = (int)(A * (0.55f + 0.45f * nr));
     float cxw = cw * sc, chh = ch * sc, cx0 = x + (cw - cxw) / 2;
     ob_glass(cx0, sy, cxw, chh, 30, a);
@@ -6161,7 +6167,8 @@ static void draw_onboarding(void) {
       int ka = (int)(a * e0);
       rrect_round(tx, ky, kw, 30, 15, with_alpha(mix_col(SURF2, ACC, 0.3f), 220 * ka / 255));
       rrect_round(tx + 2, ky + 1, kw - 4, 12, 6, with_alpha(TEXT, 14 * ka / 255));
-      icon_sc(CARDS[k].kic, tx + 18, ky + 15, 0.75f, with_alpha(ACC, ka));
+      float beat = powf(fmaxf(0, sinf(t * 2.6f + k)), 8);
+      icon_sc(CARDS[k].kic, tx + 18, ky + 15, 0.75f * (1 + 0.15f * beat) * (0.5f + 0.5f * ob_back(e0)), with_alpha(ACC, ka));
       text(tx + 33, ky + 20, with_alpha(ACC, ka), 13, CARDS[k].kicker);
     }
     text(tx - (1 - e1) * 30, sy + 104, with_alpha(TEXT, (int)(a * e1)), 32, CARDS[k].title);
@@ -6170,6 +6177,13 @@ static void draw_onboarding(void) {
       for (int m = 0; m < 5 && LINES[k][m].icon; m++) {
         float e = OB_IN(10 + m * 5), ry = sy + 146 + m * (k == 1 ? 48 : 58);
         int la = (int)(a * fminf(1, e * 1.3f));
+        int nl = 0; while (nl < 5 && LINES[k][nl].icon) nl++;
+        float hl = fmodf((frame_no - page_at) / 70.0f, (float)nl + 1.5f) - m; // (each line in turn, gently lit)
+        if (k == cur && hl > 0 && hl < 1 && age > 60) {
+          float g = sinf(hl * 3.14159f);
+          rrect_round(tx - 4, ry - 2, tw + 4, 40, 20, with_alpha(ACC, (int)(28 * g * la / 255)));
+          circle(tx + 20, ry + 18, 19 + 6 * g, with_alpha(ACC, (int)(50 * g * la / 255)));
+        }
         ob_bubble(LINES[k][m].icon, tx + 20, ry + 18, e, m, la);
         text_wrap(tx + 52 + (1 - e) * 40, ry + 14, with_alpha(DIM, la), 15, LINES[k][m].text, tw - 52, 19);
       }
@@ -6185,13 +6199,26 @@ static void draw_onboarding(void) {
         int held = in.touching && !in.moved && in.down_x >= tx - 6 && in.down_x < tx + tw && in.down_y >= ry - 4 && in.down_y < ry + 40;
         float pr = held ? 4 : 0; // (pressed: it sinks in a little)
         ob_glass(rx + pr, ry - 4 + pr / 2, tw + 6 - 2 * pr, 44 - pr, 22 - pr / 2, la);
-        ob_bubble(IC[m], rx + 26, ry + 18, e, m, la);
+        float cu = ob_chg_at[m] ? (frame_no - ob_chg_at[m]) / 24.0f : 2; // (just changed: 0..1)
+        if (cu < 1) { // (a ripple of the accent spreading from the icon through the row, fading)
+          float rw2 = (tw + 6) * ob_out(cu);
+          rrect_round(rx, ry - 4, fmaxf(44, rw2), 44, 22, with_alpha(ACC, (int)(70 * (1 - cu) * la / 255)));
+          circle(rx + 26, ry + 18, 19 + 22 * ob_out(cu), with_alpha(ACC, (int)(60 * (1 - cu) * la / 255)));
+        }
+        { float bo = cu < 1 ? sinf(cu * 3.14159f * 2) * (1 - cu) * 0.35f : 0; // (its icon bounces)
+          ob_bubble(IC[m], rx + 26, ry + 18 - bo * 10, e * (1 + bo), m, la); }
         text(rx + 54, ry + 24, with_alpha(TEXT, la), 16, L[m]);
         if (m == 1 || m == 2) { // (two words, not on and off: a small glass pill with the value)
           const char *v = m == 1 ? (cfg.wfull ? "Original" : "Vita-sized") : (on[2] ? "Scrolls" : "Off");
+          static float vw_now[5];
           int vw = text_w(14, v) + 24;
-          rrect_round(rx + tw - vw - 8, ry + 4, vw, 28, 14, with_alpha(mix_col(SURF2, ACC, 0.45f), la));
-          text_center((int)(rx + tw - vw / 2 - 8), (int)(ry + 23), with_alpha(TEXT, la), 14, v);
+          if (vw_now[m] < 1) vw_now[m] = vw;
+          vw_now[m] += (vw - vw_now[m]) * ease(0.25f); // (the pill grows or shrinks to the new word)
+          float pu = cu < 1 ? ob_out(cu * 1.6f) : 1, pop = cu < 1 ? sinf(cu * 3.14159f) * 0.12f : 0;
+          float pw2 = vw_now[m] * (1 + pop), ph2 = 28 * (1 + pop * 0.5f), pcx = rx + tw - 8 - vw_now[m] / 2;
+          rrect_round(pcx - pw2 / 2, ry + 18 - ph2 / 2, pw2, ph2, ph2 / 2, with_alpha(mix_col(SURF2, ACC, 0.45f + pop * 2), la));
+          rrect_round(pcx - pw2 / 2 + 2, ry + 18 - ph2 / 2 + 1, pw2 - 4, ph2 * 0.4f, ph2 * 0.2f, with_alpha(TEXT, 16 * la / 255));
+          text_center((int)pcx, (int)(ry + 23 + (1 - pu) * 8), with_alpha(TEXT, (int)(la * pu)), 14, v); // (the new word rises in)
         } else ob_switch(rx + tw - 58, ry + 4, on[m], &kp[m], &kv[m], la);
         if (k == cur && page == NP - 1 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 44)) { osel = m; in.tap = 0; onb_choose(m); }
         if (k == cur && osel == m && age > 20) focus_ring(tx - 6, ry - 4, tw + 6, 44);
@@ -6249,9 +6276,13 @@ static void draw_onboarding(void) {
     if (last > 0.5f) icon_sc("check", bx + bwh - 30, byy + bh / 2, 0.9f + 0.1f * glow, ink);
     else icon_sc("chev_r", bx + bwh - 30 + sinf(t * 6) * 2.5f, byy + bh / 2, 1, ink);
     if (page == NP - 1 && osel == 5 && cur == NP - 1) focus_ring(bx - 2, byy - 2, bwh + 4, bh + 4);
-    if (hit((int)(W - 60 - bw), by, (int)bw, 46)) { in.tap = 0; if (page == NP - 1) done = 1; else { page++; sfx(SFX_TICK); } }
+    static unsigned rip_at; static float rip_x;
+    if (rip_at && frame_no - rip_at < 20) { float u = (frame_no - rip_at) / 20.0f;
+      rrect_round(fmaxf(bx, rip_x - 80 * u), byy, fminf(bwh, 160 * u + 10), bh, bh / 2, RGBA(255, 255, 255, (int)(70 * (1 - u) * ba))); }
+    if (hit((int)(W - 60 - bw), by, (int)bw, 46)) { in.tap = 0; rip_at = frame_no; rip_x = in.tap_x; if (page == NP - 1) done = 1; else { page++; sfx(SFX_TICK); } }
   }
-  if (done) { sfx(SFX_DONE); cfg.onboarded = 1; cfg_save(); }
+  if (done && !leave_at) { sfx(SFX_DONE); leave_at = frame_no; }
+  if (leave_at && frame_no - leave_at >= 22) { cfg.onboarded = 1; cfg_save(); }
 }
 
 // ----- the cover: a plain clock, nothing of the vault (SELECT, from anywhere) -----
