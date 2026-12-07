@@ -3575,8 +3575,8 @@ static void draw_library(void) {
   // (a soft tick each time a row of pictures passes the top, as the Vita's own lists do)
   if (first < lgrid.n && lgrid.row[first] != last_top_row) { if (last_top_row >= 0 && (in.ly && !in.touching)) sfx(SFX_TICK); last_top_row = lgrid.row[first]; }
   int wanted[64], nw = 0, last = first;
-  // (flung fast: nothing new asked for, the cards in passing aren't decoded for nothing, they show
-  //  their loading rings; what's in view is asked for as it slows)
+  // (flung fast: the cards in passing aren't decoded for nothing, they show their loading rings; the
+  //  ones where it'll stop are asked for instead, below)
   int flinging = fabsf(scroll_v) > 30 || fast;
   float fr_x = -1, fr_y = 0, fr_w = 0, fr_h = 0;
   { // (the grid filled anew: another mode, order, category or search, or another vault: its cards rise in in turn)
@@ -3777,7 +3777,17 @@ static void draw_library(void) {
       if (!thumb_of(shown[k]) && tstate[shown[k]] != 3) { if (k < lgrid.n) want_size(shown[k], lgrid.r[k].w, lgrid.r[k].h); wanted[nw++] = shown[k]; }
     }
   }
-  ask_thumbs(wanted, nw); // (flinging: none, and the ones asked for before are let go)
+  // (flung: where it'll stop is known from the start, the slowing being the same each frame: scroll +
+  //  speed / (1 - 0.94). The cards there are asked for now, so they're ready as it lands, and none of
+  //  the ones flown past are decoded for nothing)
+  else if (!fast && !in.touching && scroll_v != 0) {
+    float land = fminf(fmaxf(scroll + scroll_v / 0.06f, 0), max_scroll);
+    for (int k = grid_first(&lgrid, land - 8); k < nshown && k < lgrid.n && nw < 64; k++) {
+      if (TOP + 6 + lgrid.r[k].y - land > H) break;
+      if (!thumb_of(shown[k]) && tstate[shown[k]] != 3) { want_size(shown[k], lgrid.r[k].w, lgrid.r[k].h); wanted[nw++] = shown[k]; }
+    }
+  }
+  ask_thumbs(wanted, nw); // (flung: the ones where it'll stop; the ones asked for before are let go)
   PT("lib: grid");
   if (!nshown) {
     if (cfg.lmode == 3 && !query[0]) {
