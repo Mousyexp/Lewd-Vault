@@ -93,8 +93,8 @@ static void *gif_main(void *arg) {
     uint64_t now = sceKernelGetProcessTimeWide();
     // (asleep in short naps: closing waits for this thread, and a frame held for seconds kept the
     //  screen from answering that long)
+    if (now > due && now - due > 500000) due = now; // (far behind, a pause: from now)
     while (due > now && g->run) { uint64_t nap = due - now; sceKernelDelayThread((SceUInt)(nap > 20000 ? 20000 : nap)); now = sceKernelGetProcessTimeWide(); }
-    else if (now - due > 500000) due = now; // (far behind, a pause: from now)
     g->front = back;
     g->frames++;
     back = (back + 1) % 3;
