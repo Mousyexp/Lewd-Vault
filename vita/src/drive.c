@@ -51,7 +51,10 @@ static char DEVICE_URL[200] = "https://oauth2.googleapis.com/device/code", TOKEN
 
 #ifdef LV_DEBUG
 #include <psp2/io/fcntl.h>
-#define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); SceUID lf_ = sceIoOpen("ux0:data/LWDV00001/log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0666); if (lf_ >= 0) { sceIoWrite(lf_, lb_, ln_ > 255 ? 255 : ln_); sceIoClose(lf_); } } while (0)
+// (main.c's log queue: written by a thread of its own, never waiting here for the memory card; the
+//  Test kit's frame times were the worse for each line written in place)
+void lv_log_line(const char *b, int n);
+#define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); lv_log_line(lb_, ln_); } while (0)
 #else
 #define LOG(...) do { } while (0)
 #endif

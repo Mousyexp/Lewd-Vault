@@ -143,14 +143,11 @@ static void show_write(void);
 static void show_save(void) { show_dirty_at = frame_no ? frame_no : 1; } // (written a second later: main's loop)
 static void show_write(void) {
   show_dirty_at = 0;
-  FILE *f = fopen(DATA "/slideshow.txt.part", "w");
-  if (!f) return;
-  fprintf(f, "%d %d %d %d %d %d %d %d %d %.2f %.2f %.2f\n", so.preset, so.lo, so.first, so.hi, so.below, so.motion, so.fade, so.sleep, so.lock,
+  MemF f = {0};
+  mf_printf(&f, "%d %d %d %d %d %d %d %d %d %.2f %.2f %.2f\n", so.preset, so.lo, so.first, so.hi, so.below, so.motion, so.fade, so.sleep, so.lock,
           so.minutes, so.s0, so.s1);
-  fprintf(f, "%d %.0f %lld\n", ss.on, ss.ms, (long long)time(NULL));
-  fclose(f);
-  sceIoRemove(DATA "/slideshow.txt");
-  sceIoRename(DATA "/slideshow.txt.part", DATA "/slideshow.txt");
+  mf_printf(&f, "%d %.0f %lld\n", ss.on, ss.ms, (long long)time(NULL));
+  file_save(DATA "/slideshow.txt", &f);
 }
 static int has_level(int lo, int hi) {
   for (int k = 0; k < nshown; k++) { int l = vault.items[shown[k]].nsfw; if (l >= lo && l <= hi) return 1; }
@@ -192,14 +189,13 @@ typedef struct { char name[40]; int preset, lo, first, hi, below, motion, fade, 
 static MyPre mypre[NMYPRE];
 static int nmypre, mypre_loaded, mypre_at = -1;
 static void mypre_write(void) {
-  FILE *f = fopen(DATA "/slideshow_presets.txt", "w");
-  if (!f) return;
+  MemF f = {0};
   for (int k = 0; k < nmypre; k++) {
     MyPre *m = &mypre[k];
-    fprintf(f, "%s\t%d %d %d %d %d %d %d %d %d %d %d %.2f %.2f %.2f\n", m->name, m->preset, m->lo, m->first, m->hi, m->below, m->motion, m->fade,
+    mf_printf(&f, "%s\t%d %d %d %d %d %d %d %d %d %d %d %.2f %.2f %.2f\n", m->name, m->preset, m->lo, m->first, m->hi, m->below, m->motion, m->fade,
             m->sleep, m->lock, m->interval, m->shuffle, m->minutes, m->s0, m->s1);
   }
-  fclose(f);
+  file_save(DATA "/slideshow_presets.txt", &f);
 }
 static void mypre_load(void) {
   if (mypre_loaded) return;

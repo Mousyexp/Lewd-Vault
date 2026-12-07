@@ -582,6 +582,7 @@ static void tk_step(void) {
         if (T.t < 2) break;
         if (drive_side_busy || drive.state == DRV_SYNCING) { if (tk_secs() > 60) { rpf("  Drive stayed busy: skipped\n"); tk_finish_test(); } break; }
         runs0 = drive_favs_runs; fails0 = drive_favs_fails;
+        saver_flush();
         if (drive_favs_sync() != 0) { rpf("  favourites: the sync didn't start\n"); T.phase = 1; }
         tk_next();
       } else if (T.phase == 1) {
@@ -722,8 +723,22 @@ static char tk_drive_path[200], tk_drive_name[96]; // (a report waiting for Driv
 static void tk_drive_pump(void) {
   if (tk_drive_name[0] && !drive_side_busy && drive.state != DRV_SYNCING && drive.state != DRV_CODE && drive_send_report(tk_drive_path, tk_drive_name) == 0) tk_drive_name[0] = 0;
 }
+// (the drawing thread's slow parts since the last report: over 4 ms each, the costliest first)
+static void tk_slow_parts(void) {
+  int n = 0, order[64];
+  for (int k = 0; k < 64 && pt_tab[k].label; k++) order[n++] = k;
+  if (!n) { rpf("\nSlow parts (over 4 ms on the drawing thread): none\n"); return; }
+  for (int a = 1; a < n; a++) for (int b = a; b > 0 && pt_tab[order[b]].sum_us > pt_tab[order[b - 1]].sum_us; b--) { int t = order[b]; order[b] = order[b - 1]; order[b - 1] = t; }
+  rpf("\nSlow parts (over 4 ms on the drawing thread), the costliest first:\n");
+  for (int k = 0; k < n && k < 16; k++) {
+    int i = order[k];
+    rpf("  %-20s screen %2d: %4u times, worst %5.1f ms, all %6.0f ms\n", pt_tab[i].label, pt_tab[i].screen, pt_tab[i].n, pt_tab[i].max_us / 1000.0, pt_tab[i].sum_us / 1000.0);
+  }
+  memset(pt_tab, 0, sizeof pt_tab);
+}
 static void tk_save_report(const char *kind) {
   if (!rp) return;
+  tk_slow_parts();
   tk_log_tail(DATA "/log.txt", 120);
   sceIoMkdir(TK_DIR, 0777);
   time_t t = time(NULL);
@@ -859,7 +874,7 @@ static void tk_finish_test(void) {
     if (df) { fprintf(df, "%s\n", T.status[0] ? T.status : "done"); fclose(df); }
     int do_exit = tk_auto_exit;
     tk_auto_n = 0; tk_auto_pos = -1; tk_auto_exit = 0;
-    if (do_exit) sceKernelExitProcess(0);
+    if (do_exit) { saver_flush(); sceKernelExitProcess(0); }
   }
 }
 

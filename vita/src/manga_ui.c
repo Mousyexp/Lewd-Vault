@@ -976,12 +976,9 @@ static void prog_load(void) {
 }
 static void prog_write(void) {
   prog_dirty_at = 0;
-  FILE *f = fopen(DATA "/comic_progress.tsv.part", "w");
-  if (!f) return;
-  for (int k = 0; k < nprog; k++) fprintf(f, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%lld\n", prog[k].src, prog[k].id, prog[k].title, prog[k].cover, prog[k].chid, prog[k].chlabel, prog[k].page, prog[k].at);
-  fclose(f);
-  sceIoRemove(DATA "/comic_progress.tsv");
-  sceIoRename(DATA "/comic_progress.tsv.part", DATA "/comic_progress.tsv");
+  MemF f = {0};
+  for (int k = 0; k < nprog; k++) mf_printf(&f, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%lld\n", prog[k].src, prog[k].id, prog[k].title, prog[k].cover, prog[k].chid, prog[k].chlabel, prog[k].page, prog[k].at);
+  file_save(DATA "/comic_progress.tsv", &f);
 }
 static int prog_find(const char *src, const char *id) {
   prog_load();

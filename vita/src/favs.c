@@ -46,16 +46,13 @@ static void favs_load(void) {
 }
 static void favs_save(void) {
   favs_ver++;
-  FILE *f = fopen(DATA "/favorites.tsv.part", "w");
-  if (!f) return;
+  MemF f = {0};
   for (int k = 0; k < nfavs; k++) {
     Fav *v = &favs[k];
     fav_clean(v->title); fav_clean(v->site); fav_clean(v->page); fav_clean(v->preview); fav_clean(v->extra);
-    fprintf(f, "%d\t%s\t%s\t%s\t%s\t%s\t%d\n", v->kind, v->site, v->title, v->page, v->preview, v->extra, v->length);
+    mf_printf(&f, "%d\t%s\t%s\t%s\t%s\t%s\t%d\n", v->kind, v->site, v->title, v->page, v->preview, v->extra, v->length);
   }
-  fclose(f);
-  sceIoRemove(DATA "/favorites.tsv");
-  sceIoRename(DATA "/favorites.tsv.part", DATA "/favorites.tsv");
+  file_save(DATA "/favorites.tsv", &f);
 }
 static int fav_find(int kind, const char *page) {
   if (!favs_loaded) favs_load();
@@ -371,6 +368,7 @@ static int favs_sync_loud; // (asked for with the button: says how it went, even
 static void favs_drive_take(void) {
   if (drive_favs_state == 3) { if (favs_sync_loud) { sfx(SFX_ERROR); say(drive_favs_msg); } drive_favs_state = 0; favs_sync_loud = 0; return; }
   if (drive_favs_state != 2) return;
+  if (!saver_idle()) return; // (a newer list still being written: merged next frame, once it's on the card)
   drive_favs_state = 0;
   if (!favs_loaded) favs_load();
   if (lv_favs_merge(DRIVE_FAV_LOCAL, DRIVE_FAV_MERGED, DRIVE_FAV_START, DRIVE_FAV_LOCAL, NULL, NULL) == 0) {
@@ -389,7 +387,7 @@ static void favs_drive_take(void) {
 static void draw_favs(void) {
   fav_take();
   if (!favs_loaded) favs_load();
-  { static unsigned last_in; if (frame_no - last_in > 2) { if (drive_signed_in() && lv_net_online()) drive_favs_sync(); } last_in = frame_no; } // (opened: Drive's asked)
+  { static unsigned last_in; if (frame_no - last_in > 2) { if (drive_signed_in() && lv_net_online() && saver_idle()) drive_favs_sync(); } last_in = frame_no; } // (opened: Drive's asked)
   // (the background: the frame is cleared to it already)
   // (the tab's list: made again only when the favourites or the tab change)
   static int list[FAV_MAX], m, l_tab = -1;
@@ -467,6 +465,7 @@ static void draw_favs(void) {
     if (busy) spinner(sx + 22, 30, 9);
     else icon("refresh", sx + 22, 30, TEXT);
     if ((hit(sx, 6, 44, 48) || (in.pressed & SCE_CTRL_SELECT)) && !busy) {
+      saver_flush(); // (the list on the card first: that's the one sent)
       if (drive_favs_sync() == 0) { favs_sync_loud = 1; sfx(SFX_OPEN); say("Favourites: in step with Drive…"); }
       else { sfx(SFX_ERROR); say("Drive is busy: in a moment"); }
     }

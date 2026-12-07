@@ -62,7 +62,17 @@
 // (debug builds: PT("label") logs the time since the last mark when it's over 4 ms)
 static uint64_t pt_last;
 #define PT0() (pt_last = sceKernelGetProcessTimeWide())
-#define PT(label) do { uint64_t n_ = sceKernelGetProcessTimeWide(); if (pt_last && n_ - pt_last > 4000) { LOG("pt %s %.1fms\n", label, (n_ - pt_last) / 1000.0); n_ = sceKernelGetProcessTimeWide(); } pt_last = n_; } while (0)
+// (and each slow one tallied by its label and the screen: the Test kit's reports list the worst)
+static struct { const char *label; int screen; unsigned n; uint32_t max_us; uint64_t sum_us; } pt_tab[64];
+static void pt_note(const char *label, int scr, uint32_t us) {
+  for (int k = 0; k < 64; k++) {
+    if (!pt_tab[k].label) { pt_tab[k].label = label; pt_tab[k].screen = scr; }
+    else if (pt_tab[k].label != label || pt_tab[k].screen != scr) continue;
+    pt_tab[k].n++; pt_tab[k].sum_us += us; if (us > pt_tab[k].max_us) pt_tab[k].max_us = us;
+    return;
+  }
+}
+#define PT(label) do { uint64_t n_ = sceKernelGetProcessTimeWide(); if (pt_last && n_ - pt_last > 4000) { pt_note(label, (int)screen, (uint32_t)(n_ - pt_last)); LOG("pt %s %.1fms\n", label, (n_ - pt_last) / 1000.0); n_ = sceKernelGetProcessTimeWide(); } pt_last = n_; } while (0)
 #else
 #define PT(label) do { } while (0)
 #define PT0() do { } while (0)
@@ -87,6 +97,7 @@ static void *logq_main(void *a) {
   }
   return NULL;
 }
+void lv_log_line(const char *b, int n); // (net.c, video.c, drive.c: the same queue)
 static void logq_add(const char *b, int n) {
   if (n <= 0) return;
   if (n > 255) n = 255;
@@ -103,10 +114,34 @@ static void logq_add(const char *b, int n) {
   pthread_mutex_unlock(&logq_mx);
 }
 #define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); logq_add(lb_, ln_); } while (0)
+void lv_log_line(const char *b, int n) { logq_add(b, n); }
 #else
 #define LOG(...) do { } while (0)
 #endif
 
+// An app file's text (favourites, settings, where each comic was left...), made in memory on the
+// drawing thread and handed to the writer thread (file_save): written in place, a heart tapped or a
+// page turned waited for the memory card, a moment, or seconds while the card was busy with a download.
+typedef struct { char *s; size_t n, cap; int bad; } MemF;
+static void mf_printf(MemF *m, const char *fmt, ...) {
+  if (m->bad) return;
+  for (int tries = 0; tries < 3; tries++) {
+    size_t room = m->cap - m->n;
+    va_list a;
+    va_start(a, fmt);
+    int w = m->s ? vsnprintf(m->s + m->n, room, fmt, a) : -2;
+    va_end(a);
+    if (w >= 0 && (size_t)w < room) { m->n += w; return; }
+    if (w == -1) break;
+    size_t need = m->n + (w > 0 ? (size_t)w : 0) + 1, cap = m->cap ? m->cap : 1024;
+    while (cap < need) cap *= 2;
+    char *s = realloc(m->s, cap);
+    if (!s) break;
+    m->s = s; m->cap = cap;
+  }
+  m->bad = 1;
+}
+static void file_save(const char *path, MemF *m); // (after the writer thread: takes m's text)
 // A worker thread onto one of the user cores (0: the drawing thread's; 1 and 2 for the work), as
 // the Vita wants it: the drawing thread is never pre-empted by decoding or the network.
 // The drawing thread has core 0 to itself; every worker may run on core 1 or 2, the system putting it
@@ -757,19 +792,16 @@ static void cfg_save(void) { cfg_dirty_at = frame_no ? frame_no : 1; }
 static void wq_config_values(char *q, size_t cap, int *site, int *sort, int *span); // (web.c)
 static void cfg_write(void) {
   cfg_dirty_at = 0;
-  FILE *f = fopen(DATA "/config.txt.part", "w");
-  if (!f) return;
+  MemF f = {0};
   char wq_[sizeof cfg.wquery]; int wsite_, wsort_, wspan_;
   wq_config_values(wq_, sizeof wq_, &wsite_, &wsort_, &wspan_);
-  fprintf(f, "vault=%s\nsort=%d\nkind=%d\ninterval=%d\nshuffle=%d\nvolume=%d\nsite=%d\nratings=%d\nwsort=%d\nwquery=%s\nsave_cat=%s\nwpages=%d\nwsel=%d\nsounds=%d\ndbltap=%d\nglow=%d\nwspan=%d\nwfull=%d\nhide=%d\ntlock=%d\nlocal_vault=%s\nlmode=%d\ntheme=%d\nbgstyle=%d\nsndpack=%d\nconv=%d\nacc_h=%d\nacc_s=%d\nacc_v=%d\nonboarded=%d\ncomic=%d,%d,%d,%d,%d,%d,%d\nview=%d,%d,%d,%d\ntscale=%d\naccpic=%d\nsndv=2\nwsize=%d\nrear=%d,%d\nautorot=%d\nnodecor=%d\nnotags=%d\nglowv=2\n",
+  mf_printf(&f, "vault=%s\nsort=%d\nkind=%d\ninterval=%d\nshuffle=%d\nvolume=%d\nsite=%d\nratings=%d\nwsort=%d\nwquery=%s\nsave_cat=%s\nwpages=%d\nwsel=%d\nsounds=%d\ndbltap=%d\nglow=%d\nwspan=%d\nwfull=%d\nhide=%d\ntlock=%d\nlocal_vault=%s\nlmode=%d\ntheme=%d\nbgstyle=%d\nsndpack=%d\nconv=%d\nacc_h=%d\nacc_s=%d\nacc_v=%d\nonboarded=%d\ncomic=%d,%d,%d,%d,%d,%d,%d\nview=%d,%d,%d,%d\ntscale=%d\naccpic=%d\nsndv=2\nwsize=%d\nrear=%d,%d\nautorot=%d\nnodecor=%d\nnotags=%d\nglowv=2\n",
           cfg.vault, cfg.sort, cfg.kind, cfg.interval, cfg.shuffle, cfg.volume, wsite_, cfg.ratings, wsort_, wq_, cfg.save_cat,
           cfg.wpages, cfg.wsel, cfg.sounds, cfg.dbltap, cfg.glow, wspan_, cfg.wfull, cfg.hide, cfg.tlock, cfg.local_vault, cfg.lmode, cfg.theme, cfg.bgstyle, cfg.sndpack, cfg.conv, cfg.acc_h, cfg.acc_s, cfg.acc_v, cfg.onboarded,
           cfg.cmode, cfg.corient, cfg.canim, cfg.cdir, cfg.ctap, cfg.cdbl, cfg.cback, cfg.ifit, cfg.iorient, cfg.vfit, cfg.vorient, cfg.tscale, cfg.accpic, cfg.wsize, cfg.rear_l, cfg.rear_r, cfg.autorot, cfg.nodecor, cfg.notags);
-  fprintf(f, "vplayer=%d\ncintro=%d\n", cfg.vsys, cfg.cintro);
-  fprintf(f, "datediv=%d\nreader_light=%d,%d\nstreak=%d,%d,%d\n", cfg.datediv, cfg.rdim, cfg.rwarm, cfg.streak_day, cfg.streak_n, cfg.streak_best);
-  fclose(f);
-  sceIoRemove(DATA "/config.txt");
-  sceIoRename(DATA "/config.txt.part", DATA "/config.txt");
+  mf_printf(&f, "vplayer=%d\ncintro=%d\n", cfg.vsys, cfg.cintro);
+  mf_printf(&f, "datediv=%d\nreader_light=%d,%d\nstreak=%d,%d,%d\n", cfg.datediv, cfg.rdim, cfg.rwarm, cfg.streak_day, cfg.streak_n, cfg.streak_best);
+  file_save(DATA "/config.txt", &f);
 }
 
 // ---------- the vault, and what the library shows ----------
@@ -1943,7 +1975,7 @@ static int sel;
 // written is written once, the newer text. saver_flush() waits for all of it (a vault closing, a sync
 // starting, the vault read again).
 typedef struct { char root[512], name[32]; uint8_t key[32]; int has_key; char *data; size_t n; } SaveJob;
-static SaveJob sjobs[4];
+static SaveJob sjobs[8]; // (an empty name: root is an app file's whole path, written as it is)
 static int nsjobs;
 static volatile int saver_busy, saver_failed;
 static pthread_mutex_t smx = PTHREAD_MUTEX_INITIALIZER;
@@ -1961,9 +1993,9 @@ static void *saver_main(void *arg) {
     memmove(sjobs, sjobs + 1, --nsjobs * sizeof *sjobs);
     saver_busy = 1;
     pthread_mutex_unlock(&smx);
-    lv_backup_today_root(j.root);
     char p[600];
-    snprintf(p, sizeof p, "%s/%s", j.root, j.name);
+    if (j.name[0]) { lv_backup_today_root(j.root); snprintf(p, sizeof p, "%s/%s", j.root, j.name); }
+    else snprintf(p, sizeof p, "%s", j.root);
     // (index.csv: never at the same moment as a save's row going on its end; counted, so that row,
     //  written over here by this older copy, is noticed and written again)
     int ix = !strcmp(j.name, "index.csv");
@@ -2005,7 +2037,7 @@ static void save_async(const char *name, char *data) {
   int k = 0;
   for (; k < nsjobs; k++) if (!strcmp(sjobs[k].name, name) && !strcmp(sjobs[k].root, vault.root)) { free(sjobs[k].data); break; }
   if (k == nsjobs) {
-    if (nsjobs == 4) { while (nsjobs == 4) pthread_cond_wait(&scv_done, &smx); k = nsjobs; } // (waits for room, asleep)
+    if (nsjobs == 8) { while (nsjobs == 8) pthread_cond_wait(&scv_done, &smx); k = nsjobs; } // (waits for room, asleep)
     nsjobs++;
   }
   SaveJob *j = &sjobs[k];
@@ -2017,6 +2049,39 @@ static void save_async(const char *name, char *data) {
   j->n = strlen(data);
   pthread_cond_signal(&scv);
   pthread_mutex_unlock(&smx);
+}
+// An app file (not the vault's): its text queued for the writer, the same file asked for again
+// before it's written written once, the newer text
+static void file_save(const char *path, MemF *m) {
+  char *data = m->s;
+  int bad = m->bad;
+  memset(m, 0, sizeof *m);
+  if (bad) { free(data); return; } // (out of memory making it: the file as it was)
+  if (!data && !(data = strdup(""))) return; // (nothing in it: written empty)
+  saver_start();
+  if (!saver_started) { lv_write_all(path, NULL, data, strlen(data)); free(data); return; } // (no thread: written here)
+  pthread_mutex_lock(&smx);
+  int k = 0;
+  for (; k < nsjobs; k++) if (!sjobs[k].name[0] && !strcmp(sjobs[k].root, path)) { free(sjobs[k].data); break; }
+  if (k == nsjobs) {
+    while (nsjobs == 8) pthread_cond_wait(&scv_done, &smx);
+    k = nsjobs++;
+  }
+  SaveJob *j = &sjobs[k];
+  snprintf(j->root, sizeof j->root, "%s", path);
+  j->name[0] = 0;
+  j->has_key = 0;
+  j->data = data;
+  j->n = strlen(data);
+  pthread_cond_signal(&scv);
+  pthread_mutex_unlock(&smx);
+}
+// 1: nothing waiting to be written (a file about to be read by another part: the newest is on the card)
+static int saver_idle(void) {
+  pthread_mutex_lock(&smx);
+  int idle = !nsjobs && !saver_busy;
+  pthread_mutex_unlock(&smx);
+  return idle;
 }
 static void saver_flush(void) {
   // (asleep until everything's written, at most 4 s, rather than looking every 2 ms)
@@ -5595,6 +5660,7 @@ static void draw_settings(void) {
         } break;
       case ST_RESET:
         if (cross && delete_confirmed()) { // (the app's own folder emptied, then closed: it starts as new)
+          saver_flush(); // (nothing of the app's left being written into it after)
           rm_tree(DATA, 0);
           sfx(SFX_DELETE);
           sceKernelExitProcess(0);
@@ -5831,6 +5897,7 @@ static int power_cb(int notify_id, int count, int arg, void *user) {
   // and the main loop pauses the videos and saves the rest (it may still run a few frames)
   if (arg & (SCE_POWER_CB_BUTTON_PS_PRESS | SCE_POWER_CB_APP_SUSPEND | SCE_POWER_CB_SYSTEM_SUSPEND)) {
     flush_settings();
+    saver_flush(); // (the queued files on the card before the app can be closed)
     going_away = 1;
   }
   return 0;
@@ -6378,7 +6445,7 @@ int main(void) {
     // (under the loading screen, a size a frame: the letters the screens use most drawn into the font's
     //  cache now, so the first time a screen shows text at that size it isn't drawing them then)
     {
-      static const unsigned char WARM[] = {13, 14, 15, 16, 17, 18, 20};
+      static const unsigned char WARM[] = {13, 14, 15, 16, 17, 18, 20, 12, 11, 22, 26, 24, 10, 28}; // (every size used more than a few times)
       static unsigned warmed;
       if (warmed < sizeof WARM && frame_no < splash_until && frame_no > 2)
         text_w_raw(WARM[warmed++], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:;!?'\"()-+/%&");
@@ -6428,6 +6495,7 @@ int main(void) {
       slideshow = 0;
       if (loaded_vault) { save_edits_now(); views_save_async(); resume_save(); saver_flush(); } // (on the card before the app can be closed from the LiveArea: queued wasn't enough)
       flush_settings();
+      saver_flush();
       plain_wipe_ask(); plain_wipe_try();
     }
     if (woke) {

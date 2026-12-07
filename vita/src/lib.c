@@ -371,13 +371,10 @@ static void saved_load(void) {
   fclose(f);
 }
 static void saved_write(void) {
-  FILE *f = fopen(DATA "/filters.txt.part", "w");
-  if (!f) return;
+  MemF f = {0};
   for (int k = 0; k < nsaved_f; k++)
-    fprintf(f, "%s\t%s\t%d\t%d\t%d\t%d\t%s\n", saved[k].name, saved[k].query, saved[k].kind, saved[k].nsfw, saved[k].stars, saved[k].album, saved[k].coll);
-  fclose(f);
-  sceIoRemove(DATA "/filters.txt");
-  sceIoRename(DATA "/filters.txt.part", DATA "/filters.txt");
+    mf_printf(&f, "%s\t%s\t%d\t%d\t%d\t%d\t%s\n", saved[k].name, saved[k].query, saved[k].kind, saved[k].nsfw, saved[k].stars, saved[k].album, saved[k].coll);
+  file_save(DATA "/filters.txt", &f);
 }
 static void saved_add_current(const char *name) {
   if (nsaved_f >= 16) { sfx(SFX_ERROR); say("Sixteen saved filters at most"); return; }

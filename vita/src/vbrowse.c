@@ -71,12 +71,9 @@ static void vsrc_load(void) {
   vsrc_build();
 }
 static void vsrc_save(void) {
-  FILE *f = fopen(DATA "/video_sources.txt.part", "w");
-  if (!f) return;
-  for (int k = 0; k < nvs_added; k++) { if (vs_title[k][0]) fprintf(f, "%s\t%s\t%s\n", vs_name[k], vs_tags[k], vs_title[k]); else fprintf(f, "%s\t%s\n", vs_name[k], vs_tags[k]); }
-  fclose(f);
-  sceIoRemove(DATA "/video_sources.txt");
-  sceIoRename(DATA "/video_sources.txt.part", DATA "/video_sources.txt");
+  MemF f = {0};
+  for (int k = 0; k < nvs_added; k++) { if (vs_title[k][0]) mf_printf(&f, "%s\t%s\t%s\n", vs_name[k], vs_tags[k], vs_title[k]); else mf_printf(&f, "%s\t%s\n", vs_name[k], vs_tags[k]); }
+  file_save(DATA "/video_sources.txt", &f);
 }
 // 1: a source for that site is offered already
 static int vsrc_has_site(const char *site) {
