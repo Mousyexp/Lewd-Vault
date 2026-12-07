@@ -59,6 +59,8 @@
 #include "manga.h"
 #include <psp2/kernel/clib.h>
 #ifdef LV_DEBUG
+// (the last mark passed, for the freeze detector to say where the drawing thread stopped)
+static const char *volatile pt_where = "start";
 // (debug builds: PT("label") logs the time since the last mark when it's over 4 ms)
 static uint64_t pt_last;
 #define PT0() (pt_last = sceKernelGetProcessTimeWide())
@@ -72,7 +74,7 @@ static void pt_note(const char *label, int scr, uint32_t us) {
     return;
   }
 }
-#define PT(label) do { uint64_t n_ = sceKernelGetProcessTimeWide(); if (pt_last && n_ - pt_last > 4000) { pt_note(label, (int)screen, (uint32_t)(n_ - pt_last)); LOG("pt %s %.1fms\n", label, (n_ - pt_last) / 1000.0); n_ = sceKernelGetProcessTimeWide(); } pt_last = n_; } while (0)
+#define PT(label) do { uint64_t n_ = sceKernelGetProcessTimeWide(); pt_where = (label); if (pt_last && n_ - pt_last > 4000) { pt_note(label, (int)screen, (uint32_t)(n_ - pt_last)); LOG("pt %s %.1fms\n", label, (n_ - pt_last) / 1000.0); n_ = sceKernelGetProcessTimeWide(); } pt_last = n_; } while (0)
 #else
 #define PT(label) do { } while (0)
 #define PT0() do { } while (0)
@@ -6333,6 +6335,77 @@ static void janitor(void) {
   drive_reap();
   if (mem_short(24u << 20)) release_hidden("memory short", 1);
 }
+// ---------- the freeze detector (Test build only) ----------
+// (release builds run no watcher thread: nothing runs in the background that the app doesn't need.)
+#ifdef LV_DEBUG
+// A thread of its own watching the drawing thread's beat (frame_no): when it hasn't moved for half a
+// second, it notes where it stopped (the last PT mark passed) and on which screen; when it moves again,
+// how long it was. The last 30 go in ux0:data/LWDV00001/freezes.txt (the Test kit's reports list this
+// session's): a freeze left anywhere names its place. Process time stops while the Vita sleeps, so a
+// sleep is never taken for one.
+typedef struct { const char *where; int screen; unsigned ms; time_t at; } Freeze;
+static Freeze fz_log[16];
+static int fz_n;
+static pthread_mutex_t fz_mx = PTHREAD_MUTEX_INITIALIZER;
+static char fz_text[4096]; // (the file: older lines first)
+static void fz_note(const char *where, int scr, unsigned ms) {
+  pthread_mutex_lock(&fz_mx);
+  time_t now = time(NULL);
+  if (fz_n < 16) fz_log[fz_n++] = (Freeze){where, scr, ms, now};
+  struct tm l; lv_local_tm(now, &l);
+  char line[128];
+  snprintf(line, sizeof line, "%04d-%02d-%02d %02d:%02d  %.1f s  after '%s'  screen %d\n",
+           l.tm_year + 1900, l.tm_mon + 1, l.tm_mday, l.tm_hour, l.tm_min, ms / 1000.0, where ? where : "?", scr);
+  // (the newest at the end, the oldest let go past 30 lines)
+  size_t n = strlen(fz_text), ln = strlen(line);
+  int lines = 0;
+  for (size_t k = 0; k < n; k++) lines += fz_text[k] == '\n';
+  while ((lines >= 30 || n + ln >= sizeof fz_text) && n) {
+    char *e = strchr(fz_text, '\n');
+    size_t cut = e ? (size_t)(e - fz_text) + 1 : n;
+    memmove(fz_text, fz_text + cut, n - cut + 1);
+    n -= cut; lines--;
+  }
+  memcpy(fz_text + n, line, ln + 1);
+  MemF f = {0};
+  mf_printf(&f, "%s", fz_text);
+  pthread_mutex_unlock(&fz_mx);
+  file_save(DATA "/freezes.txt", &f);
+}
+static void *fz_main(void *a) {
+  (void)a;
+  pin_to_core(1);
+  { // (the last session's, kept)
+    FILE *f = fopen(DATA "/freezes.txt", "r");
+    if (f) { size_t n = fread(fz_text, 1, sizeof fz_text - 1, f); fz_text[n] = 0; fclose(f); }
+  }
+  unsigned last = frame_no;
+  uint64_t since = sceKernelGetProcessTimeWide();
+  int stuck = 0, scr = 0;
+  const char *where = NULL;
+  for (;;) {
+    sceKernelDelayThread(100 * 1000);
+    unsigned f = *(volatile unsigned *)&frame_no;
+    uint64_t now = sceKernelGetProcessTimeWide();
+    if (f != last) {
+      if (stuck) fz_note(where, scr, (unsigned)((now - since) / 1000));
+      last = f; since = now; stuck = 0;
+      continue;
+    }
+    if (!stuck && now - since > 500000) { stuck = 1; where = (const char *)pt_where; scr = *(volatile int *)&screen; }
+  }
+  return NULL;
+}
+static void fz_start(void) {
+  pthread_t t;
+  pthread_attr_t at;
+  pthread_attr_init(&at);
+  pthread_attr_setstacksize(&at, 32 * 1024);
+  if (pthread_create(&t, &at, fz_main, NULL) == 0) pthread_detach(t);
+}
+#else
+static void fz_start(void) { }
+#endif
 #ifdef LV_TESTKIT
 #include "test.c"
 #endif
@@ -6364,6 +6437,11 @@ static void accent_follow(void);
 int main(void) {
   sceIoMkdir("ux0:data", 0777);
   sceIoMkdir(DATA, 0777);
+#ifndef LV_DEBUG
+  // (the trails older builds kept: nothing the app reads)
+  sceIoRemove(DATA "/save_trail.txt");
+  sceIoRemove(DATA "/video_trail.txt");
+#endif
 #ifdef LV_TESTKIT
   tk_boot(); // (the last run's log kept, and a crash report if it ended without a goodbye)
 #endif
@@ -6430,6 +6508,7 @@ int main(void) {
   atlas_init();
   saver_start();
   closer_start();
+  fz_start();
   // (no network at start: libcurl and OpenSSL are started by the first thread that fetches, when the
   //  Browser, Drive or the rest is first used; a Library-only session never starts them)
 

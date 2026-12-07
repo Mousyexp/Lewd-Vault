@@ -118,8 +118,11 @@ static void save_trail(int fresh, const char *fmt, ...) {
   trail_put(0, fresh, b, n);
 }
 
-// (each video fetched, written to the card as it happens: ux0:data/LWDV00001/video_trail.txt, kept short)
+// (Test build: each video fetched, written to the card as it happens: ux0:data/LWDV00001/video_trail.txt, kept short)
 static void vid_trail(const char *fmt, ...) {
+#ifndef LV_DEBUG
+  (void)fmt; return; // (off in the app, like the save trail: only the Test build keeps it)
+#endif
   char b[400];
   struct tm l; lv_local_tm(time(NULL), &l);
   int n = snprintf(b, sizeof b, "%02d:%02d:%02d f%u ", l.tm_hour, l.tm_min, l.tm_sec, frame_no);

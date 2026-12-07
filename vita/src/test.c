@@ -737,6 +737,14 @@ static void tk_drive_pump(void) {
 }
 // (the drawing thread's slow parts since the last report: over 4 ms each, the costliest first)
 static void tk_slow_parts(void) {
+  pthread_mutex_lock(&fz_mx);
+  if (!fz_n) rpf("\nFreezes (the screen stopped for half a second or more): none\n");
+  else {
+    rpf("\nFreezes (the screen stopped for half a second or more):\n");
+    for (int k = 0; k < fz_n; k++) rpf("  %.1f s, after '%s', screen %d\n", fz_log[k].ms / 1000.0, fz_log[k].where ? fz_log[k].where : "?", fz_log[k].screen);
+    fz_n = 0;
+  }
+  pthread_mutex_unlock(&fz_mx);
   int n = 0, order[64];
   for (int k = 0; k < 64 && pt_tab[k].label; k++) order[n++] = k;
   if (!n) { rpf("\nSlow parts (over 4 ms on the drawing thread): none\n"); return; }
