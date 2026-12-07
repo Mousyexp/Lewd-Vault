@@ -540,8 +540,8 @@ static void book_tags(const char *in, char *out, size_t cap) {
 }
 static void msave_start(void) {
   if (msave_on) { say("A chapter is being saved already"); return; }
-  if (!loaded_vault) { sfx(SFX_ERROR); say("Open a vault first: the pages go into it"); return; }
-  if (!mg.npages || mg.book < 0) { sfx(SFX_ERROR); say("The pages are still coming"); return; }
+  if (!loaded_vault) { sfx_nope(); say("Open a vault first: the pages go into it"); return; }
+  if (!mg.npages || mg.book < 0) { sfx_nope(); say("The pages are still coming"); return; }
   MSave *j = calloc(1, sizeof *j);
   if (!j) return;
   j->src = mg.src; j->vgen = vgen; j->book = mg.books[mg.book];
@@ -555,7 +555,7 @@ static void msave_start(void) {
   for (int i = 0; i < vault.n; i++)
     if (vault.items[i].collection && !strcmp(vault.items[i].collection, j->coll)) {
       lv_strings_free(j->urls, j->n); free(j);
-      sfx(SFX_ERROR); say("It's in the vault already (Library \u203a Comics)");
+      sfx_nope(); say("It's in the vault already (Library \u203a Comics)");
       return;
     }
   book_tags(j->book.tags, j->tags, sizeof j->tags);
@@ -580,8 +580,8 @@ static void msave_start(void) {
 // comic of its own ("Title – Chapter 3"), on the same thread as a chapter's save
 static void msave_series_start(void) {
   if (msave_on) { say("Something's being saved already"); return; }
-  if (!loaded_vault) { sfx(SFX_ERROR); say("Open a vault first: the pages go into it"); return; }
-  if (mg.book < 0 || !mg.nch || !mg.ch) { sfx(SFX_ERROR); say("The chapters are still coming"); return; }
+  if (!loaded_vault) { sfx_nope(); say("Open a vault first: the pages go into it"); return; }
+  if (mg.book < 0 || !mg.nch || !mg.ch) { sfx_nope(); say("The chapters are still coming"); return; }
   MSave *j = calloc(1, sizeof *j);
   if (!j || !(j->chaps = calloc(mg.nch, sizeof *j->chaps))) { if (j) free(j); return; }
   j->src = mg.src; j->vgen = vgen; j->book = mg.books[mg.book];
@@ -596,7 +596,7 @@ static void msave_series_start(void) {
     snprintf(j->chaps[j->nchaps].label, sizeof j->chaps[0].label, "%s", mg.ch[c].label);
     j->nchaps++;
   }
-  if (!j->nchaps) { free(j->chaps); free(j); sfx(SFX_ERROR); say("Every chapter is in the vault already"); return; }
+  if (!j->nchaps) { free(j->chaps); free(j); sfx_nope(); say("Every chapter is in the vault already"); return; }
   book_tags(j->book.tags, j->tags, sizeof j->tags);
   snprintf(msave_tags, sizeof msave_tags, "%s", j->tags);
   msave_done = msave_failed = 0; msave_total = 0; msave_title[0] = 0;
@@ -1086,6 +1086,7 @@ static void draw_manga(void) {
     if (mg.sel >= mg.nbooks) mg.sel = mg.nbooks - 1;
     if (mg.sel < 0 && !(ncont && mg.sel == -1 && (in.pressed & SCE_CTRL_UP))) mg.sel = 0;
   }
+  if (mg.sel == before && mg.nbooks && (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_LEFT | SCE_CTRL_DOWN | SCE_CTRL_UP))) sfx_bump(); // (already at the end that way)
   if (mg.sel != before && mg.sel < 0) { sfx(SFX_TICK); mg.scroll = 0; }
   else if (mg.sel != before) {
     sfx(SFX_TICK);
@@ -1167,7 +1168,7 @@ static void draw_manga(void) {
   if (last + cols * 4 >= mg.nbooks) mg_list_more(); // (asked for four rows ahead: never a wait at the end)
   if (!mg.nbooks) {
     if (mg.loading) spinner(W / 2, TOP + 150, 22);
-    else text_center(W / 2, TOP + 150, DIM, 17, mg.err[0] ? mg.err : "Nothing found");
+    else { if (!mg.err[0]) empty_mark("big_search", W / 2, TOP + 80, ACC); text_center(W / 2, TOP + 150, DIM, 17, mg.err[0] ? mg.err : "Nothing found"); }
   } else if (mg.loading) spinner(W / 2, H - BAR - 20, 12);
 
   // the top: back, the source (its tab of the sites window), the search, the order
@@ -1187,7 +1188,7 @@ static void draw_manga(void) {
     if (mg_english) { rrect(fx, 12, fw, 40, 20, with_alpha(ACC, 150)); rrect(fx + 2, 13, fw - 4, 15, 7, with_alpha(TEXT, 30)); } else glass(fx, 12, fw, 40, 0);
     icon("sliders", fx + 20, 32, TEXT);
     text(fx + 34, 37, TEXT, 14, fl);
-    if (hit(fx, 8, fw, 48) || (in.pressed & SCE_CTRL_TRIANGLE)) { sfx(SFX_TOGGLE); mg_english = !mg_english; mg_search(); }
+    if (hit(fx, 8, fw, 48) || (in.pressed & SCE_CTRL_TRIANGLE)) { mg_english = !mg_english; sfx_toggle(mg_english); mg_search(); }
     rx = fx - 10;
   }
   { // the search, in the same row: the room between
@@ -1299,8 +1300,8 @@ static void draw_book(void) {
       }
       if (hit(276, (int)y, W - 306, rh - 6) && in.tap_y > listy) { mg.ch_sel = k; sfx(SFX_SELECT); mg_read(k); return; }
     }
-    if (in.pressed & SCE_CTRL_DOWN) { mg.ch_sel = mg.ch_sel + 1 < mg.nch ? mg.ch_sel + 1 : mg.ch_sel; sfx(SFX_TICK); }
-    if (in.pressed & SCE_CTRL_UP) { mg.ch_sel = mg.ch_sel > 0 ? mg.ch_sel - 1 : 0; sfx(SFX_TICK); }
+    if (in.pressed & SCE_CTRL_DOWN) { if (mg.ch_sel + 1 < mg.nch) { mg.ch_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+    if (in.pressed & SCE_CTRL_UP) { if (mg.ch_sel > 0) { mg.ch_sel--; sfx(SFX_TICK); } else sfx_bump(); }
     if (in.pressed & SCE_CTRL_CROSS) { sfx(SFX_SELECT); mg_read(mg.ch_sel); return; }
   }
   // ♥ Favorite (its link kept) and ↓ Offline (its pages into the vault), at the top right
@@ -1339,7 +1340,7 @@ static void draw_book(void) {
     if (hit(x1h, (int)(by - 34), 64, 70) || (in.pressed & SCE_CTRL_SQUARE)) fav_toggle_comic(b, mg.src);
     if ((hit(x2h, (int)(by - 34), 64, 70) || (in.pressed & SCE_CTRL_TRIANGLE)) && !msave_on) {
       if (!mg_chapters(mg.src) || (mg.nch && !mg.ch_loading)) { mg_offline_pending = 1; sfx(SFX_OPEN); mg_read(!mg_chapters(mg.src) ? 0 : mg.ch_sel); return; }
-      else { sfx(SFX_ERROR); say(mg.ch_loading ? "The chapters are still coming" : "Nothing here to save"); }
+      else { sfx_nope(); say(mg.ch_loading ? "The chapters are still coming" : "Nothing here to save"); }
     }
     // (opened from Favourites to be made available offline: as soon as there's something to save)
     if (mg_offline_pending && screen == S_BOOK && (!mg_chapters(mg.src) || (mg.nch && !mg.ch_loading))) { mg_read(!mg_chapters(mg.src) ? 0 : mg.ch_sel); return; }

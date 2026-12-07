@@ -24,7 +24,9 @@ Needs a Vita (or PS TV) with HENkaku/Ensō, and VitaShell.
    `Image Vault data` folder from the PC (or `data.temp` for an Untraceable vault), so it ends up as,
    for example, `ux0:data/LewdVault/Image Vault data/index.csv`; □ on the first screen looks again.
    `uma0:` and `imc0:` work too. Several vaults side by side give a picker. △ gets one from Google
-   Drive instead.
+   Drive instead. In the picker, □ (or a tap on a vault's folder) chooses how that vault looks: six
+   folder designs and eight colours, with a small lock on an Untraceable one. The looks are kept in
+   `ux0:data/LWDV00001/vault_looks.txt`, never in the vault.
 
 The app keeps its own settings and a thumbnail cache in `ux0:data/LWDV00001/` (the Title ID). An
 Untraceable vault's cached thumbnails are encrypted with its key, like everything else of it. The
@@ -146,6 +148,13 @@ celebrated.
 **Sounds by screen.** The interface sounds take on each screen's flavour: softer and lower where
 something is being looked at (the viewer, the reader, the slideshow), quicker and brighter with
 shorter tails in the Browser (`src/sfx.c`, pitch, level and smoothing per voice).
+
+**More sound.** Every voice can be pitched, delayed, glided and faded in. An on/off goes up a step
+when it turns on and down when it turns off; reaching the end of a list or grid gives a soft bump;
+quick scrolling plays lighter, quieter ticks; each PIN digit is a note, a right PIN a chord and a
+wrong one two low notes; holding a card or ✕ swells a rising tone until the long press fires; each
+achievement has its own little tune; saving several things in a row climbs a scale; and something
+that can't be done (the end of a page, nothing to fix) gives a soft "nope" instead of an error.
 
 **The slideshow** (the Slideshow tab, `src/show.c`) is the PC's: a session climbs the NSFW levels, the
 first stage up to a level, then one level at a time, each for some minutes, with slides from slow to
@@ -526,6 +535,12 @@ ahead. Turned off, it's all back at once.
 are their own 18 px filled glyphs with their details cut out, drawn at that size; icons that pop or
 beat are scaled only while they move, so at rest every one is sharp. No ring goes out from the video
 player's play/pause any more.
+
+Every error message has a red alert mark and a small shake; lock and unlock messages have their own
+marks. Settings has an icon on every row (red on the ones that delete); the health check, the
+duplicates finder, Google Drive, the Viewing panel (a little picture of each size and orientation),
+the stats' headings and the touch-lock pill have theirs; empty screens show a big mark in a floating
+glass circle. All are drawn by `tools/make-ui-icons.mjs` at exactly their size.
 
 ## On a real Vita
 

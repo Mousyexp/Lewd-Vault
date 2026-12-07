@@ -157,6 +157,56 @@ vita_create_vpk(${LV_VPK_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE ui/lock.png ui/lock.png
   FILE ui/crown.png ui/crown.png
   FILE ui/calendar.png ui/calendar.png
+  FILE ui/alert.png ui/alert.png
+  FILE ui/unlock.png ui/unlock.png
+  FILE ui/speaker.png ui/speaker.png
+  FILE ui/bell.png ui/bell.png
+  FILE ui/note.png ui/note.png
+  FILE ui/cloud.png ui/cloud.png
+  FILE ui/key.png ui/key.png
+  FILE ui/phone.png ui/phone.png
+  FILE ui/stopc.png ui/stopc.png
+  FILE ui/signout.png ui/signout.png
+  FILE ui/calc.png ui/calc.png
+  FILE ui/tlock.png ui/tlock.png
+  FILE ui/pulse.png ui/pulse.png
+  FILE ui/palette.png ui/palette.png
+  FILE ui/layers.png ui/layers.png
+  FILE ui/convert.png ui/convert.png
+  FILE ui/folder.png ui/folder.png
+  FILE ui/textsize.png ui/textsize.png
+  FILE ui/drop.png ui/drop.png
+  FILE ui/sdcard.png ui/sdcard.png
+  FILE ui/glow.png ui/glow.png
+  FILE ui/hash.png ui/hash.png
+  FILE ui/file_x.png ui/file_x.png
+  FILE ui/orphan.png ui/orphan.png
+  FILE ui/ruler.png ui/ruler.png
+  FILE ui/vf_fit.png ui/vf_fit.png
+  FILE ui/vf_fill.png ui/vf_fill.png
+  FILE ui/vf_orig.png ui/vf_orig.png
+  FILE ui/vf_width.png ui/vf_width.png
+  FILE ui/vf_stretch.png ui/vf_stretch.png
+  FILE ui/vo_land.png ui/vo_land.png
+  FILE ui/vo_port.png ui/vo_port.png
+  FILE ui/big_search.png ui/big_search.png
+  FILE ui/big_heart.png ui/big_heart.png
+  FILE ui/big_check.png ui/big_check.png
+  FILE ui/big_stack.png ui/big_stack.png
+  FILE ui/big_tray.png ui/big_tray.png
+  FILE ui/big_book.png ui/big_book.png
+  FILE ui/fd_classic.png ui/fd_classic.png
+  FILE ui/fd_round.png ui/fd_round.png
+  FILE ui/fd_open.png ui/fd_open.png
+  FILE ui/fd_heart.png ui/fd_heart.png
+  FILE ui/fd_star.png ui/fd_star.png
+  FILE ui/fd_stack.png ui/fd_stack.png
+  FILE ui/fd_classic_l.png ui/fd_classic_l.png
+  FILE ui/fd_round_l.png ui/fd_round_l.png
+  FILE ui/fd_open_l.png ui/fd_open_l.png
+  FILE ui/fd_heart_l.png ui/fd_heart_l.png
+  FILE ui/fd_star_l.png ui/fd_star_l.png
+  FILE ui/fd_stack_l.png ui/fd_stack_l.png
   FILE ui/moon.png ui/moon.png
   FILE ui/trash.png ui/trash.png
   FILE ui/undo.png ui/undo.png

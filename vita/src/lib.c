@@ -377,7 +377,7 @@ static void saved_write(void) {
   file_save(DATA "/filters.txt", &f);
 }
 static void saved_add_current(const char *name) {
-  if (nsaved_f >= 16) { sfx(SFX_ERROR); say("Sixteen saved filters at most"); return; }
+  if (nsaved_f >= 16) { sfx_nope(); say("Sixteen saved filters at most"); return; }
   Saved s;
   memset(&s, 0, sizeof s);
   snprintf(s.name, sizeof s.name, "%.39s", name);
@@ -673,7 +673,7 @@ static void draw_filters_sheet(void) {
       case F_SEARCH: changed = 0; if ((in.pressed & SCE_CTRL_CROSS) && !ime_open) ime_start(2, "Search: tags, -not, ~any, artist:*", query, 0); break;
       case F_NSFW: lf.nsfw_max = (lf.nsfw_max + d + 11) % 11; break;
       case F_STARS: lf.stars_min = (lf.stars_min + d + 4) % 4; break;
-      case F_COLL: if (!coll_next(d)) { changed = 0; sfx(SFX_ERROR); say("No collections in this vault"); } break;
+      case F_COLL: if (!coll_next(d)) { changed = 0; sfx_nope(); say("No collections in this vault"); } break;
       case F_SAVED:
         if (!nsaved_f) { changed = 0; break; }
         saved_k = (saved_k + d + nsaved_f + 1) % (nsaved_f + 1) - 0;
@@ -792,7 +792,7 @@ static void side_add(int k, int out) {
   char add[100];
   snprintf(add, sizeof add, "%s%.*s", out ? "-" : "", tcounts[k].len > 90 ? 90 : tcounts[k].len, tcounts[k].t);
   size_t ql = strlen(query);
-  if (ql + strlen(add) + 2 >= sizeof query) { sfx(SFX_ERROR); return; }
+  if (ql + strlen(add) + 2 >= sizeof query) { sfx_nope(); return; }
   if (ql) strcat(query, " ");
   strcat(query, add);
   sfx(out ? SFX_DELETE : SFX_TOGGLE);
@@ -1137,7 +1137,7 @@ static void draw_batch_sheet(void) {
       if (picked) memset(picked, 0, vault.n + 1);
       npicked = 0;
       if (all && picked) for (int k = 0; k < nshown; k++) { picked[shown[k]] = 1; npicked++; }
-      sfx(SFX_TOGGLE);
+      sfx_toggle(all);
     }
     else if (lsheet_sel == B_SHOW) {
       // (the chosen ones, as the list, for the slideshow: the Library's own back when it ends)
@@ -1212,12 +1212,13 @@ static unsigned cross_down_at;
 static int lib_cross(void) {
   if (in.pressed & SCE_CTRL_CROSS) { cross_down_at = frame_no; in.pressed &= ~SCE_CTRL_CROSS; }
   int down = (in.now & SCE_CTRL_CROSS) != 0;
+  if (cross_down_at && down && frame_no - cross_down_at == 6 && nshown && !selecting) charge_begin(0);
   if (cross_down_at && down && frame_no - cross_down_at >= 27 && nshown) {
-    cross_down_at = 0;
+    cross_down_at = 0; charge_end();
     if (!selecting) { sfx(SFX_OPEN); quick_item = shown[sel]; lsheet = LS_QUICK; lsheet_sel = 0; delete_armed = 0; }
     return 0;
   }
-  if (cross_down_at && !down) { cross_down_at = 0; return 1; }
+  if (cross_down_at && !down) { cross_down_at = 0; charge_end(); return 1; }
   return 0;
 }
 static int peek_k = -1; static unsigned peek_at; // (a card held: its quick peek, lib.c)
@@ -1226,8 +1227,10 @@ static int lib_long_press_card(int k) {
   // its actions, let go closes it)
   // (held: its actions straight away, Delete among them; the peek needed a drag down to reach them,
   //  which nobody found)
+  if (!selecting) charge_at(k >= 0 && k < nshown);
   if (in.touching && !in.moved && frame_no - in.down_frame == 24 && k >= 0 && k < nshown) {
-    if (selecting) { picked[shown[k]] ^= 1; npicked += picked[shown[k]] ? 1 : -1; pick_anim(shown[k]); sfx(SFX_TOGGLE); return 1; }
+    charge_end();
+    if (selecting) { picked[shown[k]] ^= 1; npicked += picked[shown[k]] ? 1 : -1; pick_anim(shown[k]); sfx_toggle(picked[shown[k]]); return 1; }
     sfx(SFX_OPEN);
     quick_item = shown[k];
     lsheet = LS_QUICK;

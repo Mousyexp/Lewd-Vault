@@ -10,11 +10,17 @@ static const char *const VF_SHORT[] = {"Fit", "Fill", "Original", "Width", "Stre
 static const char *const VOR_NAME[] = {"Landscape", "Portrait (tall ones lengthwise)"};
 enum { VO_IFIT, VO_IORIENT, VO_VFIT, VO_VORIENT, VO_N };
 static const char *const VO_ROW[VO_N] = {"Pictures: size", "Pictures: orientation", "Videos: size", "Videos: orientation"};
-static const char *const VO_ICON[VO_N] = {"zoom", "rotate", "film", "rotate"};
+// (each row's icon a little picture of its choice: how the frame sits, or which way round)
+static const char *const VF_ICON[] = {"vf_fit", "vf_fill", "vf_orig", "vf_width", "vf_stretch"};
 static int *vo_val(int k) {
   switch (k) { case VO_IFIT: return &cfg.ifit; case VO_IORIENT: return &cfg.iorient; case VO_VFIT: return &cfg.vfit; default: return &cfg.vorient; }
 }
 static int vo_count(int k) { return k == VO_IFIT ? 4 : k == VO_VFIT ? 5 : 2; }
+static const char *vo_icon(int k) {
+  int v = *vo_val(k);
+  if (k == VO_IORIENT || k == VO_VORIENT) return v ? "vo_port" : "vo_land";
+  return VF_ICON[v >= 0 && v < 5 ? v : 0];
+}
 static const char *vo_text(int k) { int v = *vo_val(k); return k == VO_IORIENT || k == VO_VORIENT ? VOR_NAME[v] : VF_NAME[v]; }
 
 // (what the full view shows now: a video's frame or a picture)
@@ -65,7 +71,7 @@ static void draw_view_options(void) {
     if (on) rrect(x + 10, ry, w - 20, rh - 6, 14, SURF2);
     int cy = ry + (rh - 6) / 2;
     rrect(x + 22, cy - 16, 32, 32, 10, with_alpha(ACC, on ? 255 : 45));
-    icon(VO_ICON[k], x + 38, cy, on ? RGBA(20, 12, 16, 255) : ACC);
+    icon(vo_icon(k), x + 38, cy, on ? RGBA(20, 12, 16, 255) : ACC);
     text(x + 68, cy + 6, TEXT, 17, VO_ROW[k]);
     const char *v = vo_text(k);
     text(x + w - 54 - text_w(16, v), cy + 6, ACC, 16, v);
@@ -99,7 +105,8 @@ static void view_btn_draw(int video, int a, int rx) {
   rrect(bx + sq, 12 + sq, bw - 2 * sq, 38 - 2 * sq, 19 - sq, with_alpha(TEXT, a / 8));                                        // (its rim)
   rrect(bx + 1 + sq, 13 + sq, bw - 2 - 2 * sq, 36 - 2 * sq, 18 - sq, with_alpha(mix_col(SURF2, ACC, 0.38f), a * 235 / 255)); // (the glass, the accent in it)
   rrect_round(bx + 5, 14, bw - 10, 15, 7.5f, with_alpha(TEXT, a / 14));                                                       // (light along its top)
-  icon_sc(view_portrait(video) ? "rotate" : "zoom", bx + 21, 31, 1.2f, with_alpha(TEXT, a));
+  int vm = view_mode(video);
+  icon_sc(view_portrait(video) ? "vo_port" : VF_ICON[vm >= 0 && vm < 5 ? vm : 0], bx + 21, 31, 1.1f, with_alpha(TEXT, a));
   text(bx + 38, 37, with_alpha(TEXT, a), 16, VF_SHORT[view_mode(video)]);
 }
 static int view_btn_hit(int video, int rx) {

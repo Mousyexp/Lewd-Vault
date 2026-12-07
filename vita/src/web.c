@@ -1399,6 +1399,7 @@ static int draw_dlp(void) {
   vita2d_draw_rectangle(x, 0, 2, H, with_alpha(TEXT, 20));
   int closing = 0;
   if (!ndl) {
+    empty_mark("big_tray", x + pw / 2, H / 2 - 86, ACC);
     text_center(x + pw / 2, H / 2 - 10, DIM, 16, "Nothing saved yet");
     text_center(x + pw / 2, H / 2 + 16, FAINT, 13, "What you save shows here as it comes");
   }
@@ -1504,7 +1505,7 @@ static void grid_save(int k) {
     return;
   }
   const LvPost *pp = &posts[k];
-  if (is_saved(pp)) { sfx(SFX_ERROR); say("Already in your vault"); return; }
+  if (is_saved(pp)) { sfx_nope(); say("Already in your vault"); return; }
   if (!loaded_vault) { say("Open a vault first"); return; }
   if (lv_post_is_video(pp)) { say("A video saves from its full view (it downloads there)"); return; }
   saving = 1;
@@ -1582,7 +1583,7 @@ static int draw_qm(float scroll) {
 static void wv_save(void) {
   if (wv >= nposts) return;
   if (saving || save_inflight) { grid_save(wv); return; } // (one going: queued)
-  if (is_saved(&posts[wv])) { sfx(SFX_ERROR); say("Already in your vault"); return; }
+  if (is_saved(&posts[wv])) { sfx_nope(); say("Already in your vault"); return; }
   if (!loaded_vault) { say("Open a vault first"); return; }
   int video = lv_post_is_video(&posts[wv]);
   if (wv_raw_post != wv || (!wv_raw && !video)) { say("Still loading…"); return; }
@@ -2031,7 +2032,7 @@ static void add_site_poll(void) {
       sfx(SFX_DONE);
       say("Site added");
       web_search();
-    } else { sfx(SFX_ERROR); say("No room for more sites"); }
+    } else { sfx_nope(); say("No room for more sites"); }
   } else { sfx(SFX_ERROR); say("That address doesn't answer like a booru (Danbooru, Moebooru, Gelbooru or e621 kinds)"); }
   add_state = 0;
 }
@@ -2209,13 +2210,13 @@ static void find_add(int k) {
   if (site < 0) {
     for (int s = 0; s < LV_NSITES; s++) if (lv_disc_same_site(LV_SITES[s].base, r->c.base) && !LV_SITES[s].preset) site = s;
     if (site < 0) {
-      if (lv_booru_add_site(r->c.name, r->c.kind, r->c.base) != 0) { sfx(SFX_ERROR); say("No room for more sites (□ in the switcher removes one)"); return; }
+      if (lv_booru_add_site(r->c.name, r->c.kind, r->c.base) != 0) { sfx_nope(); say("No room for more sites (□ in the switcher removes one)"); return; }
       custom_sites_save();
       site = LV_NSITES - 1;
     }
   }
   if (find_tab == 1) {
-    if (vsrc_add(LV_SITES[site].name, video_tags_for(LV_SITES[site].kind)) != 0) { sfx(SFX_ERROR); say("It's there already, or there's no room for more"); return; }
+    if (vsrc_add(LV_SITES[site].name, video_tags_for(LV_SITES[site].kind)) != 0) { sfx_nope(); say("It's there already, or there's no room for more"); return; }
     r->state = 5;
     sfx(SFX_DONE);
     char m[96]; snprintf(m, sizeof m, "%s added to the video sources", LV_SITES[site].name); say(m);
@@ -2283,7 +2284,7 @@ static void draw_own_window(void) {
     for (int k = 0; k < LV_NSITES; k++) if (!strcmp(LV_SITES[k].name, own_title)) have = 1;
     if (!have && lv_booru_add_site(own_title, KIND[own_kind], own_addr) == 0) custom_sites_save();
     if (vsrc_add_own(own_title, own_tags[0] ? own_tags : "video", own_title) == 0) { sfx(SFX_DONE); say("Added: it's with the video sources, and the picture sites"); own_open = 0; }
-    else { sfx(SFX_ERROR); say("No room, or one has that name already"); }
+    else { sfx_nope(); say("No room, or one has that name already"); }
   }
   if ((in.pressed & SCE_CTRL_CIRCLE) || (in.tap && !(in.tap_x >= wx && in.tap_x < wx + ww && in.tap_y >= wy && in.tap_y < wy + wh))) { own_open = 0; sfx(SFX_CLOSE); }
   in.pressed = 0; in.tap = 0; in.touching = 0;
@@ -2359,8 +2360,8 @@ static void draw_find_sheet(void) {
       if (hit(wx + 14, y, ww - 260, rh - 6)) find_sel = (int)find_scroll + j;
     }
     if (!m && find_state == 3) text_center(W / 2, top + 80, DIM, 17, find_tab ? "No more sites with videos found" : "Every site the lists know (of the kinds the Browser reads) is here already");
-    if (in.pressed & SCE_CTRL_DOWN) { if (find_sel + 1 < m) { find_sel++; sfx(SFX_TICK); } }
-    if (in.pressed & SCE_CTRL_UP) { if (find_sel > 0) { find_sel--; sfx(SFX_TICK); } }
+    if (in.pressed & SCE_CTRL_DOWN) { if (find_sel + 1 < m) { find_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+    if (in.pressed & SCE_CTRL_UP) { if (find_sel > 0) { find_sel--; sfx(SFX_TICK); } else sfx_bump(); }
     if ((in.pressed & SCE_CTRL_CROSS) && m) find_add(list[find_sel]);
   }
   pthread_mutex_unlock(&fdmx);
@@ -2808,7 +2809,7 @@ static void draw_sites_sheet(void) {
     sites_return = 0; // (a pick: wherever it goes)
     if (vt == 2) { sfx(SFX_SELECT); sheet = SH_NONE; manga_open(pick); }
     else if (vt) {
-      if (vsource_blocked(pick)) { sfx(SFX_ERROR); say("This site only answers after a browser check (Cloudflare), so the Vita can't reach it"); }
+      if (vsource_blocked(pick)) { sfx_nope(); say("This site only answers after a browser check (Cloudflare), so the Vita can't reach it"); }
       else { sfx(SFX_SELECT); sheet = SH_NONE; vb_open(pick); }
     } else { int st = vis[pick]; sfx(SFX_SELECT); sites_close(); if (st != cfg.site || wq_hidden) { wq_unhide(); cfg.site = st; if (!LV_SITES[cfg.site].hot && cfg.wsort == LV_SORT_HOT) cfg.wsort = LV_SORT_LATEST; web_search(); } }
   }
@@ -2890,10 +2891,10 @@ static void draw_filter_sheet(void) {
     if (sheet_sel == R_SEARCH && (in.pressed & SCE_CTRL_CROSS)) { in.pressed = 0; open_search_sheet(); return; }
     else if (sheet_sel >= R_G && sheet_sel <= R_E && (in.pressed & SCE_CTRL_CROSS)) {
       int bit = 1 << (sheet_sel - R_G);
-      if ((cfg.ratings & ~bit) & LV_R_ALL || !(cfg.ratings & bit)) { sfx(SFX_TOGGLE); cfg.ratings ^= bit; web_search(); }
-      else { sfx(SFX_ERROR); say("At least one rating stays on"); }
+      if ((cfg.ratings & ~bit) & LV_R_ALL || !(cfg.ratings & bit)) { cfg.ratings ^= bit; sfx_toggle((cfg.ratings & bit) != 0); web_search(); }
+      else { sfx_nope(); say("At least one rating stays on"); }
     } else if (sheet_sel == R_SPAN) {
-      if (!lv_booru_has_spans(&LV_SITES[cfg.site])) { sfx(SFX_ERROR); say("This site can't pick a time span"); }
+      if (!lv_booru_has_spans(&LV_SITES[cfg.site])) { sfx_nope(); say("This site can't pick a time span"); }
       else {
         sfx(SFX_TOGGLE);
         cfg.wspan = (cfg.wspan + d + LV_NSPANS) % LV_NSPANS;
@@ -2909,7 +2910,7 @@ static void draw_filter_sheet(void) {
       else snprintf(cfg.save_cat, sizeof cfg.save_cat, "%s", vault.cats[nx]);
       sfx(SFX_TOGGLE);
       cfg_save();
-    } else if (sheet_sel == R_FULL && (in.pressed & SCE_CTRL_CROSS)) { sfx(SFX_TOGGLE); cfg.wfull = !cfg.wfull; cfg_save(); }
+    } else if (sheet_sel == R_FULL && (in.pressed & SCE_CTRL_CROSS)) { cfg.wfull = !cfg.wfull; sfx_toggle(cfg.wfull); cfg_save(); }
     else if (sheet_sel == R_HIDDEN && (in.pressed & SCE_CTRL_CROSS) && !ime_open) { sheet = SH_NONE; ime_start(9, "Hidden tags (spaces between)", whidden, 0); }
     else if (sheet_sel == R_KEY && (in.pressed & SCE_CTRL_CROSS) && !ime_open) { sheet = SH_NONE; ime_start(10, "User ID (a number)", "", 0); }
   }
@@ -3076,8 +3077,8 @@ static void draw_search_sheet(void) {
       case SR_CHIPS: {
         static int chip_sel;
         if (chip_sel >= nchip) chip_sel = nchip - 1;
-        if (k == sheet_sel && (in.pressed & SCE_CTRL_RIGHT) && chip_sel < nchip - 1) { chip_sel++; sfx(SFX_TICK); }
-        if (k == sheet_sel && (in.pressed & SCE_CTRL_LEFT) && chip_sel > 0) { chip_sel--; sfx(SFX_TICK); }
+        if (k == sheet_sel && (in.pressed & SCE_CTRL_RIGHT)) { if (chip_sel < nchip - 1) { chip_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+        if (k == sheet_sel && (in.pressed & SCE_CTRL_LEFT)) { if (chip_sel > 0) { chip_sel--; sfx(SFX_TICK); } else sfx_bump(); }
         int t = chips_row(x + 20, ry + 6, w - 40, chip_l, nchip, k == sheet_sel ? chip_sel : -1);
         if (t >= 0) { chip_sel = t; sheet_sel = k; in.pressed |= SCE_CTRL_CROSS; in.tap = 0; }
         r.i = chip_i[chip_sel < 0 ? 0 : chip_sel];
@@ -3087,8 +3088,8 @@ static void draw_search_sheet(void) {
       case SR_AC: {
         const char *l[10];
         for (int j = 0; j < nac; j++) l[j] = ac_list[j];
-        if (k == sheet_sel && (in.pressed & SCE_CTRL_RIGHT) && ac_chip < nac - 1) { ac_chip++; sfx(SFX_TICK); }
-        if (k == sheet_sel && (in.pressed & SCE_CTRL_LEFT) && ac_chip > 0) { ac_chip--; sfx(SFX_TICK); }
+        if (k == sheet_sel && (in.pressed & SCE_CTRL_RIGHT)) { if (ac_chip < nac - 1) { ac_chip++; sfx(SFX_TICK); } else sfx_bump(); }
+        if (k == sheet_sel && (in.pressed & SCE_CTRL_LEFT)) { if (ac_chip > 0) { ac_chip--; sfx(SFX_TICK); } else sfx_bump(); }
         int t = chips_row(x + 20, ry + 6, w - 40, l, nac, k == sheet_sel ? ac_chip : -1);
         if (t >= 0) { ac_chip = t; sheet_sel = k; in.pressed |= SCE_CTRL_CROSS; in.tap = 0; }
         break;
@@ -3231,6 +3232,7 @@ static void draw_web(void) {
     if (in.pressed & SCE_CTRL_UP) wsel = grid_move(&wgrid, wsel, -1);
     // (the chosen card brought into sight by gliding the page there, not a jump)
     static float glide_to = -1;
+    if (wsel == before && nposts && (in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_UP | SCE_CTRL_RIGHT))) sfx_bump(); // (already at the end that way; ↓ at the bottom loads more)
     if (wsel != before && wsel < wgrid.n) {
       sfx(SFX_TICK);
       Rect r = wgrid.r[wsel];
@@ -3329,12 +3331,19 @@ static void draw_web(void) {
     if ((in.pressed & SCE_CTRL_TRIANGLE) && nposts) { qm_show(wsel); in.pressed &= ~SCE_CTRL_TRIANGLE; }
     static int held_fired;
     if (!in.touching) held_fired = 0;
+    if (in.touching && !in.moved && !held_fired && frame_no - in.down_frame == 6 && in.down_y > TOP && in.down_y < H - BAR)
+      for (int k = grid_first(&wgrid, wscroll - 8); k < nposts && k < wgrid.n; k++) {
+        Rect rc = wgrid.r[k];
+        float yy = TOP + 6 + rc.y - wscroll;
+        if (yy > H) break;
+        if (in.down_x >= rc.x && in.down_x < rc.x + rc.w && in.down_y >= yy && in.down_y < yy + rc.h) { charge_at(1); break; }
+      }
     if (in.touching && !in.moved && !held_fired && frame_no - in.down_frame > 30 && in.down_y > TOP && in.down_y < H - BAR) {
       for (int k = grid_first(&wgrid, wscroll - 8); k < nposts && k < wgrid.n; k++) {
         Rect rc = wgrid.r[k];
         float yy = TOP + 6 + rc.y - wscroll;
         if (yy > H) break;
-        if (in.down_x >= rc.x && in.down_x < rc.x + rc.w && in.down_y >= yy && in.down_y < yy + rc.h) { held_fired = 1; wsel = k; qm_show(k); break; }
+        if (in.down_x >= rc.x && in.down_x < rc.x + rc.w && in.down_y >= yy && in.down_y < yy + rc.h) { held_fired = 1; wsel = k; charge_end(); qm_show(k); break; }
       }
     }
     if (held_fired) in.tap = 0; // (the finger lifting isn't a tap on the card)
@@ -3378,9 +3387,7 @@ static void draw_web(void) {
     } else {
       decor_draw(DEC_CROPTOP, W - 150, H - BAR + 6, 240, 255);
       if (!werr[0]) { // (no results: a magnifying glass)
-        circle(W / 2, TOP + 96, 34, with_alpha(ACC, 40));
-        circle(W / 2 - 4, TOP + 92, 15, with_alpha(ACC, 220)); circle(W / 2 - 4, TOP + 92, 11, with_alpha(BG, 255));
-        for (int j = 0; j < 9; j++) circle(W / 2 + 7 + j * 1.1f, TOP + 103 + j * 1.1f, 3, with_alpha(ACC, 220));
+        empty_mark("big_search", W / 2, TOP + 92, ACC);
         text_center(W / 2, TOP + 160, TEXT, 20, "No results");
         text_center(W / 2, TOP + 186, DIM, 14, "Try other tags or ratings");
       } else text_center(W / 2, TOP + 150, DIM, 18, werr);
@@ -3537,7 +3544,7 @@ static int sw_ncats(void) { sw_cats_build(); return sw_nlist; }
 static const char *sw_cat_name(int k) { if (!sw_nlist) sw_cats_build(); return k >= 0 && k < sw_nlist ? sw_list[k] : ""; }
 static void sw_open(void) {
   if (wv >= nposts) return;
-  if (is_saved(&posts[wv])) { sfx(SFX_ERROR); say("Already in your vault"); return; }
+  if (is_saved(&posts[wv])) { sfx_nope(); say("Already in your vault"); return; }
   if (!loaded_vault) { say("Open a vault first"); return; }
   sw_nsfw = 5; sw_stars = 1; // (unless chosen: level 5, one star)
   sw_cat[0] = 0; sw_catsel = 0; sw_cats_build();
@@ -3620,8 +3627,8 @@ static void draw_save_wizard(void) {
       snprintf(m, sizeof m, "%s  ·  the site rates it %s", words[sw_nsfw < 0 ? 0 : sw_nsfw > 10 ? 10 : sw_nsfw],
                RATING_NAMES[p->rating == LV_R_EXPLICIT ? 3 : p->rating == LV_R_QUESTIONABLE ? 2 : p->rating == LV_R_SENSITIVE ? 1 : 0]);
       text(x0, y + 230, DIM, 16, m);
-      if (in.pressed & SCE_CTRL_RIGHT) { if (sw_nsfw < 10) sw_nsfw++; sfx(SFX_TICK); }
-      if (in.pressed & SCE_CTRL_LEFT) { if (sw_nsfw > 0) sw_nsfw--; sfx(SFX_TICK); }
+      if (in.pressed & SCE_CTRL_RIGHT) { if (sw_nsfw < 10) { sw_nsfw++; sfx(SFX_TICK); } else sfx_bump(); }
+      if (in.pressed & SCE_CTRL_LEFT) { if (sw_nsfw > 0) { sw_nsfw--; sfx(SFX_TICK); } else sfx_bump(); }
       if (in.pressed & SCE_CTRL_DOWN) { sw_nsfw = sw_nsfw + 6 > 10 ? 10 : sw_nsfw + 6; sfx(SFX_TICK); }
       if (in.pressed & SCE_CTRL_UP) { sw_nsfw = sw_nsfw - 6 < 0 ? 0 : sw_nsfw - 6; sfx(SFX_TICK); }
       break;
@@ -3681,8 +3688,8 @@ static void draw_save_wizard(void) {
         if (hit(bx, by, 72, 72)) { sw_stars = k; sfx(SFX_TICK); }
       }
       if (sw_stars == 5) text(x0, y + 140, mix_col(ACC, RGBA(255, 214, 110, 255), 0.5f + 0.5f * sinf(frame_no * 0.09f)), 16, "A favourite");
-      if (in.pressed & SCE_CTRL_RIGHT) { if (sw_stars < 5) sw_stars++; sfx(SFX_TICK); }
-      if (in.pressed & SCE_CTRL_LEFT) { if (sw_stars > 1) sw_stars--; sfx(SFX_TICK); }
+      if (in.pressed & SCE_CTRL_RIGHT) { if (sw_stars < 5) { sw_stars++; sfx(SFX_TICK); } else sfx_bump(); }
+      if (in.pressed & SCE_CTRL_LEFT) { if (sw_stars > 1) { sw_stars--; sfx(SFX_TICK); } else sfx_bump(); }
       // the site's tags: kept or not (a rounded switch, its knob gliding across)
       int ty = y + 160;
       int ntags = 0;
@@ -3693,7 +3700,7 @@ static void draw_save_wizard(void) {
       snprintf(tn, sizeof tn, "%d tags", ntags);
       text(x0 + 224, ty + 35, FAINT, 14, tn);
       pill_switch(1, xr - 80, ty + 12, 60, 32, !sw_notags);
-      if (hit(x0, ty, xr - x0, 56) || (in.pressed & (SCE_CTRL_UP | SCE_CTRL_DOWN))) { sw_notags = !sw_notags; sfx(SFX_TOGGLE); }
+      if (hit(x0, ty, xr - x0, 56) || (in.pressed & (SCE_CTRL_UP | SCE_CTRL_DOWN))) { sw_notags = !sw_notags; sfx_toggle(!sw_notags); }
       if (!sw_notags) {
         char tl[260];
         snprintf(tl, sizeof tl, "%.250s", p->tags);
@@ -3722,14 +3729,14 @@ static void draw_save_wizard(void) {
         rrect_round(cx, cy, cw, 40, 20, picked ? ACC : k < 0 ? with_alpha(ACC, 50) : SURF2);
         text(cx + 17, cy + 26, picked ? RGBA(20, 12, 16, 255) : TEXT, 16, lab);
         if (on && pad_used) focus_ring(cx, cy, cw, 40);
-        if (hit(cx, cy, cw, 40)) { sw_tagsel = place; if (place == 0) { if (!ime_open) ime_start(22, "A tag of your own", "", 0); } else { otag_pick[k] ^= 1; sfx(SFX_TOGGLE); } }
+        if (hit(cx, cy, cw, 40)) { sw_tagsel = place; if (place == 0) { if (!ime_open) ime_start(22, "A tag of your own", "", 0); } else { otag_pick[k] ^= 1; sfx_toggle(otag_pick[k]); } }
         cx += cw + 8;
       }
       if (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_DOWN)) { sw_tagsel = (sw_tagsel + 1) % nplaces; sfx(SFX_TICK); }
       if (in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_UP)) { sw_tagsel = (sw_tagsel + nplaces - 1) % nplaces; sfx(SFX_TICK); }
       if (in.pressed & SCE_CTRL_SQUARE) { // (□ picks or drops the chosen one; ✕ goes on)
         if (sw_tagsel == 0) { if (!ime_open) ime_start(22, "A tag of your own", "", 0); }
-        else { otag_pick[sw_tagsel - 1] ^= 1; sfx(SFX_TOGGLE); }
+        else { otag_pick[sw_tagsel - 1] ^= 1; sfx_toggle(otag_pick[sw_tagsel - 1]); }
       }
       break;
     }
@@ -3965,7 +3972,7 @@ static void wv_offline(void) {
     if (lv_site_is_booru(&LV_SITES[wv_site()]) && small_side > 480) {
       // (made 480p by one of your conversion services; with none, it stays a favourite)
       if (conv_any_key()) { conv_start(p, wv_site()); return; }
-      sfx(SFX_ERROR);
+      sfx_nope();
       char m[200];
       snprintf(m, sizeof m, "Only at %dx%d here: keep it as a favourite (or turn on Settings \u203a Video conversion)", w, h);
       say(m);
@@ -4075,7 +4082,7 @@ static int wv_episode_card(const LvPost *p) {
 static int wv_similar(const LvPost *p) {
   char q[160];
   similar_tags(p->tags, NULL, q, sizeof q);
-  if (!q[0]) { sfx(SFX_ERROR); say("No tags here to go by"); return 0; }
+  if (!q[0]) { sfx_nope(); say("No tags here to go by"); return 0; }
   // (only the one that says most what it is: a site's search wants every tag asked for, and two
   //  specific ones together seldom find anything but this)
   q[strcspn(q, " ")] = 0;

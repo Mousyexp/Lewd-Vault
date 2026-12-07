@@ -102,7 +102,8 @@ static void dp_group_up(void) {
 }
 static void draw_dupes(void) {
   vita2d_draw_rectangle(0, 0, W, H, BG);
-  text(30, 44, TEXT, 26, "Find duplicates");
+  icon("stack", 44, 36, ACC);
+  text(66, 44, TEXT, 26, "Find duplicates");
   if (dp_state == 0 || dp_gen != vgen) dp_start();
   if (dp_state == 1) {
     char m[96];
@@ -115,12 +116,15 @@ static void draw_dupes(void) {
   } else if (dp_state == 2) {
     if (!dp_group) dp_group_up();
     if (!dp_ngroups || dp_at >= dp_ngroups) {
-      text(30, 80, DIM, 16, dp_ngroups ? "That's every group." : "No duplicates found.");
+      empty_mark(dp_ngroups ? "big_check" : "big_stack", W / 2, H / 2 - 70, ACC);
+      text_center(W / 2, H / 2 + 14, TEXT, 20, dp_ngroups ? "That's every group." : "No duplicates found.");
+      text_center(W / 2, H / 2 + 42, DIM, 15, dp_ngroups ? "○ goes back" : "Every picture in the vault is only here once");
     } else {
       int g = dp_at, st = dp_gstart[g], len = dp_glen[g];
       char m[96];
       snprintf(m, sizeof m, "Group %d of %d  ·  %d alike", g + 1, dp_ngroups, len);
-      text(30, 80, DIM, 16, m);
+      icon("layers", 41, 74, DIM);
+      text(58, 80, DIM, 16, m);
       int want[8], nw = 0;
       int shown_n = len < 5 ? len : 5, cw = (W - 60 - (shown_n - 1) * 12) / shown_n, chh = 236;
       if (cw > 220) cw = 220;
@@ -130,8 +134,8 @@ static void draw_dupes(void) {
         vita2d_texture *t = thumb_of(i);
         if (t) draw_cover(t, x, y, cw, chh, RGBA(255, 255, 255, 255));
         else { skeleton(x, y, cw, chh, 12); if (nw < 8) want[nw++] = i; }
-        if (k == 0) { glass(x + 8, y + 8, text_w(13, "Kept") + 22, 26, 0); text(x + 19, y + 26, TEXT, 13, "Kept"); }
-        else { rrect(x + 8, y + 8, text_w(13, "To the trash") + 22, 26, 9, RGBA(0, 0, 0, 170)); text(x + 19, y + 26, ACC2, 13, "To the trash"); }
+        if (k == 0) { glass(x + 8, y + 8, text_w(13, "Kept") + 42, 26, 0); icon_sc("check", x + 24, y + 21, 0.7f, ACC); text(x + 37, y + 26, TEXT, 13, "Kept"); }
+        else { rrect(x + 8, y + 8, text_w(13, "To the trash") + 42, 26, 9, RGBA(0, 0, 0, 170)); icon_sc("trash", x + 24, y + 21, 0.7f, ACC2); text(x + 37, y + 26, ACC2, 13, "To the trash"); }
         char d[64];
         snprintf(d, sizeof d, "%d × %d", vault.items[i].width, vault.items[i].height);
         text(x, y + chh + 20, DIM, 13, d);
@@ -141,12 +145,14 @@ static void draw_dupes(void) {
       if (len > shown_n) { char more[32]; snprintf(more, sizeof more, "and %d more", len - shown_n); text(W - 140, 80, FAINT, 13, more); }
       // ✕ keep the first, the rest to the trash; → leave this group
       int bx = 30, by = H - BAR - 54;
-      int w1 = text_w(16, "Keep one, trash the rest") + 40;
+      int w1 = text_w(16, "Keep one, trash the rest") + 66;
       rrect(bx, by, w1, 44, 15, ACC);
-      text(bx + 20, by + 28, RGBA(20, 12, 16, 255), 16, "Keep one, trash the rest");
-      int w2 = text_w(16, "Leave them") + 40;
+      icon("check", bx + 28, by + 22, RGBA(20, 12, 16, 255));
+      text(bx + 46, by + 28, RGBA(20, 12, 16, 255), 16, "Keep one, trash the rest");
+      int w2 = text_w(16, "Leave them") + 62;
       rrect(bx + w1 + 12, by, w2, 44, 15, SURF2);
       text(bx + w1 + 32, by + 28, TEXT, 16, "Leave them");
+      icon("chev_r", bx + w1 + w2 - 10, by + 22, DIM);
       text(bx + w1 + w2 + 36, by + 28, FAINT, 13, "✕ trash  ·  → leave  ·  ○ back");
       if (hit(bx, by, w1, 44) || (in.pressed & SCE_CTRL_CROSS)) {
         // (all but the first out: the list closed up at once, the index and the files by the saving thread)

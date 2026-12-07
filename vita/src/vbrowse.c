@@ -910,8 +910,8 @@ static void draw_vb_detail(void) {
   if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); vbd_close(); return; }
   if (in.pressed & SCE_CTRL_DOWN && vbd_n > 1) { if (vbd_focus == 0) vbd_focus = 1; else if (vbd_sel + 8 < vbd_n) vbd_sel += 8; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_UP) { if (vbd_focus == 1 && vbd_sel >= 8) vbd_sel -= 8; else vbd_focus = 0; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_RIGHT) { if (vbd_focus == 0) vbd_btn = vbd_btn < 2 ? vbd_btn + 1 : 2; else if (vbd_sel + 1 < vbd_n) vbd_sel++; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_LEFT) { if (vbd_focus == 0) vbd_btn = vbd_btn > 0 ? vbd_btn - 1 : 0; else if (vbd_sel > 0) vbd_sel--; sfx(SFX_TICK); }
+  if (in.pressed & SCE_CTRL_RIGHT) { int b0 = vbd_btn, s0 = vbd_sel; if (vbd_focus == 0) vbd_btn = vbd_btn < 2 ? vbd_btn + 1 : 2; else if (vbd_sel + 1 < vbd_n) vbd_sel++; if (b0 != vbd_btn || s0 != vbd_sel) sfx(SFX_TICK); else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_LEFT) { int b0 = vbd_btn, s0 = vbd_sel; if (vbd_focus == 0) vbd_btn = vbd_btn > 0 ? vbd_btn - 1 : 0; else if (vbd_sel > 0) vbd_sel--; if (b0 != vbd_btn || s0 != vbd_sel) sfx(SFX_TICK); else sfx_bump(); }
   if ((in.pressed & SCE_CTRL_CROSS) && !vbd_play_at) { sfx(SFX_SELECT); int b = vbd_focus == 1 ? 0 : vbd_btn; if (b == 0) vbd_play_at = frame_no ? frame_no : 1; else { vbd_act(b); return; } }
   if (in.pressed & SCE_CTRL_TRIANGLE) { vbd_act(1); }
 }
@@ -1120,8 +1120,8 @@ static void draw_vb_quick(void) {
   if (vbq_close_at || e < 0.5f) return;
   if (in.tap && !(in.tap_x >= px && in.tap_x < px + pw && in.tap_y >= py && in.tap_y < py + ph)) { vb_quick_close(); return; } // (outside: closed)
   if (in.pressed & (SCE_CTRL_CIRCLE | SCE_CTRL_TRIANGLE)) { vb_quick_close(); return; }
-  if (in.pressed & SCE_CTRL_DOWN && vbq_sel < n - 1) { vbq_sel++; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_UP && vbq_sel > 0) { vbq_sel--; sfx(SFX_TICK); }
+  if (in.pressed & SCE_CTRL_DOWN) { if (vbq_sel < n - 1) { vbq_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_UP) { if (vbq_sel > 0) { vbq_sel--; sfx(SFX_TICK); } else sfx_bump(); }
   if (in.pressed & SCE_CTRL_CROSS) vb_quick_act(vbq_sel);
 }
 static void draw_videos(void) {
@@ -1266,7 +1266,8 @@ static void draw_videos(void) {
       { int pr = vb_prog(row, k);
         if (pr) { float bw = CW - 24; rrect(X + 12, cy + CH - 6, bw, 3, 1.5f, RGBA(255, 255, 255, 60)); rrect(X + 12, cy + CH - 6, fmaxf(3, bw * pr / 255.0f), 3, 1.5f, ACC); } }
       // (held still on it: its quick actions)
-      if (in.touching && !in.moved && vb_all_row < 0 && frame_no - in.down_frame == 24 && in.down_x >= x0 && in.down_x < x0 + VB_CW && in.down_y >= cy0 && in.down_y < cy0 + VB_CH && in.down_y > hh && in.down_y < H - BAR) { in.moved = 1; vb_row = r; vb_col[r] = k; vb_quick_open(r, k); }
+      charge_at(vb_all_row < 0 && in.down_x >= x0 && in.down_x < x0 + VB_CW && in.down_y >= cy0 && in.down_y < cy0 + VB_CH && in.down_y > hh && in.down_y < H - BAR);
+      if (in.touching && !in.moved && vb_all_row < 0 && frame_no - in.down_frame == 24 && in.down_x >= x0 && in.down_x < x0 + VB_CW && in.down_y >= cy0 && in.down_y < cy0 + VB_CH && in.down_y > hh && in.down_y < H - BAR) { charge_end(); in.moved = 1; vb_row = r; vb_col[r] = k; vb_quick_open(r, k); }
       if (hit((int)x0, (int)cy0, VB_CW, VB_CH) && in.tap_y < H - BAR && in.tap_y > hh) { vb_row = r; vb_col[r] = k; sfx(SFX_SELECT); vb_detail_open(r, k); return; }
     }
     // the All tile at the end: the whole row as a grid in the Browser
@@ -1401,14 +1402,14 @@ static void draw_videos(void) {
   in.pressed |= stick_dirs(); // (the left stick as the D-pad)
   if (!vb_row_shown(vb_row)) vb_row = 0;
   if (in.pressed & (SCE_CTRL_DOWN | SCE_CTRL_UP)) vb_free = 0; // (the D-pad: the view follows the chosen row again)
-  if (in.pressed & SCE_CTRL_DOWN) { int r2 = vb_row + 1; while (r2 <= last_row && !vb_row_shown(r2)) r2++; if (r2 <= last_row) { vb_row = r2; sfx(SFX_TICK); } }
+  if (in.pressed & SCE_CTRL_DOWN) { int r2 = vb_row + 1; while (r2 <= last_row && !vb_row_shown(r2)) r2++; if (r2 <= last_row) { vb_row = r2; sfx(SFX_TICK); } else sfx_bump(); }
   if (in.pressed & SCE_CTRL_UP) { int r2 = vb_row - 1; while (r2 > 0 && !vb_row_shown(r2)) r2--; if (r2 >= 0 && r2 != vb_row) { vb_row = r2; sfx(SFX_TICK); } }
   VRow *cur = vb_row < VB_ROWS ? &vrows[vb_row] : NULL;
   // (a row's places: its cards, up to 14, then All; Up next: its favourites)
   cur_n = cur ? (cur->state == 2 ? (cur->n < VB_SHOW ? cur->n : VB_SHOW) + 1 : 0) : nup;
   if (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_LEFT)) vb_free_x[vb_row] = 0; // (the D-pad: the row follows the chosen card again)
-  if (in.pressed & SCE_CTRL_RIGHT) { if (vb_col[vb_row] < cur_n - 1) { vb_col[vb_row]++; sfx(SFX_TICK); } }
-  if (in.pressed & SCE_CTRL_LEFT) { if (vb_col[vb_row] > 0) { vb_col[vb_row]--; sfx(SFX_TICK); } }
+  if (in.pressed & SCE_CTRL_RIGHT) { if (vb_col[vb_row] < cur_n - 1) { vb_col[vb_row]++; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_LEFT) { if (vb_col[vb_row] > 0) { vb_col[vb_row]--; sfx(SFX_TICK); } else sfx_bump(); }
   if ((in.pressed & SCE_CTRL_CROSS) && cur_n) {
     if (cur && vb_col[vb_row] >= (cur->n < VB_SHOW ? cur->n : VB_SHOW)) { sfx(SFX_OPEN); vb_all_row = vb_row; vb_all_scroll = 0; vb_all_at = frame_no; return; }
     sfx(SFX_SELECT); if (cur) vb_detail_open(vb_row, vb_col[vb_row]); else upnext_play(vb_col[vb_row]); return;

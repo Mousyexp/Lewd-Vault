@@ -73,15 +73,20 @@ static void reopen_after_sync(void) {
   screen = S_UNLOCKING;
 }
 
-static int drive_button(int x, int y, int w, const char *label, int on, int primary) {
+static int drive_button(int x, int y, int w, const char *label, int on, int primary, const char *ic) {
   rrect(x, y, w, 44, 22, primary ? (on ? ACC : with_alpha(ACC, 130)) : on ? SURF2 : SURF);
   if (on && !primary) rrect(x, y, 5, 44, 3, ACC);
-  text_center(x + w / 2, y + 29, primary ? RGBA(20, 12, 16, 255) : TEXT, 17, label);
+  unsigned fg = primary ? RGBA(20, 12, 16, 255) : TEXT;
+  // (the icon just before the label, the pair centred together)
+  float tw = text_w(17, label), lx = x + w / 2 + (ic ? 15 : 0);
+  if (ic) icon(ic, lx - tw / 2 - 18, y + 22, primary ? fg : on ? ACC : DIM);
+  text_center(lx, y + 29, fg, 17, label);
   return hit(x, y, w, 44);
 }
 
 static void draw_drive(void) {
-  text(30, 44, TEXT, 26, "Google Drive");
+  icon("cloud", 44, 36, ACC);
+  text(66, 44, TEXT, 26, "Google Drive");
   int busy = drive.state == DRV_SYNCING || drive.state == DRV_CODE;
   // a sync that just ended: the vault is read again (or, fetched from the picker, opened)
   if (drive_was == DRV_SYNCING && !drive.signing && (drive.state == DRV_DONE || drive.state == DRV_FAILED)) {
@@ -111,7 +116,7 @@ static void draw_drive(void) {
     };
     for (int k = 0; k < 6; k++) text(30, y + k * 28, k < 2 ? DIM : FAINT, 16, lines[k]);
     y += 6 * 28 + 20;
-    if (drive_button(30, y, 260, "Type the key", 1, 1) || ((in.pressed & SCE_CTRL_CROSS) && !ime_open)) ime_start(7, "Client ID (….apps.googleusercontent.com)", "", 0);
+    if (drive_button(30, y, 260, "Type the key", 1, 1, "key") || ((in.pressed & SCE_CTRL_CROSS) && !ime_open)) ime_start(7, "Client ID (….apps.googleusercontent.com)", "", 0);
   } else if (drive.state == DRV_CODE) {
     // ---- signing in: the QR code and the code ----
     char url[160];
@@ -128,7 +133,7 @@ static void draw_drive(void) {
     snprintf(b, sizeof b, "Waiting for the phone…  the code lasts %lld:%02lld more", (long long)(left / 60), (long long)(left % 60));
     text(x, 280, FAINT, 15, b);
     text(x, 304, FAINT, 15, "It only reaches the files Lewd Vault made in your Drive.");
-    if (drive_button(x, 340, 200, "Stop", 1, 0) || (in.pressed & SCE_CTRL_CIRCLE)) { drive_cancel(); in.pressed &= ~SCE_CTRL_CIRCLE; }
+    if (drive_button(x, 340, 200, "Stop", 1, 0, "stopc") || (in.pressed & SCE_CTRL_CIRCLE)) { drive_cancel(); in.pressed &= ~SCE_CTRL_CIRCLE; }
     in.pressed &= ~SCE_CTRL_CIRCLE;
   } else if (drive.state == DRV_SYNCING) {
     // ---- busy: asking for a code, or a sync ----
@@ -154,8 +159,8 @@ static void draw_drive(void) {
     if (drive.message[0]) text_fit(30, y + 28, drive.state == DRV_FAILED ? ACC2 : FAINT, 15, drive.message, W - 60);
     y += 60;
     int n = 2;
-    if (drive_button(30, y, 300, "Sign in with your phone", drive_sel == 0, 1) || ((in.pressed & SCE_CTRL_CROSS) && drive_sel == 0)) { sfx(SFX_OPEN); drive_sign_in(); }
-    if (drive_button(30, y + 56, 300, "Change the key", drive_sel == 1, 0) || ((in.pressed & SCE_CTRL_CROSS) && drive_sel == 1)) ime_start(7, "Client ID", drive_key_id(), 0);
+    if (drive_button(30, y, 300, "Sign in with your phone", drive_sel == 0, 1, "phone") || ((in.pressed & SCE_CTRL_CROSS) && drive_sel == 0)) { sfx(SFX_OPEN); drive_sign_in(); }
+    if (drive_button(30, y + 56, 300, "Change the key", drive_sel == 1, 0, "key") || ((in.pressed & SCE_CTRL_CROSS) && drive_sel == 1)) ime_start(7, "Client ID", drive_key_id(), 0);
     if (in.pressed & SCE_CTRL_DOWN) drive_sel = (drive_sel + 1) % n;
     if (in.pressed & SCE_CTRL_UP) drive_sel = (drive_sel + n - 1) % n;
   } else {
@@ -177,9 +182,11 @@ static void draw_drive(void) {
     }
     int sign_out = n;
     opts[n++] = "Sign out";
+    const char *ics[4] = { fetch ? "cloud" : "refresh", fetch ? "lock" : "signout", "signout", "signout" };
+    ics[sign_out] = "signout";
     if (drive_sel >= n) drive_sel = 0;
     int go = -1;
-    for (int k = 0; k < n; k++) if (drive_button(30, y + k * 56, 440, opts[k], drive_sel == k, k == 0)) go = k;
+    for (int k = 0; k < n; k++) if (drive_button(30, y + k * 56, 440, opts[k], drive_sel == k, k == 0, ics[k])) go = k;
     if (in.pressed & SCE_CTRL_CROSS) go = drive_sel;
     if (in.pressed & SCE_CTRL_DOWN) drive_sel = (drive_sel + 1) % n;
     if (in.pressed & SCE_CTRL_UP) drive_sel = (drive_sel + n - 1) % n;

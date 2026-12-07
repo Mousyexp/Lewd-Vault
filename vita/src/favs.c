@@ -73,7 +73,7 @@ static void fav_remove(int k) {
 // (newest first)
 static Fav *fav_add(void) {
   if (!favs_loaded) favs_load();
-  if (!favs || nfavs >= FAV_MAX) { sfx(SFX_ERROR); say("Three hundred favourites at most"); return NULL; }
+  if (!favs || nfavs >= FAV_MAX) { sfx_nope(); say("Three hundred favourites at most"); return NULL; }
   memmove(&favs[1], &favs[0], nfavs * sizeof *favs);
   nfavs++; favs_ver++;
   memset(&favs[0], 0, sizeof *favs);
@@ -403,10 +403,10 @@ static void draw_favs(void) {
   // moving
   if (in.touching && in.ty > top) fav_scroll -= in.drag_dy;
   int r = fav_sel / cols;
-  if (in.pressed & SCE_CTRL_RIGHT) { if (fav_sel + 1 < m) fav_sel++; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_LEFT) { if (fav_sel > 0) fav_sel--; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_DOWN) { if (fav_sel + cols < m) fav_sel += cols; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_UP) { if (fav_sel - cols >= 0) fav_sel -= cols; sfx(SFX_TICK); }
+  if (in.pressed & SCE_CTRL_RIGHT) { if (fav_sel + 1 < m) { fav_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_LEFT) { if (fav_sel > 0) { fav_sel--; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_DOWN) { if (fav_sel + cols < m) { fav_sel += cols; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_UP) { if (fav_sel - cols >= 0) { fav_sel -= cols; sfx(SFX_TICK); } else sfx_bump(); }
   if (r != fav_sel / cols) {
     float y = (fav_sel / cols) * rowh;
     if (y < fav_scroll) fav_scroll = y;
@@ -436,6 +436,7 @@ static void draw_favs(void) {
   }
   if (!m) {
     decor_draw(comic ? DEC_SUIT : DEC_BIKINI, W - 120, H - BAR + 6, 280, 255);
+    empty_mark("big_heart", W / 2, H / 2 - 100, ACC);
     text_center(W / 2, H / 2 - 20, DIM, 20, comic ? "No favourite comics yet" : "No favourite videos yet");
     text_center(W / 2, H / 2 + 12, FAINT, 15, comic ? "♥ Favorite on a comic keeps its link here, without downloading it" : "♥ Favorite on a long video keeps its link here, without downloading it");
   }
@@ -467,7 +468,7 @@ static void draw_favs(void) {
     if ((hit(sx, 6, 44, 48) || (in.pressed & SCE_CTRL_SELECT)) && !busy) {
       saver_flush(); // (the list on the card first: that's the one sent)
       if (drive_favs_sync() == 0) { favs_sync_loud = 1; sfx(SFX_OPEN); say("Favourites: in step with Drive…"); }
-      else { sfx(SFX_ERROR); say("Drive is busy: in a moment"); }
+      else { sfx_nope(); say("Drive is busy: in a moment"); }
     }
   }
   // the chosen one's actions, along the foot: open, available offline, remove

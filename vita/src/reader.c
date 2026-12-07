@@ -157,7 +157,7 @@ static int ci_switch(int row, float x, float y, float w, const char *a, const ch
     text_center((int)(x + half * k + half / 2), (int)y + 25, c, 15, k ? b : a);
   }
   if (focus) focus_ring(x - 2, y - 2, w + 4, h + 4);
-  if (hit((int)x, (int)y - 4, (int)w, (int)h + 8)) { int nv = in.tap_x >= x + half; if (nv != *val) { *val = nv; sfx(SFX_TOGGLE); } ci_row = row; return 1; }
+  if (hit((int)x, (int)y - 4, (int)w, (int)h + 8)) { int nv = in.tap_x >= x + half; if (nv != *val) { *val = nv; sfx_toggle(nv); } ci_row = row; return 1; }
   return 0;
 }
 static int comic_intro(ComicSrc *s) {
@@ -206,11 +206,11 @@ static int comic_intro(ComicSrc *s) {
   text_center((int)(bx + bw / 2), (int)by + 30, RGBA(20, 12, 16, a), 17, "Start reading");
   if (ci_closing) { if (out_t >= 1) { ci_at = 0; return 1; } return 0; }
   // the buttons: ↑↓ between the rows and the button, ←→ (or ✕) change, ✕ on the button starts
-  if (in.pressed & SCE_CTRL_DOWN) { if (ci_row < 3) { ci_row++; sfx(SFX_TICK); } }
-  if (in.pressed & SCE_CTRL_UP) { if (ci_row > 0) { ci_row--; sfx(SFX_TICK); } }
+  if (in.pressed & SCE_CTRL_DOWN) { if (ci_row < 3) { ci_row++; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_UP) { if (ci_row > 0) { ci_row--; sfx(SFX_TICK); } else sfx_bump(); }
   if (ci_row < 3 && (in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_RIGHT | SCE_CTRL_CROSS))) {
     int nv = (in.pressed & SCE_CTRL_LEFT) ? 0 : (in.pressed & SCE_CTRL_RIGHT) ? 1 : !*vals[ci_row];
-    if (nv != (*vals[ci_row] ? 1 : 0)) { *vals[ci_row] = nv; sfx(SFX_TOGGLE); }
+    if (nv != (*vals[ci_row] ? 1 : 0)) { *vals[ci_row] = nv; sfx_toggle(nv); }
   }
   int go = (ci_row == 3 && (in.pressed & SCE_CTRL_CROSS)) || hit((int)bx, (int)by, (int)bw, (int)bh) || (in.pressed & (SCE_CTRL_START | SCE_CTRL_CIRCLE));
   if (go) { sfx(SFX_DONE); cfg.cintro = 1; cfg_save(); ci_closing = 1; ci_close_at = frame_no; }

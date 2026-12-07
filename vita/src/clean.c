@@ -75,6 +75,7 @@ static void draw_clean(void) {
     return;
   }
   if (cl_k >= cl_n) {
+    empty_mark(cl_n ? "big_check" : "big_tray", W / 2, H / 2 - 100, ACC);
     text_center(W / 2, H / 2 - 20, TEXT, 22, cl_n ? "That's all of them" : "Nothing to look at here");
     char m[96];
     snprintf(m, sizeof m, "%d kept, %d to let go  ·  ✕ done  ·  △ undo", cl_kept, cl_ngone);
@@ -161,6 +162,7 @@ static void draw_clean(void) {
 
 // ---------- the health check ----------
 static struct { int done, missing, stale_views, dup_ids, orphans, no_size; } hc;
+static unsigned hc_at; // (when the look round ended: the checks pop in from then)
 static int cmp_strp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 static const char *base_of(const char *p) { const char *s = p ? strrchr(p, '/') : NULL; return s ? s + 1 : p; }
 static void health_scan(void) {
@@ -199,7 +201,7 @@ static void health_scan(void) {
   }
   if (d) closedir(d);
   free(ids); free(files);
-  hc.done = 1;
+  hc.done = 1; hc_at = frame_no;
 }
 static int hc_sel;
 static void draw_health(void) {
@@ -213,13 +215,14 @@ static void draw_health(void) {
     if (frame_no - shown_at >= 1) { health_scan(); shown_at = 0; }
     return;
   }
-  struct { const char *what; int n; const char *fix; } rows[] = {
-    {"Items whose file isn't on the card", hc.missing, "✕ removes their rows (their thumbnails go with them)"},
-    {"Counts for items that are gone (views.csv)", hc.stale_views, "✕ drops them"},
-    {"Items listed twice", hc.dup_ids, "The PC's health check fixes these"},
-    {"Files in Media no item points to", hc.orphans, "Left as they are: the PC's health check can add them back"},
-    {"Pictures without their size", hc.no_size, "Harmless: shown at the size they turn out to be"},
+  struct { const char *ic, *what; int n; const char *fix; } rows[] = {
+    {"file_x", "Items whose file isn't on the card", hc.missing, "✕ removes their rows (their thumbnails go with them)"},
+    {"eye_off", "Counts for items that are gone (views.csv)", hc.stale_views, "✕ drops them"},
+    {"stack", "Items listed twice", hc.dup_ids, "The PC's health check fixes these"},
+    {"orphan", "Files in Media no item points to", hc.orphans, "Left as they are: the PC's health check can add them back"},
+    {"ruler", "Pictures without their size", hc.no_size, "Harmless: shown at the size they turn out to be"},
   };
+  icon("pulse", text_w(26, "Health check") + 48, 36, ACC);
   int all_ok = 1;
   for (int k = 0; k < 5; k++) {
     int y = 70 + k * 72;
@@ -228,12 +231,20 @@ static void draw_health(void) {
     if (k == hc_sel) rrect(30, y, 5, 64, 3, ACC);
     char b[16];
     snprintf(b, sizeof b, "%d", rows[k].n);
-    text(52, y + 28, TEXT, 17, rows[k].what);
-    text(52, y + 52, FAINT, 14, rows[k].n ? rows[k].fix : "All good");
-    text(W - 60 - text_w(22, b), y + 40, rows[k].n ? ACC2 : RGBA(90, 220, 140, 255), 22, b);
+    // (each kind its mark, in a small bubble: the accent's when something's wrong, green when not)
+    unsigned good = RGBA(90, 220, 140, 255), mc = rows[k].n ? ACC2 : good;
+    circle(66, y + 32, 19, with_alpha(mc, 38));
+    icon(rows[k].ic, 66, y + 32, mc);
+    text(98, y + 28, TEXT, 17, rows[k].what);
+    text(98, y + 52, FAINT, 14, rows[k].n ? rows[k].fix : "All good");
+    if (rows[k].n) text(W - 60 - text_w(22, b), y + 40, ACC2, 22, b);
+    else { // (nothing wrong: a check that pops in, a row after the one above)
+      float u = fminf(1, fmaxf(0, (frame_no - hc_at - k * 4) / 14.0f));
+      icon_pop("check", W - 72, y + 32, ob_back(u), good);
+    }
     if (hit(30, y, W - 60, 64)) { hc_sel = k; in.pressed |= SCE_CTRL_CROSS; }
   }
-  if (all_ok) text(30, H - BAR - 14, RGBA(90, 220, 140, 255), 16, "Everything's in order.");
+  if (all_ok) { icon_sc("check", 42, H - BAR - 20, 1, RGBA(90, 220, 140, 255)); text(58, H - BAR - 14, RGBA(90, 220, 140, 255), 16, "Everything's in order."); }
   if (in.pressed & SCE_CTRL_DOWN) hc_sel = (hc_sel + 1) % 5;
   if (in.pressed & SCE_CTRL_UP) hc_sel = (hc_sel + 4) % 5;
   if (in.pressed & (SCE_CTRL_DOWN | SCE_CTRL_UP)) sfx(SFX_TICK);
@@ -264,7 +275,7 @@ static void draw_health(void) {
       pthread_mutex_unlock(&vmx);
       sfx(r == 0 ? SFX_DONE : SFX_ERROR);
       hc.done = 0;
-    } else sfx(SFX_ERROR);
+    } else sfx_nope(); // (nothing the Vita can put right there)
   }
   if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); hc.done = 0; screen = S_SETTINGS; }
   draw_bar();

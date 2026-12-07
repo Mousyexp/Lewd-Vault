@@ -109,7 +109,7 @@ static void pin_try(void) {
   if (!ok && !decoy) {
     for (int k = 0; k < (int)strlen(pin_typed) && k < 6; k++) pin_dot_gone_at[k] = frame_no; // (they fall away)
     pin_typed[0] = 0;
-    sfx(SFX_ERROR);
+    sfx_pin_bad(); // (a low double buzz while the dots shake)
     pin_fail_shake = 20;
     pin.wrong++;
     pin.wrong_at = (long long)time(NULL);
@@ -117,7 +117,7 @@ static void pin_try(void) {
     if (pin.wrong >= 5) pin_wait_until = frame_no + 30 * 60;
     return;
   }
-  sfx(SFX_START);
+  sfx_pin_ok(); // (a little rising chord: the same for the decoy, so nothing tells them apart)
   // (right: the dots light up in turn and the page fades, then the vault: pin_finish)
   pin_ok_at = frame_no ? frame_no : 1;
   pin_ok_kind = decoy ? 2 : 1;
@@ -312,7 +312,8 @@ static void draw_pin(void) {
     pin_key_at[pin_sel] = frame_no ? frame_no : 1;
     if (pin_sel == 9) { if (n) { pin_dot_gone_at[n - 1] = frame_no; pin_typed[n - 1] = 0; } sfx(SFX_BACK); }
     else if (pin_sel == 11) pin_try();
-    else if (n < 6) { pin_typed[n] = (char)(pin_sel == 10 ? '0' : '1' + pin_sel); pin_typed[n + 1] = 0; pin_dot_at[n] = frame_no ? frame_no : 1; sfx(SFX_TICK); }
+    else if (n < 6) { pin_typed[n] = (char)(pin_sel == 10 ? '0' : '1' + pin_sel); pin_typed[n + 1] = 0; pin_dot_at[n] = frame_no ? frame_no : 1; sfx_pin_digit(n); } // (each digit a note higher)
+    else sfx_nope();
   }
   if ((in.pressed & SCE_CTRL_CIRCLE) && n) { pin_dot_gone_at[n - 1] = frame_no; pin_typed[n - 1] = 0; pin_key_at[9] = frame_no ? frame_no : 1; sfx(SFX_BACK); }
   if (in.pressed & SCE_CTRL_START) pin_try();
@@ -387,8 +388,12 @@ static void draw_stats(void) {
     rrect(sx, sy, sw, 38, 19, SURF2);
     ach_x += (ach_page - ach_x) * ease(0.25f);
     glass(sx + 3 + ach_x * (sw / 2), sy + 3, sw / 2 - 6, 32, 0);
-    text_center(sx + sw / 4, sy + 25, ach_page ? DIM : TEXT, 15, "Numbers");
-    text_center(sx + sw * 3 / 4, sy + 25, ach_page ? TEXT : DIM, 15, "Achievements");
+    // (an icon before each label, the pair centred in its half)
+    float t0 = text_w(15, "Numbers"), t1 = text_w(15, "Achievements");
+    icon_sc("hash", sx + sw / 4 + 10 - t0 / 2 - 14, sy + 19, 0.8f, ach_page ? DIM : ACC);
+    text_center(sx + sw / 4 + 10, sy + 25, ach_page ? DIM : TEXT, 15, "Numbers");
+    icon_sc("crown", sx + sw * 3 / 4 + 10 - t1 / 2 - 14, sy + 19, 0.8f, ach_page ? ACC : DIM);
+    text_center(sx + sw * 3 / 4 + 10, sy + 25, ach_page ? TEXT : DIM, 15, "Achievements");
     if (hit(sx, sy, sw / 2, 38) && ach_page) { ach_page = 0; sfx(SFX_TAB); opened_at = frame_no; }
     if (hit(sx + sw / 2, sy, sw / 2, 38) && !ach_page) { ach_page = 1; sfx(SFX_TAB); opened_at = frame_no; }
     if (in.pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) { ach_page = !ach_page; sfx(SFX_TAB); opened_at = frame_no; }
@@ -450,7 +455,8 @@ static void draw_stats(void) {
   {
     int x0 = 30, y0 = 134, pw = 560, ph = 186;
     rrect(x0, y0, pw, ph, 18, SURF);
-    text(x0 + 16, y0 + 28, TEXT, 16, "Added, month by month");
+    icon_sc("calendar", x0 + 26, y0 + 22, 0.85f, ACC);
+    text(x0 + 42, y0 + 28, TEXT, 16, "Added, month by month");
     int mx = 1;
     for (int k = 0; k < 12; k++) if (months[k] > mx) mx = months[k];
     static const char *const MON = "JFMAMJJASOND";
@@ -468,7 +474,8 @@ static void draw_stats(void) {
   {
     int x0 = 602, y0 = 134, pw = 328, ph = 186;
     rrect(x0, y0, pw, ph, 18, SURF);
-    text(x0 + 16, y0 + 28, TEXT, 16, "What's in it");
+    icon_sc("image", x0 + 26, y0 + 22, 0.85f, ACC);
+    text(x0 + 42, y0 + 28, TEXT, 16, "What's in it");
     float ccx = x0 + 86, ccy = y0 + 106, rr = 52;
     int tot = kinds[0] + kinds[1] + kinds[2];
     unsigned col[3] = {ACC, ACC2, mix_col(ACC, TEXT, 0.55f)};
@@ -496,14 +503,16 @@ static void draw_stats(void) {
   }
   // the most opened, and the categories
   int y = 344;
-  text(30, y, DIM, 16, "Most opened");
+  icon_sc("eye", 40, y - 6, 0.8f, DIM);
+  text(56, y, DIM, 16, "Most opened");
   for (int k = 0; k < 5 && top[k] >= 0; k++) {
     const LvItem *it = &vault.items[top[k]];
     snprintf(b, sizeof b, "%lld×", lv_views_of(&vault, it));
     text(30, y + 26 + k * 24, ACC, 14, b);
     text_fit(80, y + 26 + k * 24, TEXT, 14, it->name[0] ? it->name : it->file, 380);
   }
-  text(490, y, DIM, 16, "Categories");
+  icon_sc("tag", 500, y - 6, 0.8f, DIM);
+  text(516, y, DIM, 16, "Categories");
   int cmax = 1;
   for (int k = 0; k < vault.ncats && k < 5; k++) if (vault.cat_counts[k] > cmax) cmax = vault.cat_counts[k];
   for (int k = 0; k < vault.ncats && k < 5; k++) {

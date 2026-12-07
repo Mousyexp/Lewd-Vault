@@ -2037,7 +2037,24 @@ static char found[16][512];
 static int nfound, pick_sel;
 static char message[256];
 static unsigned message_until;
-static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = frame_no + 150; }
+static unsigned message_at, err_at; static int err_kind; // (when it was said; the last error or refusal heard, and which)
+static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = frame_no + 150; message_at = frame_no; }
+// (an error or a refusal heard: the message said with it, in the same frame or the next, gets its mark)
+static void err_watch(void) {
+  static unsigned e0, n0;
+  if (sfx_n_error != e0) { e0 = sfx_n_error; err_at = frame_no; err_kind = 2; }
+  else if (sfx_n_nope != n0) { n0 = sfx_n_nope; err_at = frame_no; err_kind = 1; }
+}
+// ---------- a hold building: a low swell that climbs while a finger rests on something that opens when
+// held (a card's quick actions), cut the moment the finger moves or lifts; its click when it opens ----------
+static int charge_h, charge_touch;
+static void charge_begin(int touch) { if (!charge_h) { charge_h = sfx_charge(); charge_touch = touch; } }
+static void charge_end(void) { if (charge_h) { sfx_stop(charge_h); charge_h = 0; } }
+// (each frame: started over a card from 6 frames held; let go or moved: stopped)
+static void charge_at(int over) {
+  if (over && in.touching && !in.moved && !in.multi && frame_no - in.down_frame == 6) charge_begin(1);
+}
+static void charge_watch(void) { if (charge_h && charge_touch && (!in.touching || in.moved || in.multi)) charge_end(); }
 
 // ---------- the battery low: a card that says so, once a run ----------
 // (looked at every ten seconds; the first time it's 15% or less and not charging, a glass card drops in
@@ -2550,6 +2567,32 @@ static double ach_have(int k) { return ach_v[ACH[k].stat]; }
 static double ach_goal(int k) { return ACH[k].stat == AST_SEEN ? ach_seen_goal : ACH[k].goal; }
 static int ach_done(int k) { return ach_have(k) >= ach_goal(k); }
 static int cel_k = -1; static unsigned cel_at; static float cel_t;
+// Each unlock's own little tune, to go with its animation: the sound, where it starts (semitones), its
+// notes, how far apart (ms) and how soft
+static void cel_jingle(int fx) {
+  static const struct { signed char id, base, n, notes[5]; short gap; unsigned char soft; } J[] = {
+    [FX_HEARTBEAT] = {SFX_SELECT, -5, 4, {0, 0, 7, 12}, 150, 60},  // (two beats, then up)
+    [FX_CONFETTI] = {SFX_SELECT, 0, 5, {0, 4, 7, 12, 16}, 55, 0},  // (a quick bright run)
+    [FX_RIPPLES] = {SFX_TICK, -2, 4, {12, 7, 4, 0}, 120, 80},      // (drops, falling away)
+    [FX_FAN] = {SFX_TICK, 0, 5, {0, 2, 4, 5, 7}, 45, 30},          // (cards flicked out)
+    [FX_STACK] = {SFX_TICK, -5, 4, {0, 5, 10, 15}, 110, 60},       // (tiles landing, each higher)
+    [FX_ORBIT] = {SFX_SELECT, 0, 5, {0, 7, 12, 7, 12}, 90, 40},    // (round and round)
+    [FX_FIREWORKS] = {SFX_DONE, 0, 3, {0, 7, 12}, 140, 0},         // (bursts)
+    [FX_BLINK] = {SFX_SELECT, -3, 3, {0, 12, 7}, 160, 90},          // (an eye opening)
+    [FX_HEARTS] = {SFX_SELECT, 2, 4, {0, 4, 9, 12}, 80, 30},       // (sweet)
+    [FX_SAND] = {SFX_TICK, 0, 5, {12, 9, 7, 4, 0}, 85, 120},        // (trickling down)
+    [FX_TAGS] = {SFX_TICK, 2, 4, {0, 3, 7, 10}, 60, 20},           // (tags flying in)
+    [FX_SWEEP] = {SFX_SELECT, 0, 4, {0, 5, 9, 14}, 65, 0},         // (a swish of light)
+    [FX_NIGHT] = {SFX_SELECT, -7, 3, {0, 3, 10}, 200, 170},         // (low, soft, slow)
+    [FX_STARS] = {SFX_SELECT, 5, 4, {0, 7, 4, 11}, 110, 50},       // (twinkles)
+    [FX_PAGES] = {SFX_TICK, 3, 5, {0, 2, 0, 2, 7}, 50, 60},         // (pages riffling)
+    [FX_RADAR] = {SFX_TICK, 7, 3, {0, 0, 0}, 260, 30},              // (pings)
+    [FX_FILM] = {SFX_TICK, 0, 5, {0, 0, 0, 0, 12}, 70, 40},         // (a projector's clatter)
+  };
+  if (fx < 0 || fx >= (int)(sizeof J / sizeof J[0])) { sfx(SFX_DONE); return; }
+  sfx(SFX_DONE); // (the reward itself, then its tune over it)
+  sfx_arp(J[fx].id, J[fx].base, J[fx].notes, J[fx].n, J[fx].gap, J[fx].soft, 220);
+}
 static void cel_watch(void) {
   static int seen_n = -1; // (the vault's count as it was opened: what it already had isn't celebrated)
   static int c_n = -1, c_nv = -1, c_vg = -1, c_owl = -1; static unsigned c_at;
@@ -2590,7 +2633,7 @@ static void cel_watch(void) {
     if (!ach_done(k)) continue;
     cfg.cel |= 1 << k; cfg_save();
     cel_k = k; cel_at = frame_no; cel_t = 0;
-    sfx(SFX_DONE);
+    cel_jingle(ACH[k].fx);
     break;
   }
 }
@@ -3032,6 +3075,131 @@ static void ob_glass(float x, float y, float w, float h, float r, int a);
 static void ob_bubble(const char *ic, float cx, float cy, float e, int k, int a);
 static void ob_backdrop(float par, int A);
 static void icon_sc(const char *name, float cx, float cy, float sc, unsigned col);
+static void icon_pop(const char *name, float cx, float cy, float sc, unsigned col);
+
+// Each vault's look in the picker: a folder design and a colour, chosen with □. Kept in the app's own
+// data (a line each: design, colour, the vault's path), never in the vault.
+#define LOOKS_FILE DATA "/vault_looks.txt"
+static const char *const FD_NAME[] = {"fd_classic", "fd_round", "fd_open", "fd_heart", "fd_star", "fd_stack"};
+static const char *const FD_LABEL[] = {"Classic", "Rounded", "Open", "Heart", "Star", "Stacked"};
+enum { NFD = 6, NLC = 8 };
+static const char *const LC_LABEL[NLC] = {"Accent", "Rose", "Coral", "Amber", "Mint", "Sky", "Violet", "Silver"};
+static unsigned look_col(int c) {
+  static const unsigned C[NLC] = {0, RGBA(255, 120, 170, 255), RGBA(255, 128, 100, 255), RGBA(255, 196, 84, 255),
+                                  RGBA(96, 220, 170, 255), RGBA(96, 180, 255, 255), RGBA(170, 130, 255, 255), RGBA(206, 210, 222, 255)};
+  return c <= 0 || c >= NLC ? ACC : C[c];
+}
+static struct { char path[512]; unsigned char d, c; } looks[32];
+static int nlooks, looks_read;
+static void looks_load(void) {
+  if (looks_read) return;
+  looks_read = 1;
+  FILE *fp = fopen(LOOKS_FILE, "r");
+  if (!fp) return;
+  char ln[600];
+  while (nlooks < 32 && fgets(ln, sizeof ln, fp)) {
+    int d, c, n = 0;
+    if (sscanf(ln, "%d\t%d\t%n", &d, &c, &n) != 2 || !n) continue;
+    char *p = ln + n;
+    p[strcspn(p, "\r\n")] = 0;
+    if (!*p) continue;
+    snprintf(looks[nlooks].path, sizeof looks[0].path, "%s", p);
+    looks[nlooks].d = d >= 0 && d < NFD ? d : 0;
+    looks[nlooks].c = c >= 0 && c < NLC ? c : 0;
+    nlooks++;
+  }
+  fclose(fp);
+}
+static void looks_save(void) {
+  FILE *fp = fopen(LOOKS_FILE ".tmp", "w");
+  if (!fp) return;
+  for (int k = 0; k < nlooks; k++) fprintf(fp, "%d\t%d\t%s\n", looks[k].d, looks[k].c, looks[k].path);
+  int ok = fclose(fp) == 0;
+  if (ok) { sceIoRemove(LOOKS_FILE); sceIoRename(LOOKS_FILE ".tmp", LOOKS_FILE); }
+}
+// (the vault's entry, made when asked to: a vault never given a look has the classic one in the accent)
+static int look_of(const char *path, int make) {
+  looks_load();
+  for (int k = 0; k < nlooks; k++) if (!strcmp(looks[k].path, path)) return k;
+  if (!make) return -1;
+  if (nlooks == 32) { memmove(looks, looks + 1, sizeof looks[0] * 31); nlooks--; }
+  memset(&looks[nlooks], 0, sizeof looks[0]);
+  snprintf(looks[nlooks].path, sizeof looks[0].path, "%s", path);
+  return nlooks++;
+}
+// A vault's folder at (cx, cy): its design in its colour, a little lock on an encrypted one
+static void vault_folder(const char *path, float cx, float cy, float sc, int big, int untr, int a) {
+  int k = look_of(path, 0), d = k >= 0 ? looks[k].d : 0;
+  unsigned col = look_col(k >= 0 ? looks[k].c : 0);
+  char nm[24];
+  snprintf(nm, sizeof nm, big ? "%s_l" : "%s", FD_NAME[d]);
+  float r = (big ? 50 : 26) * sc;
+  circle(cx, cy + 2, r, RGBA(0, 0, 0, 36 * a / 255));
+  circle(cx, cy, r, with_alpha(mix_col(SURF2, col, 0.22f), 200 * a / 255));
+  icon_pop(nm, cx, cy, sc, with_alpha(col, a));
+  if (untr) {
+    float bx = cx + r * 0.62f, by = cy + r * 0.62f, br = (big ? 15 : 10) * sc;
+    circle(bx, by, br + 2, with_alpha(BG, a));
+    circle(bx, by, br, with_alpha(col, a));
+    icon_sc("sec_lock", bx, by, (big ? 0.85f : 0.6f) * sc, RGBA(20, 12, 16, a));
+  }
+}
+
+// ----- the look chooser: a glass sheet over the picker -----
+static int look_open = -1, look_row; // (which vault in found[], or -1; the row: designs, colours)
+static unsigned look_born;
+static void look_close(void) { look_open = -1; looks_save(); sfx(SFX_CLOSE); }
+static void draw_look(void) {
+  int k = look_of(found[look_open], 1), untr = lv_is_untraceable(found[look_open]);
+  float u = fminf(1, (frame_no - look_born) / 14.0f), e = ob_back(u);
+  int a = (int)(255 * fminf(1, u * 1.6f));
+  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, 150 * a / 255));
+  const int pw = 600, ph = 370, px = (W - pw) / 2;
+  float py = (H - ph) / 2 + (1 - e) * 40;
+  ob_glass(px, py, pw, ph, 26, a);
+  const char *nm = strrchr(found[look_open], '/');
+  icon("palette", px + 34, py + 34, with_alpha(ACC, a));
+  text_fit(px + 56, py + 41, with_alpha(TEXT, a), 20, nm ? nm + 1 : found[look_open], pw - 90);
+  vault_folder(found[look_open], px + pw / 2, py + 120, e, 1, untr, a);
+  // (the designs: a tile each, the colour it'll have)
+  unsigned col = look_col(looks[k].c);
+  const int tw = 76, tg = 10, tx0 = px + (pw - NFD * tw - (NFD - 1) * tg) / 2;
+  float ty = py + 196;
+  for (int j = 0; j < NFD; j++) {
+    int x = tx0 + j * (tw + tg), on = j == looks[k].d;
+    rrect_round(x, ty, tw, 62, 16, with_alpha(on ? mix_col(SURF2, col, 0.3f) : SURF2, (on ? 230 : 150) * a / 255));
+    icon(FD_NAME[j], x + tw / 2, ty + 31, with_alpha(on ? col : DIM, a));
+    if (on && look_row == 0) focus_ring(x, ty, tw, 62);
+    if (hit(x, ty, tw, 62)) { look_row = 0; if (!on) { looks[k].d = j; sfx(SFX_TICK); } }
+  }
+  // (the colours: a dot each)
+  float cy = py + 296;
+  const int cg = 52, cx0 = px + pw / 2 - (NLC - 1) * cg / 2;
+  for (int j = 0; j < NLC; j++) {
+    int x = cx0 + j * cg, on = j == looks[k].c;
+    if (on) circle(x, cy, 21, with_alpha(look_row == 1 ? ACC : TEXT, a));
+    if (on) circle(x, cy, 18, with_alpha(BG, a));
+    circle(x, cy, 15, with_alpha(look_col(j), a));
+    circle(x, cy - 5, 8, RGBA(255, 255, 255, 40 * a / 255));
+    if (hit(x - 22, cy - 22, 44, 44)) { look_row = 1; if (!on) { looks[k].c = j; sfx(SFX_TICK); } }
+  }
+  char b[64];
+  snprintf(b, sizeof b, "%s  ·  %s", FD_LABEL[looks[k].d], LC_LABEL[looks[k].c]);
+  text_center(px + pw / 2, cy + 44, with_alpha(DIM, a), 14, b);
+  text(px + pw - 24 - text_w(13, "○ done"), py + 40, with_alpha(FAINT, a), 13, "○ done");
+  if (in.pressed & (SCE_CTRL_UP | SCE_CTRL_DOWN)) { int r = look_row; look_row = in.pressed & SCE_CTRL_DOWN ? 1 : 0; if (r == look_row) sfx_bump(); else sfx(SFX_TICK); }
+  int dx = (in.pressed & SCE_CTRL_RIGHT) ? 1 : (in.pressed & SCE_CTRL_LEFT) ? -1 : 0;
+  if (dx) {
+    int n = look_row ? NLC : NFD, v = (look_row ? looks[k].c : looks[k].d) + dx;
+    if (v < 0 || v >= n) sfx_bump();
+    else { if (look_row) looks[k].c = v; else looks[k].d = v; sfx(SFX_TICK); }
+  }
+  // (closed with ○ or ✕, or a tap outside it)
+  if ((in.pressed & (SCE_CTRL_CIRCLE | SCE_CTRL_CROSS | SCE_CTRL_SQUARE)) || (in.tap && !hit(px, py, pw, ph))) look_close();
+  in.pressed = 0;
+  in.tap = 0;
+}
+
 static void draw_pick(void) {
   // (the same liquid look as the first start, so one flows into the other; each piece comes in after the last)
   static unsigned born, last_seen;
@@ -3120,7 +3288,7 @@ static void draw_pick(void) {
     ob_glass(x + pr, y + pr / 2, W - 80 - 2 * pr, 60 - pr, 22, a);
     if (on) rrect_round(x + pr, y + pr / 2, W - 80 - 2 * pr, 60 - pr, 22, with_alpha(ACC, 30 * a / 255));
     int untr = lv_is_untraceable(found[k]);
-    ob_bubble(untr ? "lock" : "library", x + 34, y + 30, e, k, a);
+    vault_folder(found[k], x + 34, y + 30, ob_back(e), 0, untr, a);
     const char *nm = strrchr(found[k], '/');
     text_fit(x + 66, y + 27, with_alpha(TEXT, a), 20, nm ? nm + 1 : found[k], W - 280);
     text_fit(x + 66, y + 48, with_alpha(FAINT, a), 15, found[k], W - 280);
@@ -3131,7 +3299,16 @@ static void draw_pick(void) {
     }
     icon_sc("chev_r", W - 70 + (on ? sinf(t * 5) * 2 : 0), y + 30, 1, with_alpha(on ? ACC : DIM, a));
     if (on && age > 16) focus_ring(40, y, W - 80, 60);
-    if (hit(40, y, W - 80, 60)) { pick_sel = k; sfx(SFX_SELECT); open_vault(found[k]); return; }
+    if (look_open < 0 && hit(40, y, 60, 60)) { pick_sel = k; look_open = k; look_row = 0; look_born = frame_no; sfx(SFX_OPEN); in.tap = 0; }
+    if (look_open < 0 && hit(40, y, W - 80, 60)) { pick_sel = k; sfx(SFX_SELECT); open_vault(found[k]); return; }
+  }
+  if (look_open >= nfound) look_open = -1;
+  if (look_open >= 0) { draw_look(); return; }
+  if (in.pressed & SCE_CTRL_SQUARE) { look_open = pick_sel; look_row = 0; look_born = frame_no; sfx(SFX_OPEN); return; }
+  { // (the hint for □, small, at the right of the heading)
+    float e = PK_IN(8);
+    const char *hs = "□ the look of a vault  ·  tap its folder";
+    text(W - 40 - text_w(14, hs), 150, with_alpha(FAINT, (int)(255 * e)), 14, hs);
   }
   if (in.pressed & SCE_CTRL_DOWN) { pick_sel = (pick_sel + 1) % nfound; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_UP) { pick_sel = (pick_sel + nfound - 1) % nfound; sfx(SFX_TICK); }
@@ -3338,7 +3515,7 @@ static int show_pool_on(int item) {
 // ---------- the app's icons (vita/ui/*.png, tools/make-ui-icons.mjs): white glyphs, tinted when drawn ----------
 // (found by a hash of the name: one or two compares, not a walk past every icon before it; room for
 //  128, there are fifty-odd)
-#define UI_ICONS 128
+#define UI_ICONS 256
 static struct { const char *name; vita2d_texture *t; int tried; } ui_icons[UI_ICONS];
 static vita2d_texture *ui_icon(const char *name) {
   unsigned h = 2166136261u;
@@ -3374,6 +3551,17 @@ static void icon_sc(const char *name, float cx, float cy, float sc, unsigned col
 // (one that pops or beats: scaled only while it moves; at rest it's drawn at its own size, sharp)
 static void icon_pop(const char *name, float cx, float cy, float sc, unsigned col) {
   if (fabsf(sc - 1) < 0.015f) icon(name, cx, cy, col); else icon_sc(name, cx, cy, sc, col);
+}
+// An empty screen's mark: its big icon (56 px) in a soft glass circle, popping in, then floating
+static void empty_mark(const char *big, float cx, float cy, unsigned col) {
+  static unsigned seen, born;
+  if (frame_no - seen > 2) born = frame_no;
+  seen = frame_no;
+  float u = fminf(1, (frame_no - born) / 18.0f), e = ob_back(u), bob = eco_on ? 0 : roundf(sinf(frame_no * 0.04f) * 3);
+  circle(cx, cy + bob + 4, 46 * e, RGBA(0, 0, 0, 40));
+  circle(cx, cy + bob, 46 * e, with_alpha(mix_col(SURF2, col, 0.18f), 210));
+  circle(cx, cy + bob - 16 * e, 26 * e, with_alpha(TEXT, 10));
+  icon_pop(big, cx, cy + bob, e, col);
 }
 
 // ---------- the tab bar: a pill floating over the bottom, as on iOS ----------
@@ -4024,7 +4212,8 @@ static int frow_draw(float y) {
       }
       if (lsheet == LS_NONE && in.tap_y > TOP && in.tap_y < H - BAR && hit((int)x, (int)cy, (int)cw, FROW_CH)) { sfx(SFX_OPEN); in.tap = 0; frow_open(k); return -1; }
       // (held: the Favourites page, where it's made available offline or taken off)
-      if (lsheet == LS_NONE && in.touching && !in.moved && frame_no - in.down_frame == 30 && in.down_x >= x && in.down_x < x + cw && in.down_y >= cy && in.down_y < cy + FROW_CH) { sfx(SFX_OPEN); frow_manage(k); return -1; }
+      if (lsheet == LS_NONE) charge_at(in.down_x >= x && in.down_x < x + cw && in.down_y >= cy && in.down_y < cy + FROW_CH);
+      if (lsheet == LS_NONE && in.touching && !in.moved && frame_no - in.down_frame == 30 && in.down_x >= x && in.down_x < x + cw && in.down_y >= cy && in.down_y < cy + FROW_CH) { charge_end(); sfx(SFX_OPEN); frow_manage(k); return -1; }
     }
     x += cw + 12;
   }
@@ -4044,8 +4233,8 @@ static int frow_input(void) {
     }
     return 0;
   }
-  if (in.pressed & SCE_CTRL_RIGHT) { if (frow_sel < nfrow - 1) { frow_sel++; sfx(SFX_TICK); } }
-  if (in.pressed & SCE_CTRL_LEFT) { if (frow_sel > 0) { frow_sel--; sfx(SFX_TICK); } }
+  if (in.pressed & SCE_CTRL_RIGHT) { if (frow_sel < nfrow - 1) { frow_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_LEFT) { if (frow_sel > 0) { frow_sel--; sfx(SFX_TICK); } else sfx_bump(); }
   if (in.pressed & SCE_CTRL_DOWN) { frow_on = 0; if (nlhero) lhero_on = 1; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_CIRCLE) { frow_on = 0; sfx(SFX_BACK); }
   int open = (in.pressed & SCE_CTRL_CROSS) != 0, manage = (in.pressed & SCE_CTRL_TRIANGLE) != 0;
@@ -4080,8 +4269,8 @@ static int lhero_input(void) {
     }
     return 0;
   }
-  if (in.pressed & SCE_CTRL_RIGHT) { if (lhero_sel < nlhero - 1) { lhero_sel++; sfx(SFX_TICK); } }
-  if (in.pressed & SCE_CTRL_LEFT) { if (lhero_sel > 0) { lhero_sel--; sfx(SFX_TICK); } }
+  if (in.pressed & SCE_CTRL_RIGHT) { if (lhero_sel < nlhero - 1) { lhero_sel++; sfx(SFX_TICK); } else sfx_bump(); }
+  if (in.pressed & SCE_CTRL_LEFT) { if (lhero_sel > 0) { lhero_sel--; sfx(SFX_TICK); } else sfx_bump(); }
   if (in.pressed & SCE_CTRL_DOWN) { lhero_on = 0; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_CIRCLE) { lhero_on = 0; sfx(SFX_BACK); }
   int open = (in.pressed & SCE_CTRL_CROSS) != 0;
@@ -4296,7 +4485,7 @@ static void draw_library(void) {
     if (!in.touching) painting = 0;
     else if (selecting && picked && !painting && in.moved && fabsf((float)(in.tx - in.down_x)) > 14 && fabsf((float)(in.tx - in.down_x)) > 1.5f * fabsf((float)(in.ty - in.down_y))) {
       int k0 = lib_card_at(in.down_x, in.down_y);
-      if (k0 >= 0) { painting = 1; paint_val = !picked[shown[k0]]; picked[shown[k0]] = paint_val; npicked += paint_val ? 1 : -1; pick_anim(shown[k0]); sfx(SFX_TOGGLE); }
+      if (k0 >= 0) { painting = 1; paint_val = !picked[shown[k0]]; picked[shown[k0]] = paint_val; npicked += paint_val ? 1 : -1; pick_anim(shown[k0]); sfx_toggle(paint_val); }
     }
     if (painting) {
       int k = lib_card_at(in.tx, in.ty);
@@ -4328,6 +4517,7 @@ static void draw_library(void) {
   }
   // (the chosen card brought into sight by gliding the page there, not a jump)
   static float glide_to = -1;
+  if (sel == before && nshown && (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_LEFT | SCE_CTRL_DOWN | SCE_CTRL_UP))) sfx_bump(); // (already at the end that way)
   if (sel != before && sel >= 0 && sel < lgrid.n) {
     if (before >= 0) sfx(SFX_TICK);
     Rect r = lgrid.r[sel];
@@ -4547,7 +4737,7 @@ static void draw_library(void) {
     if (in.touching && in.tx >= x && in.tx < x + cw && in.ty >= y && in.ty < y + ch && lib_long_press_card(k)) { sel = k; }
     if (hit((int)x, (int)y, (int)cw, (int)ch) && in.tap_y > TOP && in.tap_y < (selecting ? H - BAR - 58 : H - BAR)) { // (choosing: not under its bar)
       sel = k;
-      if (selecting) { picked[i] ^= 1; npicked += picked[i] ? 1 : -1; pick_anim(i); sfx(SFX_TOGGLE); }
+      if (selecting) { picked[i] ^= 1; npicked += picked[i] ? 1 : -1; pick_anim(i); sfx_toggle(picked[i]); }
       else { lib_open(k); in = saved_in; return; }
     }
   }
@@ -4577,16 +4767,19 @@ static void draw_library(void) {
   PT("lib: grid");
   if (!nshown) {
     if (cfg.lmode == 3 && !query[0]) {
+      empty_mark("big_book", W / 2, TOP + 80, ACC);
       text_center(W / 2, TOP + 150, DIM, 20, "No comics yet");
       text_center(W / 2, TOP + 180, FAINT, 16, "Save a chapter from the Comics tab, or give a collection the category Comics");
     } else if (vault.n == 0 && !query[0]) {
       // (a new vault: where things come from)
       decor_draw(DEC_TEARJU, W - 150, H - 70, 300 * (1 + 0.015f * sinf(frame_no * 0.035f)), -150); // (still, faint, breathing slowly) // (still, and fainter: a negative alpha) // (one of the girls, waiting by it)
+      empty_mark("big_tray", W / 2, TOP + 70, ACC);
       text_center(W / 2, TOP + 140, TEXT, 22, "Your vault is empty");
       text_center(W / 2, TOP + 172, DIM, 16, "Find pictures and videos in the Browser and save them here,");
       text_center(W / 2, TOP + 196, DIM, 16, "or save comics from the Comics tab.");
     } else { // (only here: the cases above say their own, not this over them)
       decor_draw(query[0] ? DEC_CROPTOP : DEC_SONICO, W - 140, H - BAR + 6, 260, 255); // (it breathes by itself)
+      empty_mark(query[0] ? "big_search" : "big_tray", W / 2, TOP + 80, ACC);
       text_center(W / 2, TOP + 150, DIM, 20, query[0] ? "Nothing matches that search" : "Nothing here");
       if (query[0]) text_center(W / 2, TOP + 180, FAINT, 16, "Tap Library below to see everything again");
     }
@@ -4713,14 +4906,14 @@ static void draw_library(void) {
       }
     }
     text_center(W / 2, by - 12, FAINT, 12, "\u2715 or tap: pick  \u00b7  \u25b3 actions  \u00b7  \u25cb done");
-    if (open_now && nshown) { int i = shown[sel]; picked[i] ^= 1; npicked += picked[i] ? 1 : -1; pick_anim(i); sfx(SFX_TOGGLE); }
+    if (open_now && nshown) { int i = shown[sel]; picked[i] ^= 1; npicked += picked[i] ? 1 : -1; pick_anim(i); sfx_toggle(picked[i]); }
     if ((in.pressed & SCE_CTRL_TRIANGLE) && npicked) { sfx(SFX_OPEN); lsheet = LS_BATCH; lsheet_sel = 0; delete_armed = 0; }
     if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); selecting = 0; if (picked) memset(picked, 0, vault.n + 1); npicked = 0; in.pressed &= ~SCE_CTRL_CIRCLE; }
   } else {
     if (open_now && nshown) lib_open(sel);
     if ((in.pressed & SCE_CTRL_START) && nshown && !book_shelf) {
       int k = show_pool_on(sel < nshown ? shown[sel] : -1); // (the slideshow's own list: pictures, GIFs, short clips)
-      if (nshown) { sfx(SFX_SLIDESHOW); open_viewer(k, 1); } else { show_pool = 0; refilter(); sfx(SFX_ERROR); say("No pictures, GIFs or short clips to show"); }
+      if (nshown) { sfx(SFX_SLIDESHOW); open_viewer(k, 1); } else { show_pool = 0; refilter(); sfx_nope(); say("No pictures, GIFs or short clips to show"); }
     }
     if ((in.pressed & SCE_CTRL_CIRCLE) && book_inside) { sfx(SFX_BACK); close_book(); }
     else if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_TAB); screen = S_WEB; } // (○ goes round the tabs: Library, Browser, Settings)
@@ -5268,8 +5461,8 @@ static int vctl_owns_touch(int shown) {
 // A tap while the controls show: 1 if it was theirs (play/pause, a skip, the bar, the volume, download)
 static int vctl_tap(LvVideo *v, int x, int y, int64_t *seek_to) {
   if (!v) return 0;
-  if (hypotf(x - W / 2, y - VC_BTN_Y) < 70) { lv_video_pause(v, !lv_video_paused(v)); sfx(SFX_TOGGLE); return 1; }
-  if (vctl_can_lock && hypotf(x - VC_LOCK_X, y - VC_LOCK_Y) < 38) { vc_locked = 1; vc_lock_seen = frame_no; sfx(SFX_TOGGLE); say("Screen locked: hold the padlock to unlock"); return 1; }
+  if (hypotf(x - W / 2, y - VC_BTN_Y) < 70) { lv_video_pause(v, !lv_video_paused(v)); sfx_toggle(!lv_video_paused(v)); return 1; }
+  if (vctl_can_lock && hypotf(x - VC_LOCK_X, y - VC_LOCK_Y) < 38) { vc_locked = 1; vc_lock_seen = frame_no; sfx_toggle(1); say("Screen locked: hold the padlock to unlock"); return 1; }
   for (int s = -1; s <= 1; s += 2)
     if (hypotf(x - (W / 2 + s * VC_SKIP_DX), y - VC_BTN_Y) < 60) { *seek_to = (int64_t)lv_video_pos(v) + s * 10000; vflash(s); return 2; }
   if (vctl_can_save && hypotf(x - (W - 60), y - (VC_BAR_Y - VC_DL_UP)) < 36) { vctl_save_tapped = 1; return 1; } // (before the bar: it sits just over it)
@@ -5346,7 +5539,7 @@ static int lib_card_target(int k, Rect *o) {
 static void open_viewer(int k, int show) {
   LOG("open_viewer %d show=%d\n", k, show);
   if (k >= 0 && k < nshown && is_locked(shown[k]) && !show) {
-    sfx(SFX_ERROR);
+    sfx_nope();
     char m[80];
     snprintf(m, sizeof m, "Locked until the slideshow reaches level %d", vault.items[shown[k]].nsfw);
     say(m);
@@ -5643,7 +5836,7 @@ static void draw_viewer(void) {
     static unsigned hold_from;
     if (in.touching) {
       vc_lock_seen = frame_no;
-      if (hypotf(in.tx - VC_LOCK_X, in.ty - VC_LOCK_Y) < 30) { if (!hold_from) hold_from = frame_no; if (frame_no - hold_from > 60) { vc_locked = 0; hold_from = 0; sfx(SFX_TOGGLE); say("Unlocked"); chrome_until = frame_no + 360; } }
+      if (hypotf(in.tx - VC_LOCK_X, in.ty - VC_LOCK_Y) < 30) { if (!hold_from) hold_from = frame_no; if (frame_no - hold_from > 60) { vc_locked = 0; hold_from = 0; sfx_toggle(0); say("Unlocked"); chrome_until = frame_no + 360; } }
       else hold_from = 0;
     } else hold_from = 0;
     if (vc_locked && frame_no - vc_lock_seen < 120) {
@@ -5972,7 +6165,7 @@ static void draw_viewer(void) {
           // (the Library searched for what this one's most about)
           char q[160];
           similar_tags(it->tags, NULL, q, sizeof q);
-          if (!q[0]) { sfx(SFX_ERROR); say("No tags here to go by"); }
+          if (!q[0]) { sfx_nope(); say("No tags here to go by"); }
           else {
             details = 0;
             close_viewer();
@@ -6371,12 +6564,26 @@ static void draw_settings(void) {
     else rrect(30 + set_slide, y, RW, 54, 14, SURF);
     if (r == set_sel) fy = y;
     int vw = rows[r].value[0] ? text_w(18, rows[r].value) + 24 : 0;
-    text_fit(54 + set_slide, y + 24, TEXT, 18, rows[r].name, RW - 48 - (vw ? 60 : 0));
-    if (r == ST_ECO) { // (its leaf and battery; on, it sways a little, as in a breeze)
-      float sw = cfg.eco ? sinf(frame_no * 0.06f) : 0;
-      icon("eco", 54 + set_slide + text_w(18, rows[r].name) + 20 + sw * 1.5f, y + 18 - fabsf(sw), cfg.eco ? ACC : DIM); // (moved, never scaled: sharp)
+    { // (each row's icon at its left: the accent when chosen, red on the ones that delete)
+      static const char *const ROW_ICON[ST_N] = {
+        [ST_SEARCH] = "search", [ST_VOL] = "speaker", [ST_SOUNDS] = "bell", [ST_DBL] = "tap", [ST_GLOW] = "glow",
+        [ST_DRIVE] = "cloud", [ST_WIFI] = "wifi", [ST_PIN] = "lock", [ST_DECOY] = "eye_off", [ST_COVER] = "calc",
+        [ST_TLOCK] = "tlock", [ST_STATS] = "stats", [ST_CLEAN] = "swipe", [ST_HEALTH] = "pulse", [ST_THEME] = "palette",
+        [ST_BGS] = "layers", [ST_SNDPACK] = "note", [ST_CONV] = "convert", [ST_VAULT] = "folder", [ST_CACHE] = "eraser",
+        [ST_COMICS] = "book", [ST_VIEW] = "vf_fit", [ST_TEXT] = "textsize", [ST_ACCPIC] = "drop", [ST_DUPES] = "stack",
+        [ST_REAR] = "touchpad", [ST_AUTOROT] = "rotate", [ST_DECOR] = "star", [ST_OTAGS] = "tag", [ST_STORAGE] = "sdcard",
+        [ST_SAVEQ] = "save", [ST_DELPICS] = "image", [ST_DELVIDS] = "film", [ST_DELCOMICS] = "book", [ST_DELALL] = "trash",
+        [ST_RESET] = "refresh", [ST_DATEDIV] = "calendar", [ST_VPLAYER] = "clip", [ST_ECO] = "eco",
+      };
+      int del = r == ST_DELPICS || r == ST_DELVIDS || r == ST_DELCOMICS || r == ST_DELALL || r == ST_RESET;
+      unsigned ic = del ? RGBA(255, 110, 110, 255) : r == set_sel ? ACC : (r == ST_ECO && cfg.eco) ? ACC : DIM;
+      float ix = 62 + set_slide, iy = y + 27;
+      if (r == ST_ECO && cfg.eco) { float sw = sinf(frame_no * 0.06f); ix += sw * 1.5f; iy -= fabsf(sw); } // (on, its leaf sways a little, as in a breeze)
+      if (r == ST_ECO && cfg.eco) { ix = roundf(ix); iy = roundf(iy); }
+      if (ROW_ICON[r]) icon(ROW_ICON[r], ix, iy, ic); // (moved, never scaled: sharp)
     }
-    text_fit(54 + set_slide, y + 45, FAINT, 14, rows[r].hint, RW - 48 - vw); // (cut short of the value)
+    text_fit(86 + set_slide, y + 24, TEXT, 18, rows[r].name, RW - 80 - (vw ? 60 : 0));
+    text_fit(86 + set_slide, y + 45, FAINT, 14, rows[r].hint, RW - 80 - vw); // (cut short of the value)
     if (rows[r].value[0]) {
       // (a value just changed: a burst of the accent behind it, the words popping, a ring going out)
       static char prevv[ST_N][24]; static unsigned tog_at[ST_N];
@@ -6484,7 +6691,7 @@ static void draw_settings(void) {
   int d = (in.pressed & SCE_CTRL_RIGHT) ? 1 : (in.pressed & SCE_CTRL_LEFT) ? -1 : 0;
   int cross = (in.pressed & SCE_CTRL_CROSS) != 0, square = (in.pressed & SCE_CTRL_SQUARE) != 0;
   if (cross) d = d ? d : 1;
-  if (decoy_session && (set_sel == ST_PIN || set_sel == ST_DECOY) && (d || square || cross)) { sfx(SFX_ERROR); say("Not available"); d = square = cross = 0; }
+  if (decoy_session && (set_sel == ST_PIN || set_sel == ST_DECOY) && (d || square || cross)) { sfx_nope(); say("Not available"); d = square = cross = 0; }
   if (square && set_sel == ST_PIN && pin.on) { sfx(SFX_CLOSE); pin.on = 0; pin.decoy_hash[0] = 0; pin_save(); say("PIN lock off"); }
   if (square && set_sel == ST_CONV && conv_keys[conv_sel][0]) { conv_keys[conv_sel][0] = 0; conv_keys_save(); sfx(SFX_CLOSE); say("Key removed"); }
   if (square && set_sel == ST_DECOY && pin.decoy_hash[0]) { sfx(SFX_CLOSE); pin.decoy_hash[0] = 0; pin_save(); say("Decoy PIN off"); }
@@ -6492,16 +6699,16 @@ static void draw_settings(void) {
     switch (set_sel) {
       case ST_SEARCH: if (cross && !ime_open) ime_start(2, "Search tags, names, categories", query, 0); break;
       case ST_VOL: cfg.volume += d * 10; if (cfg.volume > 150) cfg.volume = 150; if (cfg.volume < 0) cfg.volume = 0; break;
-      case ST_DBL: cfg.dbltap = !cfg.dbltap; sfx(SFX_TOGGLE); break;
+      case ST_DBL: cfg.dbltap = !cfg.dbltap; sfx_toggle(cfg.dbltap); break;
       case ST_GLOW: cfg.glow = (cfg.glow + (d < 0 ? 3 : 1)) % 4; sfx(SFX_TOGGLE); break;
       case ST_SOUNDS: cfg.sounds += d * 10; if (cfg.sounds > 100) cfg.sounds = 0; if (cfg.sounds < 0) cfg.sounds = 100; sfx_volume(cfg.sounds); sfx(SFX_TOGGLE); break;
       case ST_DRIVE: if (cross) { sfx(SFX_OPEN); open_drive(S_SETTINGS); return; } break;
       case ST_PIN:
         if (cross && !ime_open) { ime_number = 1; ime_start(12, "A new PIN (4 to 6 digits)", "", 1); }
-        else if (!cross && pin.on) { sfx(SFX_TOGGLE); pin.on_wake = !pin.on_wake; pin_save(); }
+        else if (!cross && pin.on) { pin.on_wake = !pin.on_wake; sfx_toggle(pin.on_wake); pin_save(); }
         break;
       case ST_DECOY:
-        if (!pin.on) { sfx(SFX_ERROR); say("Turn the PIN lock on first"); break; }
+        if (!pin.on) { sfx_nope(); say("Turn the PIN lock on first"); break; }
         if (cross && !ime_open) { ime_number = 1; ime_start(13, "The decoy PIN (not the real one)", "", 1); }
         else if (!cross) {
           // which vault it opens: the others on the card, in turn
@@ -6550,11 +6757,11 @@ static void draw_settings(void) {
       }
       case ST_DUPES: if (cross) { sfx(SFX_OPEN); screen = S_DUPES; return; } break;
       case ST_REAR: if (cross || d) { rear_window_open(); return; } break;
-      case ST_AUTOROT: if (cross || d) { cfg.autorot = !cfg.autorot; sfx(SFX_TOGGLE); cfg_save(); } break;
-      case ST_DATEDIV: if (cross || d) { cfg.datediv = !cfg.datediv; sfx(SFX_TOGGLE); cfg_save(); } break;
-      case ST_VPLAYER: if (cross || d) { extern int lv_video_sys_only; cfg.vsys = !cfg.vsys; lv_video_sys_only = cfg.vsys; sfx(SFX_TOGGLE); cfg_save(); say(cfg.vsys ? "MP4s: the system player (from the next video)" : "MP4s: smooth, through the H.264 hardware (from the next video)"); } break;
-      case ST_DECOR: if (cross || d) { cfg.nodecor = !cfg.nodecor; sfx(SFX_TOGGLE); cfg_save(); } break;
-      case ST_OTAGS: if (cross || d) { cfg.notags = !cfg.notags; sfx(SFX_TOGGLE); cfg_save(); } break;
+      case ST_AUTOROT: if (cross || d) { cfg.autorot = !cfg.autorot; sfx_toggle(cfg.autorot); cfg_save(); } break;
+      case ST_DATEDIV: if (cross || d) { cfg.datediv = !cfg.datediv; sfx_toggle(cfg.datediv); cfg_save(); } break;
+      case ST_VPLAYER: if (cross || d) { extern int lv_video_sys_only; cfg.vsys = !cfg.vsys; lv_video_sys_only = cfg.vsys; sfx_toggle(cfg.vsys); cfg_save(); say(cfg.vsys ? "MP4s: the system player (from the next video)" : "MP4s: smooth, through the H.264 hardware (from the next video)"); } break;
+      case ST_DECOR: if (cross || d) { cfg.nodecor = !cfg.nodecor; sfx_toggle(!cfg.nodecor); cfg_save(); } break;
+      case ST_OTAGS: if (cross || d) { cfg.notags = !cfg.notags; sfx_toggle(!cfg.notags); cfg_save(); } break;
       case ST_DELPICS: case ST_DELVIDS: case ST_DELCOMICS: case ST_DELALL:
         if (cross && delete_confirmed()) {
           // (picked out, then the list closed up at once; the index and the files by the saving thread)
@@ -6577,12 +6784,12 @@ static void draw_settings(void) {
           sfx(SFX_DELETE);
           sceKernelExitProcess(0);
         } break;
-      case ST_ECO: if (cross || d) { cfg.eco = !cfg.eco; apply_power(cfg.eco); apply_theme(); sfx(SFX_TOGGLE); cfg_save(); say(cfg.eco ? "Battery saver on" : "Battery saver off: full speed"); } break;
-      case ST_SAVEQ: if (cross || d) { cfg.wfull = !cfg.wfull; sfx(SFX_TOGGLE); cfg_save(); } break;
+      case ST_ECO: if (cross || d) { cfg.eco = !cfg.eco; apply_power(cfg.eco); apply_theme(); sfx_toggle(cfg.eco); cfg_save(); say(cfg.eco ? "Battery saver on" : "Battery saver off: full speed"); } break;
+      case ST_SAVEQ: if (cross || d) { cfg.wfull = !cfg.wfull; sfx_toggle(cfg.wfull); cfg_save(); } break;
       case ST_STORAGE: if (cross) { // (the Library, its largest files first; measured again for it)
         sfx(SFX_OPEN); store_state = 0; store_measure(); cfg.sort = 10; cfg_save(); refilter(); screen = S_LIBRARY; say("Largest files first");
       } break;
-      case ST_ACCPIC: if (cross || d) { cfg.accpic = !cfg.accpic; if (!cfg.accpic) apply_theme(); cfg_save(); sfx(SFX_TOGGLE); } break;
+      case ST_ACCPIC: if (cross || d) { cfg.accpic = !cfg.accpic; if (!cfg.accpic) apply_theme(); cfg_save(); sfx_toggle(cfg.accpic); } break;
       case ST_CACHE:
         if (cross) {
           DIR *dd = opendir(cache_dir);
@@ -6596,7 +6803,7 @@ static void draw_settings(void) {
           say("Thumbnail cache cleared");
         }
         break;
-      case ST_COVER: cfg.hide = !cfg.hide; sfx(SFX_TOGGLE); break;
+      case ST_COVER: cfg.hide = !cfg.hide; sfx_toggle(cfg.hide); break;
       case ST_TLOCK: cfg.tlock = (cfg.tlock + d + 4) & 3; sfx(SFX_TOGGLE); break;
       case ST_CLEAN: if (cross) { sfx(SFX_OPEN); clean_open(); return; } break;
       case ST_HEALTH: if (cross) { sfx(SFX_OPEN); hc.done = 0; screen = S_HEALTH; return; } break;
@@ -6787,8 +6994,8 @@ static void draw_onboarding(void) {
   was_touching = in.touching;
   int done = 0;
   if (page == NP - 1) { // (the choices: ↑↓ through them and the button, ✕ changes one or starts)
-    if (in.pressed & SCE_CTRL_UP) { osel = osel > 0 ? osel - 1 : 0; sfx(SFX_TICK); }
-    if (in.pressed & SCE_CTRL_DOWN) { osel = osel < 5 ? osel + 1 : 5; sfx(SFX_TICK); }
+    if (in.pressed & SCE_CTRL_UP) { if (osel > 0) { osel--; sfx(SFX_TICK); } else sfx_bump(); }
+    if (in.pressed & SCE_CTRL_DOWN) { if (osel < 5) { osel++; sfx(SFX_TICK); } else sfx_bump(); }
     if (in.pressed & SCE_CTRL_CROSS) { if (osel == 5) done = 1; else onb_choose(osel); }
     if (in.pressed & SCE_CTRL_START) done = 1;
   }
@@ -7139,7 +7346,7 @@ static void draw_otag(void) {
   if (in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_UP)) { otag_sel = (otag_sel + nplaces - 1) % nplaces; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_CROSS) {
     if (otag_sel == 0) { if (!ime_open) ime_start(22, "A tag of your own", "", 0); }
-    else if (otag_sel <= otag_n) { otag_pick[otag_sel - 1] ^= 1; sfx(SFX_TOGGLE); }
+    else if (otag_sel <= otag_n) { otag_pick[otag_sel - 1] ^= 1; sfx_toggle(otag_pick[otag_sel - 1]); }
     else otag_done(otag_sel == otag_n + 2);
   }
   if (in.pressed & SCE_CTRL_CIRCLE) otag_done(0);
@@ -7628,6 +7835,8 @@ int main(void) {
     if (frame_no < splash_until) { in.pressed = 0; in.tap = 0; in.touching = 0; } // (nothing happens under the loading screen)
     cel_watch(); // (a milestone reached: its card, once ever; a tap puts it away)
     // (the sounds in this screen's flavour: soft where something's looked at, snappy in the Browser)
+    charge_watch();
+    err_watch();
     sfx_flavor(screen == S_VIEWER || screen == S_READER || screen == S_SHOW || screen == S_BOOK ? 1
                : screen == S_WEB || screen == S_WEBVIEW || screen == S_VIDEOS || screen == S_MANGA ? 2 : 0);
 
@@ -7791,7 +8000,7 @@ int main(void) {
       if (r != 0 && ime_for == 11 && !got[0]) vb_key_src = -1;
       if (r == 1 && (ime_for == 12 || ime_for == 13)) {
         int ok = strlen(got) >= 4 && strlen(got) <= 6 && strspn(got, "0123456789") == strlen(got);
-        if (!ok) { sfx(SFX_ERROR); say("A PIN is 4 to 6 digits"); }
+        if (!ok) { sfx_nope(); say("A PIN is 4 to 6 digits"); }
         else { pin_set(got, ime_for == 13); sfx(SFX_DONE); say(ime_for == 12 ? "PIN lock on" : "Decoy PIN set: \u2190\u2192 on its row picks the vault it opens"); }
         memset(got, 0, sizeof got);
       }
@@ -7942,7 +8151,12 @@ int main(void) {
     if (frame_no < message_until && screen != S_COVER && screen != S_CALC && undo_t <= 0.01f) {
       // (an icon at its front, from what it says: done, a problem, something going, a heart, the battery saver)
       const char *mi = NULL;
-      if (strstr(message, "Battery saver")) mi = "eco";
+      int errk = err_at && (int)(err_at - message_at) >= -1 && (int)(err_at - message_at) <= 1 ? err_kind : 0; // (2 went wrong, 1 not allowed)
+      if (errk == 2) mi = "alert";
+      else if (errk == 1) mi = "info";
+      else if (strstr(message, "Unlocked") || strstr(message, "lock off")) mi = "unlock";
+      else if (strstr(message, "lock") && !strstr(message, "unlock to")) mi = "lock";
+      else if (strstr(message, "Battery saver")) mi = "eco";
       else if (strstr(message, "Deleting") || strstr(message, "Moving")) mi = "hourglass";
       else if (strstr(message, "can't") || strstr(message, "couldn't") || strstr(message, "isn't") || strstr(message, "ailed") || strstr(message, "Still no") || strstr(message, "No ") == message || strstr(message, "rror")) mi = "info";
       else if (strstr(message, "Favourites") && !strstr(message, "out of")) mi = "heart_fill";
@@ -7957,13 +8171,14 @@ int main(void) {
       // (as it lands it squashes a little, wide and flat, then stretches back: soft, like a drop)
       float st = fminf(1, (frame_no - (message_until - 150)) / 22.0f), wob = sinf(st * 3.14159f * 2) * (1 - st);
       float pw = w * (1 + 0.08f * wob), ph = 40 * (1 - 0.12f * wob), px = W / 2 - pw / 2, py = ty + (40 - ph);
+      { float sa = frame_no - message_at; if (errk == 2 && sa < 20) px += sinf(sa * 1.9f) * 5 * (1 - sa / 20); } // (went wrong: a little shake, as a no)
       rrect_round(px, py + 3, pw, ph, ph / 2, RGBA(0, 0, 0, a / 3));
       rrect_round(px, py, pw, ph, ph / 2, with_alpha(mix_col(SURF2, RGBA(0, 0, 0, 255), 0.35f), a * 235 / 255));
       rrect_round(px + 1, py, pw - 2, ph, ph / 2, with_alpha(TEXT, a / 9));
       rrect_round(px + 2, py + 1, pw - 4, ph - 2, ph / 2 - 1, with_alpha(mix_col(SURF2, ACC, 0.2f), a * 235 / 255));
       rrect_round(px + 8, py + 2, pw - 16, ph * 0.37f, ph * 0.19f, with_alpha(TEXT, a / 16));
-      if (mi) { float ie = ob_back(fminf(1, (frame_no - (message_until - 150)) / 14.0f)); icon_pop(mi, px + 26, py + ph / 2, ie, with_alpha(mi[0] == 'i' ? ACC2 : ACC, a)); }
-      text_center(W / 2 + (mi ? 14 : 0), (int)(py + ph / 2 + 6), with_alpha(TEXT, a), 16, message);
+      if (mi) { float ie = ob_back(fminf(1, (frame_no - (message_until - 150)) / 14.0f)); icon_pop(mi, px + 26, py + ph / 2, ie, with_alpha(errk == 2 ? RGBA(255, 110, 110, 255) : mi[0] == 'i' ? ACC2 : ACC, a)); }
+      text_center((int)(px + pw / 2) + (mi ? 14 : 0), (int)(py + ph / 2 + 6), with_alpha(TEXT, a), 16, message);
     }
     ev_watch();
     sheet_cover_draw();

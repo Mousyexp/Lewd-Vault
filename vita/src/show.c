@@ -283,7 +283,7 @@ static void session_end(const char *why) {
 }
 static void session_start(void) {
   make_stages();
-  if (!ss.nst) { sfx(SFX_ERROR); say("Nothing in the Library at these levels"); return; }
+  if (!ss.nst) { sfx_nope(); say("Nothing in the Library at these levels"); return; }
   ss.on = 1;
   ss.ms = 0;
   ss.stage = -1;
@@ -611,13 +611,13 @@ static void draw_show_plan(void) {
   else if (fid == R_PACE) text(gx, H - BAR - 2, FAINT, 13, "←→ the first slides  ·  hold R: the last ones");
   if ((in.pressed & SCE_CTRL_SQUARE) && ss.on) { sfx(SFX_CLOSE); session_end("Session ended"); }
   if ((in.pressed & SCE_CTRL_CROSS) || (in.pressed & SCE_CTRL_START) || start) {
-    if (!nshown) { sfx(SFX_ERROR); say("No pictures, GIFs or short clips to show"); }
+    if (!nshown) { sfx_nope(); say("No pictures, GIFs or short clips to show"); }
     else if (levels) {
       if (!ss.on) session_start();
       if (ss.on) {
         int k = session_pick(-1);
         if (k >= 0) { sfx(SFX_SLIDESHOW); open_viewer(k, 1); }
-        else { sfx(SFX_ERROR); say("Nothing at this level in the Library"); }
+        else { sfx_nope(); say("Nothing at this level in the Library"); }
       }
     } else {
       sfx(SFX_SLIDESHOW);

@@ -122,8 +122,72 @@ const ICONS = {
   sec_heart: `<defs><mask id="m"><rect width="24" height="24" fill="#fff"/><path d="M6.2 9 Q6.6 6.9 8.6 6.6" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" opacity=".6"/></mask></defs><path d="M12 20.6 C5.2 16 2.4 12.6 2.4 8.7 C2.4 5.8 4.6 3.6 7.4 3.6 C9.4 3.6 11 4.7 12 6.3 C13 4.7 14.6 3.6 16.6 3.6 C19.4 3.6 21.6 5.8 21.6 8.7 C21.6 12.6 18.8 16 12 20.6 Z" ${F} mask="url(#m)"/>`,
   sec_swipe: `<circle cx="12" cy="12" r="6.4" ${F} opacity=".3"/><circle cx="12" cy="12" r="3.6" ${F}/><path d="M5.8 8.2 L2.6 12 L5.8 15.8 M18.2 8.2 L21.4 12 L18.2 15.8" ${Sw(2.3)}/>`,
 };
+
+// ---- messages, Settings' rows, the health check, Drive, the viewing sizes (22 px) ----
+const ray = (n, r0, r1) => Array.from({ length: n }, (_, k) => { const a = k / n * Math.PI * 2; return `M${(12 + Math.cos(a) * r0).toFixed(2)} ${(12 + Math.sin(a) * r0).toFixed(2)} L${(12 + Math.cos(a) * r1).toFixed(2)} ${(12 + Math.sin(a) * r1).toFixed(2)}`; }).join(' ');
+const starPts = (cx, cy, ro, ri) => 'M' + Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? ri : ro; return `${(cx + Math.cos(a) * r).toFixed(2)} ${(cy + Math.sin(a) * r).toFixed(2)}`; }).join(' L') + ' Z';
+const DOC = 'M6 3 h8 l4.5 4.5 V19 a2 2 0 0 1 -2 2 H6 a2 2 0 0 1 -2 -2 V5 a2 2 0 0 1 2 -2 Z M14 3 v4.5 h4.5';
+const FRAME = `<rect x="2.5" y="4.5" width="19" height="15" rx="2.6" ${S}/>`;
+Object.assign(ICONS, {
+  alert: `<path d="M10.3 4.6 a2 2 0 0 1 3.4 0 l7.6 13.2 a2 2 0 0 1 -1.7 3 H4.4 a2 2 0 0 1 -1.7 -3 Z" ${S}/><path d="M12 9.6 v4.6" ${Sw(2.3)}/><circle cx="12" cy="17.4" r="1.25" ${F}/>`,
+  unlock: `<rect x="5" y="10.5" width="14" height="10" rx="2.6" ${S}/><path d="M8.2 10.5 V7.4 a3.9 3.9 0 0 1 7.5 -1.4" ${S}/><circle cx="12" cy="15.5" r="1.3" ${F}/>`,
+  speaker: `<path d="M3.8 9.4 h3.6 L12.4 5.4 v13.2 L7.4 14.6 H3.8 Z" ${S}/><path d="M15.6 9 a4.2 4.2 0 0 1 0 6 M18.3 6.4 a7.8 7.8 0 0 1 0 11.2" ${S}/>`,
+  bell: `<path d="M6 16.4 V11 a6 6 0 0 1 12 0 v5.4 l1.6 1.8 H4.4 Z" ${S}/><path d="M10 20.4 a2.2 2.2 0 0 0 4 0" ${S}/>`,
+  note: `<path d="M9 18 V5.6 L19 3.6 V16" ${S}/><circle cx="6.8" cy="18" r="2.4" ${F}/><circle cx="16.8" cy="16" r="2.4" ${F}/>`,
+  cloud: `<path d="M7.2 18.6 h10.3 a4 4 0 0 0 .6 -7.95 A6 6 0 0 0 6.6 9.3 A4.7 4.7 0 0 0 7.2 18.6 Z" ${S}/>`,
+  key: `<circle cx="7.4" cy="12" r="4" ${S}/><path d="M11.4 12 H21 M17.4 12 v3.2 M20.4 12 v2.4" ${S}/>`,
+  phone: `<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6" ${S}/><path d="M10.5 18 h3" ${S}/>`,
+  stopc: `<circle cx="12" cy="12" r="9.3" ${S}/><rect x="8.6" y="8.6" width="6.8" height="6.8" rx="1.4" ${F}/>`,
+  signout: `<path d="M13.5 4.5 H7 a2.5 2.5 0 0 0 -2.5 2.5 v10 a2.5 2.5 0 0 0 2.5 2.5 h6.5" ${S}/><path d="M10.5 12 H20.5 M17 8.5 L20.5 12 L17 15.5" ${S}/>`,
+  calc: `<rect x="5" y="2.8" width="14" height="18.4" rx="2.8" ${S}/><rect x="8" y="5.8" width="8" height="3.6" rx="1" ${F}/>` + [[9, 13.2], [12, 13.2], [15, 13.2], [9, 17], [12, 17], [15, 17]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.05" ${F}/>`).join(''),
+  tlock: `<rect x="2.5" y="5" width="19" height="14" rx="3" ${S}/><rect x="9" y="11.2" width="6" height="4.8" rx="1.2" ${F}/><path d="M10.2 11.2 V9.8 a1.8 1.8 0 0 1 3.6 0 V11.2" ${Sw(1.5)}/>`,
+  pulse: `<path d="M2.5 12.5 H7 L9.3 7 L13 18 L15.4 11 L16.8 12.5 H21.5" ${S}/>`,
+  palette: `<path d="M12 3 a9 9 0 1 0 0 18 c1.3 0 1.9 -1 1.4 -2.1 c-.6 -1.3 .3 -2.6 1.7 -2.6 H17.5 a3.6 3.6 0 0 0 3.5 -3.7 C21 7 17 3 12 3 Z" ${S}/><circle cx="7.6" cy="11.4" r="1.35" ${F}/><circle cx="9.6" cy="7.3" r="1.35" ${F}/><circle cx="14.4" cy="7.2" r="1.35" ${F}/>`,
+  layers: `<path d="M12 4 L21 8.8 L12 13.6 L3 8.8 Z" ${S}/><path d="M3 12.8 L12 17.6 L21 12.8" ${S}/>`,
+  convert: `<path d="M4 8.5 H18 M14.5 5 L18 8.5 L14.5 12 M20 15.5 H6 M9.5 12 L6 15.5 L9.5 19" ${S}/>`,
+  folder: `<path d="M3 7.2 a2.2 2.2 0 0 1 2.2 -2.2 h4 l2 2.3 h7.6 a2.2 2.2 0 0 1 2.2 2.2 v8.3 a2.2 2.2 0 0 1 -2.2 2.2 H5.2 A2.2 2.2 0 0 1 3 15.8 Z" ${S}/>`,
+  textsize: `<path d="M3.2 19 L8.4 5 L13.6 19 M5.2 14 H11.6" ${S}/><circle cx="17.6" cy="15.8" r="2.9" ${S}/><path d="M20.5 12.6 V19" ${S}/>`,
+  drop: `<path d="M12 3.2 C12 3.2 5.8 10 5.8 14.2 a6.2 6.2 0 0 0 12.4 0 C18.2 10 12 3.2 12 3.2 Z" ${S}/><path d="M9 14.6 a3 3 0 0 0 3 3" ${S}/>`,
+  sdcard: `<path d="M8 3 h8.5 a2 2 0 0 1 2 2 v14 a2 2 0 0 1 -2 2 h-9 a2 2 0 0 1 -2 -2 V6 Z" ${S}/><path d="M9.6 6.6 v3 M12 6.6 v3 M14.4 6.6 v3" ${S}/>`,
+  glow: `<circle cx="12" cy="12" r="3.8" ${F}/><path d="${ray(8, 6.6, 9.4)}" ${S}/>`,
+  hash: `<path d="M9.6 4 L7.6 20 M16.4 4 L14.4 20 M4.6 9 H20 M4 15 H19.4" ${S}/>`,
+  file_x: `<path d="${DOC}" ${S}/><path d="M9.4 12.2 l4.6 4.6 M14 12.2 l-4.6 4.6" ${S}/>`,
+  orphan: `<path d="${DOC}" ${S}/><path d="M9.9 11.6 a2.1 2.1 0 1 1 2.8 2 c-.5 .2 -.7 .6 -.7 1.1" ${S}/><circle cx="12" cy="17.6" r="1.1" ${F}/>`,
+  ruler: `<rect x="2.5" y="8" width="19" height="8" rx="1.8" ${S}/><path d="M6.5 8 v3 M10 8 v4.5 M13.5 8 v3 M17 8 v4.5" ${S}/>`,
+  vf_fit: `${FRAME}<rect x="8.6" y="6.6" width="6.8" height="10.8" rx="1" ${F}/>`,
+  vf_fill: `${FRAME}<rect x="4.6" y="6.6" width="14.8" height="10.8" rx="1" ${F} opacity=".35"/><path d="M8 9.6 L5.6 7.6 M16 9.6 L18.4 7.6 M8 14.4 L5.6 16.4 M16 14.4 L18.4 16.4" ${Sw(1.6)}/>`,
+  vf_orig: `${FRAME}<rect x="9.6" y="9.6" width="4.8" height="4.8" rx=".8" ${F}/>`,
+  vf_width: `${FRAME}<rect x="4.6" y="9" width="14.8" height="6" rx="1" ${F}/>`,
+  vf_stretch: `${FRAME}<rect x="4.6" y="6.6" width="14.8" height="10.8" rx="1" ${F} opacity=".35"/><path d="M6.6 12 H17.4 M9 9.8 L6.6 12 L9 14.2 M15 9.8 L17.4 12 L15 14.2" ${Sw(1.6)}/>`,
+  vo_land: `<rect x="2.5" y="6.5" width="19" height="11" rx="2.6" ${S}/><circle cx="18.4" cy="12" r="1" ${F}/>`,
+  vo_port: `<rect x="6.5" y="2.5" width="11" height="19" rx="2.6" ${S}/><circle cx="12" cy="18.4" r="1" ${F}/>`,
+});
+// ---- the big marks of empty screens (56 px, thin strokes) ----
+const T = Sw(1.15);
+Object.assign(ICONS, {
+  big_search: `<circle cx="10.5" cy="10.5" r="6.3" ${T}/><path d="M15.2 15.2 L20.5 20.5" ${Sw(1.6)}/><path d="M7.6 8.6 a3.4 3.4 0 0 1 2.6 -1.8" ${T} opacity=".6"/>`,
+  big_heart: `<path d="M12 20 C5.5 15.5 2.8 12.4 2.8 8.7 C2.8 6 4.9 4 7.5 4 C9.4 4 11 5.1 12 6.6 C13 5.1 14.6 4 16.5 4 C19.1 4 21.2 6 21.2 8.7 C21.2 12.4 18.5 15.5 12 20 Z" ${T}/><path d="M6 8.4 a2 2 0 0 1 1.8 -1.9" ${T} opacity=".6"/>`,
+  big_check: `<circle cx="12" cy="12" r="9.3" ${T}/><path d="M7.6 12.3 L10.6 15.2 L16.6 9" ${Sw(1.5)}/>`,
+  big_stack: `<rect x="7" y="3" width="13" height="13" rx="2.4" ${T} opacity=".55"/><rect x="4" y="7" width="13" height="13" rx="2.4" ${T}/><path d="M6.6 17.4 l3 -3 l2.2 2.2 l1.6 -1.6 l2 2" ${T}/>`,
+  big_tray: `<path d="M3 13.5 L5.6 5.6 a1.6 1.6 0 0 1 1.5 -1.1 h9.8 a1.6 1.6 0 0 1 1.5 1.1 L21 13.5 V18 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" ${T}/><path d="M3 13.5 h5 l1.4 2.4 h5.2 l1.4 -2.4 h5" ${T}/>`,
+  big_book: `<path d="M12 6.5 C9.8 4.9 6.8 4.4 3 4.6 V18.6 C6.8 18.4 9.8 18.9 12 20.5 C14.2 18.9 17.2 18.4 21 18.6 V4.6 C17.2 4.4 14.2 4.9 12 6.5 Z M12 6.5 V20.5" ${T}/>`,
+});
+// ---- a vault's own folder in the picker: six designs, tinted with its colour (40 px; 72 px for the
+// chooser's preview). Filled, their details cut out ----
+const FOLD = 'M2.5 6.5 a2.3 2.3 0 0 1 2.3 -2.3 h4.6 l2.2 2.4 h7.6 a2.3 2.3 0 0 1 2.3 2.3 v9.8 a2.3 2.3 0 0 1 -2.3 2.3 H4.8 a2.3 2.3 0 0 1 -2.3 -2.3 Z';
+const cut = (inner) => `<defs><mask id="m"><rect width="24" height="24" fill="#fff"/>${inner}</mask></defs>`;
+const LIP = '<path d="M2.5 9.4 H21.5" stroke="#000" stroke-width="1.1"/>';
+const FDS = {
+  fd_classic: `${cut(LIP)}<path d="${FOLD}" ${F} mask="url(#m)"/>`,
+  fd_round: `<path d="M2.5 6.6 a2.4 2.4 0 0 1 2.4 -2.4 h4.4 l2.2 2.2 h7.6 a2.4 2.4 0 0 1 2.4 2.4 v3 H2.5 Z" ${F} opacity=".55"/><rect x="2.5" y="8.6" width="19" height="11.6" rx="3.4" ${F}/><rect x="4.5" y="9.6" width="15" height="2.6" rx="1.3" fill="#fff" opacity=".35"/>`,
+  fd_open: `<path d="M2.5 6.5 a2.3 2.3 0 0 1 2.3 -2.3 h4.6 l2.2 2.4 h6.6 a2.3 2.3 0 0 1 2.3 2.3 v.8 H2.5 Z" ${F} opacity=".5"/><path d="M5.6 9.6 H21.9 a1.1 1.1 0 0 1 1 1.5 L20.3 19 a1.7 1.7 0 0 1 -1.6 1.2 H3.2 a1.1 1.1 0 0 1 -1 -1.5 L4 10.8 a1.7 1.7 0 0 1 1.6 -1.2 Z" ${F}/>`,
+  fd_heart: `${cut(LIP + '<path d="M12 17.6 C9 15.6 8 14.3 8 12.9 C8 11.9 8.8 11.1 9.8 11.1 C10.7 11.1 11.4 11.6 12 12.3 C12.6 11.6 13.3 11.1 14.2 11.1 C15.2 11.1 16 11.9 16 12.9 C16 14.3 15 15.6 12 17.6 Z" fill="#000"/>')}<path d="${FOLD}" ${F} mask="url(#m)"/>`,
+  fd_star: `${cut(LIP + `<path d="${starPts(12, 14.2, 4, 1.7)}" fill="#000" stroke="#000" stroke-width=".5" stroke-linejoin="round"/>`)}<path d="${FOLD}" ${F} mask="url(#m)"/>`,
+  fd_stack: `<path d="${FOLD}" ${F} opacity=".42" transform="translate(1.6 -1.9) scale(.93)"/>${cut('<path d="M2.5 11 H19.8" stroke="#000" stroke-width="1.1"/>')}<path d="${FOLD}" ${F} mask="url(#m)" transform="translate(0 1.4) scale(.92)"/>`,
+};
+for (const [k, v] of Object.entries(FDS)) { ICONS[k] = v; ICONS[k + '_l'] = v; }
 for (const k of ['kind_image', 'kind_clip', 'kind_camera', 'kind_book']) ICONS[k + '_l'] = ICONS[k];
-const SIZE = { sec_sliders: 18, sec_play: 18, sec_lock: 18, sec_wifi: 18, sec_photos: 18, sec_book: 18, sec_xmark: 18, sec_heart: 18, sec_swipe: 18, kind_image: 28, kind_clip: 28, kind_camera: 28, kind_book: 28, kind_image_l: 36, kind_clip_l: 36, kind_camera_l: 36, kind_book_l: 36 };
+const SIZE = { big_search: 56, big_heart: 56, big_check: 56, big_stack: 56, big_tray: 56, big_book: 56, fd_classic: 40, fd_round: 40, fd_open: 40, fd_heart: 40, fd_star: 40, fd_stack: 40, fd_classic_l: 72, fd_round_l: 72, fd_open_l: 72, fd_heart_l: 72, fd_star_l: 72, fd_stack_l: 72, sec_sliders: 18, sec_play: 18, sec_lock: 18, sec_wifi: 18, sec_photos: 18, sec_book: 18, sec_xmark: 18, sec_heart: 18, sec_swipe: 18, kind_image: 28, kind_clip: 28, kind_camera: 28, kind_book: 28, kind_image_l: 36, kind_clip_l: 36, kind_camera_l: 36, kind_book_l: 36 };
 const TAB = ['library', 'library_fill', 'photos', 'photos_fill', 'compass', 'compass_fill', 'play', 'play_fill', 'gear', 'gear_fill'];
 
 const browser = await chromium.launch();
