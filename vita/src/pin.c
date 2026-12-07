@@ -230,8 +230,13 @@ static void draw_pin(void) {
     circle(cx, 38 + rise, 22 * sc, with_alpha(ACC, (int)(36 * in_t * fade)));
     icon("heart_fill", cx, 38 + rise, with_alpha(ACC, a)); // (the icon at its own size: crisp)
   }
-  const char *title = pin_ok_at ? "Welcome back" : frame_no < pin_wait_until ? "Too many tries" : "Enter your PIN";
-  text_center(cx, 84 + rise, with_alpha(TEXT, a), 20, title);
+  const char *title = pin_ok_at ? "Welcome back" : frame_no < pin_wait_until ? "Too many tries" : pin_fail_shake > 0 ? "Not that one" : "Enter your PIN";
+  { // (wrong: a red glow pulses in from the edges and the title turns red with the shake)
+    const unsigned RED = RGBA(255, 86, 96, 255);
+    float f = pin_fail_shake > 0 ? fminf(1, pin_fail_shake / 12.0f) : 0;
+    if (f > 0) { grad(0, 0, W, 90, RED, (int)(70 * f), 0, 0); grad(0, H - 90, W, 90, RED, 0, (int)(70 * f), 0); }
+    text_center(cx + shake * 0.5f, 84 + rise, with_alpha(f > 0 ? mix_col(TEXT, RED, f) : TEXT, a), 20, title);
+  }
   // the dots: each pops in when typed, drops away when taken back or wrong; lit in turn when right
   int n = (int)strlen(pin_typed);
   const float dy0 = 112 + rise, dgap = 24;
@@ -247,6 +252,11 @@ static void draw_pin(void) {
       unsigned col = pin_fail_shake > 0 ? ACC2 : ACC;
       if (pin_ok_at) { float w = pin_clamp01(ok_t * 6 - k * 0.5f); pop = 1 + 0.35f * sinf(w * 3.14159f); col = mix_col(ACC, TEXT, w * 0.6f); }
       circle(dx, dy0, 7 * pop, with_alpha(col, a));
+      if (pin_dot_at[k] && !pin_ok_at && frame_no - pin_dot_at[k] < 8) { // (a drop falling into it as it's typed)
+        float d = (frame_no - pin_dot_at[k]) / 8.0f;
+        circle(dx, dy0 - 22 * (1 - d * d), 3.5f * (1 - d * 0.5f), with_alpha(ACC, (int)(a * (1 - d))));
+      }
+      if (!pin_ok_at && pin_fail_shake > 0) circle(dx, dy0, 7 * pop, RGBA(255, 86, 96, (int)(a * fminf(1, pin_fail_shake / 12.0f)))); // (red while wrong)
     } else if (pin_dot_gone_at[k] && frame_no - pin_dot_gone_at[k] < 14) {
       float g = (frame_no - pin_dot_gone_at[k]) / 14.0f;
       circle(dx, dy0 + g * g * 22, 7 * (1 - g), with_alpha(pin_fail_shake > 0 ? ACC2 : ACC, (int)(a * (1 - g))));

@@ -94,6 +94,17 @@ colours: the vault, the gestures, Wi-Fi transfer, and a few choices (PIN lock, s
 touchpad, decorations, battery saver), every line with its icon in a glass bubble. Each card's
 pieces come in one after another; the page dots stretch between cards like a drop; the choices have
 spring switches (↑↓ and ✕ too); the button glints and becomes "Get started" on the last card.
+Everything on it is sized for a thumb (rows 52 px, the buttons 56 px; a page dot tapped goes to
+its card). The vault list after it has the same glass and drifting colours, its rows coming in one
+after another.
+
+Small touches elsewhere: a screen opened (not a tab, the cover, the PIN, the full view or a comic)
+fades up from the background; a heart given bursts into small hearts and its count rolls up; a
+wrong PIN flashes red and says so, and each digit typed drops into its dot; the calculator's keys
+light as they're pressed; the video's play/pause sends out a ring and the seek preview has its
+time in a glass capsule; Settings' sections each have an icon in a glass bubble; messages have an
+icon in front (done, a problem, something going, a heart, the battery saver); the battery saver
+tints the accent a little greener while it's on.
 
 On every screen the chosen card or row has the same ring, gliding from one to the next; a card
 still loading shows its shape with a light passing over it and a small loading ring.

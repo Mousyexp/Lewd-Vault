@@ -593,12 +593,12 @@ static void focus_ring(float x, float y, float w, float h) {
 static void grad(float x, float y, float w, float h, unsigned col, int a0, int a1, int across);
 static void skeleton_c(float x, float y, float w, float h, float r, unsigned base) {
   DRAW_GUARD(x, y, w, h);
-  rrect(x, y, w, h, r, base);
+  rrect(x, y, w, h, r, mix_col(base, TEXT, 0.035f * (1 + sinf(frame_no * 0.07f + x * 0.01f + y * 0.013f)))); // (breathing softly)
   float band = fmaxf(40, w * 0.4f), span = w + band;
   float p = fmodf(frame_no * 6.0f + x * 0.7f + y * 0.3f, span * 1.6f) - band;
   float b0 = fmaxf(x, x + p), mid = x + p + band / 2, b1 = fminf(x + w, x + p + band);
-  if (mid > b0 && mid < x + w) grad(b0, y + 2, fminf(mid, x + w) - b0, h - 4, TEXT, 0, 18, 1);
-  if (b1 > mid && mid > x) grad(fmaxf(mid, x), y + 2, b1 - fmaxf(mid, x), h - 4, TEXT, 18, 0, 1);
+  if (mid > b0 && mid < x + w) grad(b0, y + 2, fminf(mid, x + w) - b0, h - 4, TEXT, 0, 26, 1);
+  if (b1 > mid && mid > x) grad(fmaxf(mid, x), y + 2, b1 - fmaxf(mid, x), h - 4, TEXT, 26, 0, 1);
 }
 static void skeleton(float x, float y, float w, float h, float r) { skeleton_c(x, y, w, h, r, SURF); }
 static vita2d_texture *ui_icon(const char *name);
@@ -2112,7 +2112,14 @@ static void find_vaults(void) {
 
 static unsigned acc_theme; // (the theme's accent: where the picture's colour goes back to)
 static void apply_theme_base(void);
-static void apply_theme(void) { apply_theme_base(); acc_theme = ACC; }
+static void apply_theme(void) {
+  apply_theme_base();
+  if (cfg.eco) { // (the battery saver on: the accent a little greener and calmer, so it shows at a glance)
+    const unsigned LEAF = RGBA(120, 200, 150, 255);
+    ACC = mix_col(ACC, LEAF, 0.3f); ACC2 = mix_col(ACC2, LEAF, 0.3f);
+  }
+  acc_theme = ACC;
+}
 static void apply_theme_base(void) {
   int b = cfg.bgstyle >= 0 && cfg.bgstyle < 4 ? cfg.bgstyle : 0;
   BG = BGS[b].bg; SURF = BGS[b].surf; SURF2 = BGS[b].surf2; TEXT = BGS[b].text; DIM = BGS[b].dim; FAINT = BGS[b].faint;
@@ -2463,30 +2470,78 @@ static void finish_open(void) {
 // ----- the picker: which vault, or how to put one on the Vita -----
 static void open_drive(int from); // (drive_ui.c)
 static void icon(const char *name, float cx, float cy, unsigned col);
+static float ob_out(float u);
+static float ob_back(float u);
+static void ob_glass(float x, float y, float w, float h, float r, int a);
+static void ob_bubble(const char *ic, float cx, float cy, float e, int k, int a);
+static void ob_backdrop(float par, int A);
+static void icon_sc(const char *name, float cx, float cy, float sc, unsigned col);
 static void draw_pick(void) {
-  text(40, 70, TEXT, 34, "Lewd Vault");
-  text(40, 100, DIM, 18, "for PS Vita");
+  // (the same liquid look as the first start, so one flows into the other; each piece comes in after the last)
+  static unsigned born, last_seen;
+  if (!born || frame_no - last_seen > 2) born = frame_no;
+  last_seen = frame_no;
+  float age = frame_no - born, t = frame_no * 0.016f;
+  #define PK_IN(d) ob_out((age - (d)) / 16.0f)
+  ob_backdrop(0, 255);
+  { // the title: the heart beating beside the name
+    float e = PK_IN(0), beat = powf(fmaxf(0, sinf(t * 2.4f)), 6);
+    heart(62, 62 + (1 - e) * 10, 14 * (1 + 0.12f * beat) * (0.4f + 0.6f * ob_back(e)), with_alpha(ACC, (int)(255 * e)));
+    text(90 - (1 - e) * 20, 74, with_alpha(TEXT, (int)(255 * e)), 34, "Lewd Vault");
+    text(92, 102, with_alpha(DIM, (int)(255 * PK_IN(4))), 18, "for PS Vita");
+  }
+  unsigned ink = RGBA(20, 12, 16, 255);
+  int held_any = in.touching && !in.moved;
   if (nfound == 0) {
     // the first start: a new vault here (nothing else needed), or the PC's copied over, or Drive's
-    text(40, 160, TEXT, 22, "No vault on this Vita yet");
-    text(40, 190, DIM, 16, "A vault is where your saved pictures, videos and comics go.");
-    int bx = 40, by = 214, bw = W - 80;
-    rrect(bx, by, bw, 72, 20, ACC);
-    icon("plus", bx + 34, by + 36, RGBA(20, 12, 16, 255));
-    text(bx + 60, by + 32, RGBA(20, 12, 16, 255), 20, "Start a new vault on this Vita");
-    text(bx + 60, by + 56, RGBA(20, 12, 16, 200), 14, "Empty, in ux0:data/LewdVault/My Vault  ·  fill it from the Browser and Comics");
-    text(bx + bw - 40, by + 44, RGBA(20, 12, 16, 255), 18, "✕");
-    int y2 = by + 86;
-    rrect(bx, y2, bw, 112, 20, SURF);
-    text(bx + 24, y2 + 30, TEXT, 17, "Or use the vault from the PC app (optional)");
-    text(bx + 24, y2 + 56, DIM, 14, "Copy its folder (\"Image Vault data\", or data.temp for Untraceable) into  ux0:data/LewdVault/");
-    text(bx + 24, y2 + 78, DIM, 14, "with VitaShell (SELECT starts its FTP) or Content Manager, then press □ to look again.");
-    text(bx + 24, y2 + 100, FAINT, 13, "An Untraceable vault stays encrypted on the card and opens with its password.");
-    rrect(40, H - 62, 300, 44, 22, SURF2);
-    text_center(190, H - 34, TEXT, 16, "△  From Google Drive");
-    if ((in.pressed & SCE_CTRL_TRIANGLE) || hit(40, H - 62, 300, 44)) { sfx(SFX_OPEN); open_drive(S_PICK); return; }
-    if ((in.pressed & SCE_CTRL_SQUARE) || hit(bx, y2, bw, 112)) { sfx(SFX_TICK); find_vaults(); if (!nfound) say("Still no vault in ux0:data/LewdVault/"); return; }
-    if ((in.pressed & SCE_CTRL_CROSS) || hit(bx, by, bw, 72)) {
+    float e0 = PK_IN(6);
+    text(40 + (1 - e0) * 30, 160, with_alpha(TEXT, (int)(255 * e0)), 22, "No vault on this Vita yet");
+    text(40 + (1 - e0) * 30, 188, with_alpha(DIM, (int)(255 * e0)), 16, "A vault is where your saved pictures, videos and comics go.");
+    int bx = 40, by = 206, bw = W - 80;
+    { // the main button: the accent, its glass sheen, a glint now and then, breathing a glow
+      float e = PK_IN(10), y = by + (1 - ob_back(e)) * 30;
+      int a = (int)(255 * fminf(1, e * 1.4f));
+      int held = held_any && in.down_x >= bx && in.down_x < bx + bw && in.down_y >= by && in.down_y < by + 80;
+      float s = held ? 0.98f : 1, w = bw * s, h = 80 * s, x = bx + (bw - w) / 2; y += (80 - h) / 2;
+      float glow = 0.5f + 0.5f * sinf(t * 3.2f);
+      rrect_round(x - 6, y - 6, w + 12, h + 12, 28, with_alpha(ACC, (int)((24 + 30 * glow) * a / 255)));
+      rrect_round(x, y + 4, w, h, 22, RGBA(0, 0, 0, 60 * a / 255));
+      rrect_round(x, y, w, h, 22, with_alpha(ACC, a));
+      grad(x + 22, y, w - 44, h, ACC2, 0, 100 * a / 255, 1);
+      rrect_round(x + 4, y + 2, w - 8, h * 0.4f, 16, RGBA(255, 255, 255, 36 * a / 255));
+      float gl = fmodf(t * 0.4f, 1.8f);
+      if (gl < 1) rrect_round(x + 20 + gl * (w - 60), y + 4, 22, h - 8, 11, RGBA(255, 255, 255, (int)(36 * sinf(gl * 3.14159f) * a / 255)));
+      circle(x + 40, y + h / 2, 22, RGBA(255, 255, 255, 60 * a / 255));
+      icon_sc("plus", x + 40, y + h / 2, 1.1f + 0.08f * glow, with_alpha(ink, a));
+      text(x + 76, y + 36, with_alpha(ink, a), 20, "Start a new vault on this Vita");
+      text(x + 76, y + 60, RGBA(20, 12, 16, 200 * a / 255), 14, "Empty, in ux0:data/LewdVault/My Vault  ·  fill it from the Browser and Comics");
+      text(x + w - 44, y + 48, with_alpha(ink, a), 18, "✕");
+    }
+    int y2 = by + 96;
+    { // the PC's vault: a glass card, its lines each with an icon
+      float e = PK_IN(16), x = bx + (1 - ob_back(e)) * 40;
+      int a = (int)(255 * fminf(1, e * 1.4f));
+      int held = held_any && in.down_x >= bx && in.down_x < bx + bw && in.down_y >= y2 && in.down_y < y2 + 128;
+      ob_glass(x + (held ? 3 : 0), y2 + (held ? 2 : 0), bw - (held ? 6 : 0), 128 - (held ? 4 : 0), 22, a);
+      ob_bubble("refresh", x + 36, y2 + 40, e, 0, a);
+      text(x + 66, y2 + 34, with_alpha(TEXT, a), 17, "Or use the vault from the PC app (optional)");
+      text(x + 66, y2 + 58, with_alpha(DIM, a), 14, "Copy its folder (\"Image Vault data\", or data.temp for Untraceable) into  ux0:data/LewdVault/");
+      text(x + 66, y2 + 80, with_alpha(DIM, a), 14, "with VitaShell (SELECT starts its FTP) or Content Manager, then press □ to look again.");
+      icon_sc("lock", x + 72, y2 + 104, 0.7f, with_alpha(FAINT, a));
+      text(x + 86, y2 + 109, with_alpha(FAINT, a), 13, "An Untraceable vault stays encrypted on the card and opens with its password.");
+    }
+    { // Google Drive: a glass capsule at the foot
+      float e = PK_IN(22);
+      int a = (int)(255 * fminf(1, e * 1.4f)), dw = 320, dy = H - 74 + (1 - e) * 20;
+      int held = held_any && in.down_x >= 40 && in.down_x < 40 + dw && in.down_y >= H - 74;
+      ob_glass(40 + (held ? 3 : 0), dy + (held ? 2 : 0), dw - (held ? 6 : 0), 56 - (held ? 4 : 0), 28, a);
+      ob_bubble("save", 72, dy + 28, e, 1, a);
+      text(102, dy + 34, with_alpha(TEXT, a), 17, "From Google Drive");
+      text(40 + dw - 40, dy + 34, with_alpha(DIM, a), 16, "△");
+    }
+    if ((in.pressed & SCE_CTRL_TRIANGLE) || hit(40, H - 74, 320, 56)) { sfx(SFX_OPEN); open_drive(S_PICK); return; }
+    if ((in.pressed & SCE_CTRL_SQUARE) || hit(bx, y2, bw, 128)) { sfx(SFX_TICK); born = frame_no - 10; find_vaults(); if (!nfound) say("Still no vault in ux0:data/LewdVault/"); return; }
+    if ((in.pressed & SCE_CTRL_CROSS) || hit(bx, by, bw, 80)) {
       const char *why = NULL;
       static const char NEWV[] = "ux0:data/LewdVault/My Vault";
       if (lv_vault_create(NEWV, &why) != 0) { sfx(SFX_ERROR); say(why ? why : "It couldn't be made"); find_vaults(); return; }
@@ -2498,23 +2553,43 @@ static void draw_pick(void) {
     }
     return;
   }
-  text(40, 150, DIM, 18, "Choose a vault");
+  { float e = PK_IN(6); text(40 + (1 - e) * 20, 150, with_alpha(DIM, (int)(255 * e)), 18, "Choose a vault"); }
   for (int k = 0; k < nfound; k++) {
-    int y = 170 + k * 64;
+    int y = 166 + k * 68;
     int on = k == pick_sel;
-    rrect(40, y, W - 80, 54, 14, on ? SURF2 : SURF);
-    if (on) rrect(40, y, 6, 54, 3, ACC);
+    float e = PK_IN(10 + k * 4), x = 40 + (1 - ob_back(e)) * 50;
+    int a = (int)(255 * fminf(1, e * 1.4f));
+    int held = held_any && in.down_x >= 40 && in.down_x < W - 40 && in.down_y >= y && in.down_y < y + 60;
+    float pr = held ? 3 : 0;
+    ob_glass(x + pr, y + pr / 2, W - 80 - 2 * pr, 60 - pr, 22, a);
+    if (on) rrect_round(x + pr, y + pr / 2, W - 80 - 2 * pr, 60 - pr, 22, with_alpha(ACC, 30 * a / 255));
+    int untr = lv_is_untraceable(found[k]);
+    ob_bubble(untr ? "lock" : "library", x + 34, y + 30, e, k, a);
     const char *nm = strrchr(found[k], '/');
-    text_fit(64, y + 24, TEXT, 20, nm ? nm + 1 : found[k], W - 200);
-    text_fit(64, y + 45, FAINT, 15, found[k], W - 200);
-    if (lv_is_untraceable(found[k])) text(W - 170, y + 34, ACC, 16, "Untraceable");
-    if (hit(40, y, W - 80, 54)) { pick_sel = k; open_vault(found[k]); return; }
+    text_fit(x + 66, y + 27, with_alpha(TEXT, a), 20, nm ? nm + 1 : found[k], W - 280);
+    text_fit(x + 66, y + 48, with_alpha(FAINT, a), 15, found[k], W - 280);
+    if (untr) { // (a small accent capsule)
+      int uw = text_w(14, "Untraceable") + 22;
+      rrect_round(W - 100 - uw, y + 16, uw, 28, 14, with_alpha(mix_col(SURF2, ACC, 0.4f), a));
+      text(W - 100 - uw + 11, y + 35, with_alpha(TEXT, a), 14, "Untraceable");
+    }
+    icon_sc("chev_r", W - 70 + (on ? sinf(t * 5) * 2 : 0), y + 30, 1, with_alpha(on ? ACC : DIM, a));
+    if (on && age > 16) focus_ring(40, y, W - 80, 60);
+    if (hit(40, y, W - 80, 60)) { pick_sel = k; sfx(SFX_SELECT); open_vault(found[k]); return; }
   }
-  if (in.pressed & SCE_CTRL_DOWN) pick_sel = (pick_sel + 1) % nfound;
-  if (in.pressed & SCE_CTRL_UP) pick_sel = (pick_sel + nfound - 1) % nfound;
-  if (in.pressed & SCE_CTRL_CROSS) open_vault(found[pick_sel]);
-  text(40, H - 24, FAINT, 15, "\u25b3 Google Drive");
-  if ((in.pressed & SCE_CTRL_TRIANGLE) || hit(40, H - 48, 200, 40)) { sfx(SFX_OPEN); open_drive(S_PICK); }
+  if (in.pressed & SCE_CTRL_DOWN) { pick_sel = (pick_sel + 1) % nfound; sfx(SFX_TICK); }
+  if (in.pressed & SCE_CTRL_UP) { pick_sel = (pick_sel + nfound - 1) % nfound; sfx(SFX_TICK); }
+  if (in.pressed & SCE_CTRL_CROSS) { sfx(SFX_SELECT); open_vault(found[pick_sel]); }
+  { // Google Drive: a glass capsule at the foot
+    float e = PK_IN(14 + nfound * 4);
+    int a = (int)(255 * fminf(1, e * 1.4f)), dw = 300, dy = H - 68 + (1 - e) * 20;
+    ob_glass(40, dy, dw, 52, 26, a);
+    ob_bubble("save", 70, dy + 26, e, 2, a);
+    text(98, dy + 32, with_alpha(TEXT, a), 16, "From Google Drive");
+    text(40 + dw - 38, dy + 32, with_alpha(DIM, a), 16, "△");
+  }
+  #undef PK_IN
+  if ((in.pressed & SCE_CTRL_TRIANGLE) || hit(40, H - 68, 300, 52)) { sfx(SFX_OPEN); open_drive(S_PICK); }
 }
 
 // ----- an Untraceable vault: the password -----
@@ -4530,6 +4605,13 @@ static void vctl_draw(const LvVideo *v, int a, float have) {
   sh = RGBA(0, 0, 0, 60 * a / 240);
   // (play and pause turn into each other: one shrinks and fades as the other grows in)
   static float pz = 1;
+  { // (played or paused just now: a soft ring goes out from the button)
+    static int was_p = -1; static unsigned tog_at; int p = lv_video_paused(v);
+    if (was_p >= 0 && p != was_p) tog_at = frame_no ? frame_no : 1;
+    was_p = p;
+    if (tog_at && frame_no - tog_at < 24) { float u = (frame_no - tog_at) / 24.0f, r = 40 + 50 * (1 - (1 - u) * (1 - u));
+      ring9(W / 2 - r, VC_BTN_Y - r, 2 * r, 2 * r, with_alpha(TEXT, (int)(120 * (1 - u) * a / 240))); }
+  }
   pz += ((lv_video_paused(v) ? 0.0f : 1.0f) - pz) * ease(0.3f);
   float tri_s = 34 * (0.55f + 0.45f * (1 - pz)), bar_h = 70 * (0.55f + 0.45f * pz);
   for (int o = 0; o < 3; o++) {
@@ -4615,9 +4697,11 @@ static void vctl_draw(const LvVideo *v, int a, float have) {
       vita2d_draw_texture_part_scale(vc_frame, pcx - vc_fw * sc / 2, py + ph / 2 - vc_fh * sc / 2, 0, 0, vc_fw, vc_fh, sc, sc);
     }
     char pt[16]; fmt_time((uint64_t)(d * vc_scrub_f), pt, sizeof pt);
-    int tw = text_w(13, pt) + 16;
-    rrect_round(pcx - tw / 2, py + ph - 26, tw, 22, 11, RGBA(0, 0, 0, 180));
-    text_center((int)pcx, (int)(py + ph - 10), TEXT, 13, pt);
+    int tw = text_w(15, pt) + 22;
+    float kx = bx + bw * vc_scrub_f; // (a little tail from the picture down to the knob, beads of the accent)
+    for (int g = 0; g < 3; g++) circle(kx + (pcx - kx) * (0.15f + g * 0.3f) * 0.3f, py + ph + 8 + g * 7, 3 - g * 0.6f, with_alpha(TEXT, a * (3 - g) / 4));
+    ob_glass(pcx - tw / 2, py + ph - 32, tw, 28, 14, a); // (its time in a glass capsule)
+    text_center((int)pcx, (int)(py + ph - 12), with_alpha(TEXT, a), 15, pt);
   }
   // (dragging the bar: the place follows the finger; let go, it plays from there)
   if (in.touching && in.down_y > VC_BAR_Y - VC_BAND + 8 && in.down_y < VC_BAR_Y + VC_BAND && d && !vc_in_pill(in.down_x, in.down_y)) { vc_scrub = 1; vc_scrub_f = fminf(1, fmaxf(0, (in.tx - bx) / bw)); }
@@ -5169,6 +5253,11 @@ static void draw_viewer(void) {
   if (heart_at && frame_no - heart_at < 40) {
     float a = 1 - (frame_no - heart_at) / 40.0f, sz = 20 + (frame_no - heart_at) * 0.6f;
     heart(W / 2, H / 2, sz, with_alpha(ACC, (int)(230 * a)));
+    float e = ob_out((frame_no - heart_at) / 30.0f); // (small hearts bursting out of it, two colours)
+    for (int k = 0; k < 10; k++) {
+      float an = k * 0.628f + 0.2f, d = 30 + e * (90 + (k & 1) * 30);
+      heart(W / 2 + cosf(an) * d, H / 2 + sinf(an) * d - e * 16, 6 + (k % 3) * 2, with_alpha(mix_col(ACC, k & 1 ? ACC2 : TEXT, 0.3f), (int)(230 * a)));
+    }
   } else heart_at = 0;
 
   if (vseek != INT64_MIN && vid && !vid_clip) { lv_video_seek(vid, vseek < 0 ? 0 : vseek); chrome_until = frame_no + 300; }
@@ -5199,7 +5288,17 @@ static void draw_viewer(void) {
       circle(hx, hy, hr, nl ? with_alpha(mix_col(ACC, RGBA(255, 90, 140, 255), 0.5f), a) : with_alpha(mix_col(SURF2, ACC, 0.2f), a * 200 / 255));
       circle(hx, hy - hr * 0.32f, hr * 0.64f, RGBA(255, 255, 255, a / 6));
       heart(hx, hy + 1, 11 * sc, nl ? RGBA(255, 255, 255, a) : with_alpha(TEXT, a));
-      if (nl > 0) { char nb[12]; snprintf(nb, sizeof nb, "%d", nl); int pw = text_w(11, nb) + 12; rrect(hx - pw / 2.0f, hy + 15, pw, 18, 9, RGBA(0, 0, 0, a * 2 / 3)); text(hx - pw / 2.0f + 6, hy + 28, with_alpha(TEXT, a), 11, nb); } // (its count: a small pill under it, clear of its neighbours)
+      if (pu < 1) { // (small hearts bursting from the button)
+        float e = ob_out(pu * 1.4f);
+        for (int k = 0; k < 8; k++) { float an = k * 0.785f + 0.4f, d = hr + 4 + e * 30; heart(hx + cosf(an) * d, hy + sinf(an) * d, 4, with_alpha(mix_col(ACC, TEXT, (k & 1) * 0.4f), (int)(a * (1 - pu)))); }
+      }
+      if (nl > 0) { // (its count: a small pill under it; a new number rolls up into it, the old one up and out)
+        char nb[12]; snprintf(nb, sizeof nb, "%d", nl); int pw = text_w(11, nb) + 12;
+        rrect(hx - pw / 2.0f, hy + 15, pw, 18, 9, RGBA(0, 0, 0, a * 2 / 3));
+        float r = pu < 1 ? ob_out(pu * 2) : 1;
+        if (r < 1 && nl > 1) { char ob[12]; snprintf(ob, sizeof ob, "%d", nl - 1); text_center((int)hx, (int)(hy + 28 - r * 8), with_alpha(TEXT, (int)(a * (1 - r))), 11, ob); }
+        text_center((int)hx, (int)(hy + 28 + (1 - r) * 8), with_alpha(TEXT, (int)(a * r)), 11, nb);
+      } // (its count: a small pill under it, clear of its neighbours)
       if (pu < 1) text_center((int)hx, (int)(hy - 30 - pu * 22), with_alpha(ACC, (int)(255 * (1 - pu))), 16, "+1");
     }
     circle(W - 38, 30, 13, with_alpha(TEXT, a));
@@ -5626,7 +5725,7 @@ static void draw_settings(void) {
   static int set_init;
   if (!set_init) { set_init = 1; set_sel = ST_ECO; } // (the first row shown)
   static const char *const SECT[] = {"Appearance", "Playback", "Privacy", "Sync and sources", "Library", "Comics", "App data"};
-  static const char *const SECT_ICON[] = {"sliders", "play", "info", "wifi", "photos", "book", "xmark"};
+  static const char *const SECT_ICON[] = {"sliders", "play", "lock", "wifi", "photos", "book", "xmark"};
   enum { NORD = sizeof ORDER / sizeof *ORDER };
   const int rh = 58, hh = 40, top = 112, room = H - BAR - top + 8, PCARD_H = 112;
   float ypos[NORD], total = PCARD_H; // (your card first, above the rows)
@@ -5695,9 +5794,13 @@ static void draw_settings(void) {
     if (y + rh < top - 10 || y > H - BAR) continue;
     if (ORDER[k] < 0) {
       int sct = -ORDER[k] - 1;
-      icon(SECT_ICON[sct], 44, y + hh - 16, ACC);
-      text(62, y + hh - 9, DIM, 15, SECT[sct]);
-      vita2d_draw_rectangle(62 + text_w(15, SECT[sct]) + 12, y + hh - 15, 30 + RW - (74 + text_w(15, SECT[sct])), 1, with_alpha(FAINT, 90));
+      { float b = 1 + 0.04f * sinf(frame_no * 0.05f + sct); // (each section's icon in a small glass bubble, breathing)
+        circle(46, y + hh - 16 + 2, 15 * b, RGBA(0, 0, 0, 40));
+        circle(46, y + hh - 16, 15 * b, mix_col(SURF2, ACC, 0.3f));
+        circle(46, y + hh - 16 - 5, 9 * b, with_alpha(TEXT, 14));
+        icon_sc(SECT_ICON[sct], 46, y + hh - 16, 0.8f * b, ACC); }
+      text(70, y + hh - 9, DIM, 15, SECT[sct]);
+      vita2d_draw_rectangle(70 + text_w(15, SECT[sct]) + 12, y + hh - 15, 30 + RW - (82 + text_w(15, SECT[sct])), 1, with_alpha(FAINT, 90));
       continue;
     }
     int r = ORDER[k];
@@ -5716,7 +5819,10 @@ static void draw_settings(void) {
     if (r == set_sel) fy = y;
     int vw = rows[r].value[0] ? text_w(18, rows[r].value) + 24 : 0;
     text_fit(54 + set_slide, y + 24, TEXT, 18, rows[r].name, RW - 48 - (vw ? 60 : 0));
-    if (r == ST_ECO) icon("eco", 54 + set_slide + text_w(18, rows[r].name) + 20, y + 18, cfg.eco ? ACC : DIM); // (its leaf and battery)
+    if (r == ST_ECO) { // (its leaf and battery; on, it sways a little, as in a breeze)
+      float sw = cfg.eco ? sinf(frame_no * 0.06f) : 0;
+      icon_sc("eco", 54 + set_slide + text_w(18, rows[r].name) + 20 + sw * 1.5f, y + 18 - fabsf(sw), 1 + 0.06f * sw, cfg.eco ? ACC : DIM);
+    }
     text_fit(54 + set_slide, y + 45, FAINT, 14, rows[r].hint, RW - 48 - vw); // (cut short of the value)
     if (rows[r].value[0]) {
       // (a value just changed: a burst of the accent behind it, the words popping, a ring going out)
@@ -5918,7 +6024,7 @@ static void draw_settings(void) {
           sfx(SFX_DELETE);
           sceKernelExitProcess(0);
         } break;
-      case ST_ECO: if (cross || d) { cfg.eco = !cfg.eco; apply_power(cfg.eco); sfx(SFX_TOGGLE); cfg_save(); say(cfg.eco ? "Battery saver on" : "Battery saver off: full speed"); } break;
+      case ST_ECO: if (cross || d) { cfg.eco = !cfg.eco; apply_power(cfg.eco); apply_theme(); sfx(SFX_TOGGLE); cfg_save(); say(cfg.eco ? "Battery saver on" : "Battery saver off: full speed"); } break;
       case ST_SAVEQ: if (cross || d) { cfg.wfull = !cfg.wfull; sfx(SFX_TOGGLE); cfg_save(); } break;
       case ST_STORAGE: if (cross) { // (the Library, its largest files first; measured again for it)
         sfx(SFX_OPEN); store_state = 0; store_measure(); cfg.sort = 10; cfg_save(); refilter(); screen = S_LIBRARY; say("Largest files first");
@@ -6059,6 +6165,25 @@ static void ob_switch(float x, float y, int on, float *kp, float *kv, int a) {
   float ck = ob_back(fminf(1, fmaxf(0, (*kp - 0.55f) / 0.45f))); // (on: a check mark pops into the knob)
   if (ck > 0.02f) icon_sc("check", kx, y + sh / 2, 0.62f * ck, with_alpha(ACC, (int)(a * fminf(1, ck))));
 }
+static void ob_backdrop(float par, int A) { // (the background, slow liquid blobs of the accent's two colours drifting, small lights rising)
+  float t = frame_no * 0.016f;
+  vita2d_draw_rectangle(0, 0, W, H, BG);
+  for (int b = 0; b < 6; b++) {
+    float px = -par * (30 + b * 14);
+    float bx = W * (0.12f + 0.16f * b) + sinf(t * (0.5f + b * 0.11f) + b * 2.1f) * 70 + px;
+    float bY = H * (b % 2 ? 0.72f : 0.28f) + cosf(t * (0.42f + b * 0.07f) + b) * 60;
+    float r = 120 + 40 * sinf(t * 0.6f + b * 1.7f) + (b % 3) * 30;
+    unsigned c = b % 2 ? ACC2 : ACC;
+    circle(bx, bY, r, with_alpha(c, 34 * A / 255));
+    circle(bx + 10, bY - 8, r * 0.6f, with_alpha(c, 30 * A / 255));
+  }
+  for (int k = 0; k < 18; k++) { // (small lights rising, twinkling)
+    float ph = fmodf(t * (0.05f + (k % 5) * 0.012f) + k * 0.137f, 1.0f);
+    float sx = fmodf(k * 151.0f - par * 20 * (1 + k % 3), (float)W + 40); if (sx < -20) sx += W + 40;
+    float sy = H + 10 - ph * (H + 20), tw = 0.5f + 0.5f * sinf(t * 4 + k);
+    circle(sx + sinf(ph * 9 + k) * 8, sy, 1.5f + (k % 3), with_alpha(TEXT, (int)(70 * tw * sinf(ph * 3.14159f) * A / 255)));
+  }
+}
 static unsigned ob_chg_at[5]; // (when each choice last changed: its ripple, its icon's bounce, its value's swap)
 static void onb_choose(int m) { // (a choice on the last card changed)
   sfx(SFX_TOGGLE); ob_chg_at[m] = frame_no ? frame_no : 1;
@@ -6066,7 +6191,7 @@ static void onb_choose(int m) { // (a choice on the last card changed)
   if (m == 1) cfg.wfull = !cfg.wfull;
   if (m == 2) { int off = rear_of(0) == 6 /* REAR_OFF (rear.c) */; cfg.rear_l = cfg.rear_r = off ? 2 /* REAR_SCROLL */ : 6 /* REAR_OFF (rear.c) */; }
   if (m == 3) cfg.nodecor = !cfg.nodecor;
-  if (m == 4) { cfg.eco = !cfg.eco; apply_power(cfg.eco); }
+  if (m == 4) { cfg.eco = !cfg.eco; apply_power(cfg.eco); apply_theme(); }
   cfg_save();
 }
 static void draw_onboarding(void) {
@@ -6125,22 +6250,7 @@ static void draw_onboarding(void) {
   life *= 1 - go;
   int A = (int)(255 * life);
   // ---- behind: the background, slow liquid blobs of the accent's two colours drifting (moving against the cards) ----
-  vita2d_draw_rectangle(0, 0, W, H, BG);
-  for (int b = 0; b < 6; b++) {
-    float px = -slide * (30 + b * 14);
-    float bx = W * (0.12f + 0.16f * b) + sinf(t * (0.5f + b * 0.11f) + b * 2.1f) * 70 + px;
-    float bY = H * (b % 2 ? 0.72f : 0.28f) + cosf(t * (0.42f + b * 0.07f) + b) * 60;
-    float r = 120 + 40 * sinf(t * 0.6f + b * 1.7f) + (b % 3) * 30;
-    unsigned c = b % 2 ? ACC2 : ACC;
-    circle(bx, bY, r, with_alpha(c, 34 * A / 255));
-    circle(bx + 10, bY - 8, r * 0.6f, with_alpha(c, 30 * A / 255));
-  }
-  for (int k = 0; k < 18; k++) { // (small lights rising, twinkling)
-    float ph = fmodf(t * (0.05f + (k % 5) * 0.012f) + k * 0.137f, 1.0f);
-    float sx = fmodf(k * 151.0f - slide * 20 * (1 + k % 3), (float)W + 40); if (sx < -20) sx += W + 40;
-    float sy = H + 10 - ph * (H + 20), tw = 0.5f + 0.5f * sinf(t * 4 + k);
-    circle(sx + sinf(ph * 9 + k) * 8, sy, 1.5f + (k % 3), with_alpha(TEXT, (int)(70 * tw * sinf(ph * 3.14159f) * A / 255)));
-  }
+  ob_backdrop(slide, A);
   // ---- the cards ----
   const int cw = W - 100, ch = 410, cy = 24;
   for (int k = 0; k < NP; k++) {
@@ -6194,20 +6304,20 @@ static void draw_onboarding(void) {
       static const char *const L[5] = {"PIN lock", "Saves kept as", "Rear touchpad", "Decorations", "Battery saver"};
       static const char *const IC[5] = {"lock", "save", "touchpad", "sparkle", "eco"};
       for (int m = 0; m < 5; m++) {
-        float e = OB_IN(10 + m * 5), ry = sy + 140 + m * 50, rx = tx - 6 + (1 - ob_back(e)) * 50;
+        float e = OB_IN(10 + m * 5), ry = sy + 132 + m * 54, rx = tx - 6 + (1 - ob_back(e)) * 50;
         int la = (int)(a * fminf(1, e * 1.3f));
-        int held = in.touching && !in.moved && in.down_x >= tx - 6 && in.down_x < tx + tw && in.down_y >= ry - 4 && in.down_y < ry + 40;
+        int held = in.touching && !in.moved && in.down_x >= tx - 6 && in.down_x < tx + tw && in.down_y >= ry - 4 && in.down_y < ry + 48;
         float pr = held ? 4 : 0; // (pressed: it sinks in a little)
-        ob_glass(rx + pr, ry - 4 + pr / 2, tw + 6 - 2 * pr, 44 - pr, 22 - pr / 2, la);
+        ob_glass(rx + pr, ry - 4 + pr / 2, tw + 6 - 2 * pr, 52 - pr, 26 - pr / 2, la);
         float cu = ob_chg_at[m] ? (frame_no - ob_chg_at[m]) / 24.0f : 2; // (just changed: 0..1)
         if (cu < 1) { // (a ripple of the accent spreading from the icon through the row, fading)
           float rw2 = (tw + 6) * ob_out(cu);
-          rrect_round(rx, ry - 4, fmaxf(44, rw2), 44, 22, with_alpha(ACC, (int)(70 * (1 - cu) * la / 255)));
-          circle(rx + 26, ry + 18, 19 + 22 * ob_out(cu), with_alpha(ACC, (int)(60 * (1 - cu) * la / 255)));
+          rrect_round(rx, ry - 4, fmaxf(52, rw2), 52, 26, with_alpha(ACC, (int)(70 * (1 - cu) * la / 255)));
+          circle(rx + 26, ry + 22, 19 + 22 * ob_out(cu), with_alpha(ACC, (int)(60 * (1 - cu) * la / 255)));
         }
         { float bo = cu < 1 ? sinf(cu * 3.14159f * 2) * (1 - cu) * 0.35f : 0; // (its icon bounces)
-          ob_bubble(IC[m], rx + 26, ry + 18 - bo * 10, e * (1 + bo), m, la); }
-        text(rx + 54, ry + 24, with_alpha(TEXT, la), 16, L[m]);
+          ob_bubble(IC[m], rx + 26, ry + 22 - bo * 10, e * (1 + bo), m, la); }
+        text(rx + 54, ry + 28, with_alpha(TEXT, la), 17, L[m]);
         if (m == 1 || m == 2) { // (two words, not on and off: a small glass pill with the value)
           const char *v = m == 1 ? (cfg.wfull ? "Original" : "Vita-sized") : (on[2] ? "Scrolls" : "Off");
           static float vw_now[5];
@@ -6216,52 +6326,56 @@ static void draw_onboarding(void) {
           vw_now[m] += (vw - vw_now[m]) * ease(0.25f); // (the pill grows or shrinks to the new word)
           float pu = cu < 1 ? ob_out(cu * 1.6f) : 1, pop = cu < 1 ? sinf(cu * 3.14159f) * 0.12f : 0;
           float pw2 = vw_now[m] * (1 + pop), ph2 = 28 * (1 + pop * 0.5f), pcx = rx + tw - 8 - vw_now[m] / 2;
-          rrect_round(pcx - pw2 / 2, ry + 18 - ph2 / 2, pw2, ph2, ph2 / 2, with_alpha(mix_col(SURF2, ACC, 0.45f + pop * 2), la));
-          rrect_round(pcx - pw2 / 2 + 2, ry + 18 - ph2 / 2 + 1, pw2 - 4, ph2 * 0.4f, ph2 * 0.2f, with_alpha(TEXT, 16 * la / 255));
-          text_center((int)pcx, (int)(ry + 23 + (1 - pu) * 8), with_alpha(TEXT, (int)(la * pu)), 14, v); // (the new word rises in)
-        } else ob_switch(rx + tw - 58, ry + 4, on[m], &kp[m], &kv[m], la);
-        if (k == cur && page == NP - 1 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 44)) { osel = m; in.tap = 0; onb_choose(m); }
-        if (k == cur && osel == m && age > 20) focus_ring(tx - 6, ry - 4, tw + 6, 44);
+          rrect_round(pcx - pw2 / 2, ry + 22 - ph2 / 2, pw2, ph2, ph2 / 2, with_alpha(mix_col(SURF2, ACC, 0.45f + pop * 2), la));
+          rrect_round(pcx - pw2 / 2 + 2, ry + 22 - ph2 / 2 + 1, pw2 - 4, ph2 * 0.4f, ph2 * 0.2f, with_alpha(TEXT, 16 * la / 255));
+          text_center((int)pcx, (int)(ry + 27 + (1 - pu) * 8), with_alpha(TEXT, (int)(la * pu)), 14, v); // (the new word rises in)
+        } else ob_switch(rx + tw - 58, ry + 8, on[m], &kp[m], &kv[m], la);
+        if (k == cur && page == NP - 1 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 52)) { osel = m; in.tap = 0; onb_choose(m); }
+        if (k == cur && osel == m && age > 20) focus_ring(tx - 6, ry - 4, tw + 6, 52);
       }
     }
     #undef OB_IN
   }
-  // ---- below: back, the page indicator, the button ----
-  int by = cy + ch + 22;
+  // ---- below: back, the page indicator, the button (all big enough for a thumb: 56 px tall) ----
+  int by = cy + ch + 16;
+  const float mid = by + 28; // (their middles, in a line)
   float ba = A / 255.0f;
-  { // the indicator: a capsule that stretches from dot to dot like a drop, its lead end quicker
+  { // the indicator: a capsule that stretches from dot to dot like a drop, its lead end quicker; a dot tapped goes there
     dot_a += (slide - dot_a) * ease(0.35f);
     dot_b += (slide - dot_b) * ease(0.14f);
-    float x0 = W / 2 - 3 * 14;
-    for (int k = 0; k < NP; k++) circle(x0 + k * 28, by + 22, 5, with_alpha(TEXT, (int)(60 * ba)));
+    const float gap = 34, x0 = W / 2 - gap * (NP - 1) / 2.0f;
+    for (int k = 0; k < NP; k++) circle(x0 + k * gap, mid, 6, with_alpha(TEXT, (int)(60 * ba)));
     float l = fminf(dot_a, dot_b), r = fmaxf(dot_a, dot_b);
-    rrect_round(x0 + l * 28 - 9, by + 15, (r - l) * 28 + 18, 14, 7, with_alpha(ACC, (int)(255 * ba)));
-    rrect_round(x0 + l * 28 - 7, by + 16, (r - l) * 28 + 14, 5, 2.5f, with_alpha(TEXT, (int)(50 * ba)));
+    rrect_round(x0 + l * gap - 11, mid - 8, (r - l) * gap + 22, 16, 8, with_alpha(ACC, (int)(255 * ba)));
+    rrect_round(x0 + l * gap - 9, mid - 7, (r - l) * gap + 18, 6, 3, with_alpha(TEXT, (int)(50 * ba)));
+    for (int k = 0; k < NP; k++) if (hit((int)(x0 + k * gap - gap / 2), by, (int)gap, 56) && k != page) { page = k; sfx(SFX_TICK); in.tap = 0; }
   }
   if (slide > 0.05f) { // back: a glass circle with an arrow, fading in after the first card
-    float ea = fminf(1, slide);
-    int held = in.touching && hypotf(in.down_x - 82, in.down_y - (by + 22)) < 28;
-    float r = held ? 20 : 23;
-    circle(82, by + 25, r, RGBA(0, 0, 0, (int)(40 * ea * ba)));
-    circle(82, by + 22, r, with_alpha(TEXT, (int)(46 * ea * ba)));
-    circle(82, by + 22, r - 1.5f, with_alpha(mix_col(SURF, ACC, 0.18f), (int)(220 * ea * ba)));
-    circle(82, by + 22 - r * 0.35f, r * 0.6f, with_alpha(TEXT, (int)(14 * ea * ba)));
-    icon_sc("chev_l", 82 - sinf(t * 5) * 1.5f, by + 22, 1, with_alpha(TEXT, (int)(255 * ea * ba)));
-    if (hypotf(in.tap_x - 82, in.tap_y - (by + 22)) < 30 && in.tap && page > 0) { page--; sfx(SFX_TICK); in.tap = 0; }
-  } else { // the first card: Skip, a small glass capsule
-    int sw = text_w(15, "Skip") + 46;
-    ob_glass(58, by + 4, sw, 36, 18, (int)(A * (1 - slide)));
-    text(76, by + 28, with_alpha(DIM, (int)(A * (1 - slide))), 15, "Skip");
-    icon_sc("chev_r", 58 + sw - 20, by + 22, 0.7f, with_alpha(DIM, (int)(A * (1 - slide))));
-    if (hit(58, by + 4, sw, 36)) done = 1;
+    float ea = fminf(1, slide), bxc = 88;
+    int held = in.touching && hypotf(in.down_x - bxc, in.down_y - mid) < 36;
+    float r = held ? 25 : 28;
+    circle(bxc, mid + 3, r, RGBA(0, 0, 0, (int)(40 * ea * ba)));
+    circle(bxc, mid, r, with_alpha(TEXT, (int)(46 * ea * ba)));
+    circle(bxc, mid, r - 1.5f, with_alpha(mix_col(SURF, ACC, 0.18f), (int)(220 * ea * ba)));
+    circle(bxc, mid - r * 0.35f, r * 0.6f, with_alpha(TEXT, (int)(14 * ea * ba)));
+    icon_sc("chev_l", bxc - sinf(t * 5) * 1.5f, mid, 1.2f, with_alpha(TEXT, (int)(255 * ea * ba)));
+    if (in.tap && hypotf(in.tap_x - bxc, in.tap_y - mid) < 42 && page > 0) { page--; sfx(SFX_TICK); in.tap = 0; }
+  } else { // the first card: Skip, a glass capsule
+    int sw = text_w(17, "Skip") + 60, sa = (int)(A * (1 - slide));
+    int held = in.touching && in.down_x >= 58 && in.down_x < 58 + sw && in.down_y >= by;
+    float pr = held ? 3 : 0;
+    ob_glass(58 + pr, by + pr / 2, sw - 2 * pr, 56 - pr, 28 - pr / 2, sa);
+    text(82, mid + 6, with_alpha(DIM, sa), 17, "Skip");
+    icon_sc("chev_r", 58 + sw - 24, mid, 0.85f, with_alpha(DIM, sa));
+    if (hit(58, by, sw, 56)) done = 1;
   }
   { // the button: the accent, breathing a glow; its words change as the last card comes, with an icon
     float last = fminf(1, fmaxf(0, slide - (NP - 2)));
     const char *btn = last > 0.5f ? "Get started" : "Next";
-    int bw0 = text_w(18, "Next") + 80, bw1 = text_w(18, "Get started") + 80;
+    int bw0 = text_w(19, "Next") + 96, bw1 = text_w(19, "Get started") + 96;
     float bw = bw0 + (bw1 - bw0) * ob_out(last);
-    int held = in.touching && !in.moved && in.down_x >= W - 60 - bw && in.down_y >= by && in.down_y < by + 46;
-    float s = held ? 0.95f : 1, bwh = bw * s, bh = 46 * s, bx = W - 60 - bw + (bw - bwh) / 2, byy = by + (46 - bh) / 2;
+    int held = in.touching && !in.moved && in.down_x >= W - 60 - bw && in.down_y >= by && in.down_y < by + 56;
+    float s = held ? 0.95f : 1, bwh = bw * s, bh = 56 * s, bx = W - 60 - bw + (bw - bwh) / 2, byy = by + (56 - bh) / 2;
     float glow = 0.5f + 0.5f * sinf(t * 3.2f);
     rrect_round(bx - 6, byy - 6, bwh + 12, bh + 12, bh / 2 + 6, with_alpha(ACC, (int)((30 + 40 * glow) * ba)));
     rrect_round(bx, byy + 3, bwh, bh, bh / 2, RGBA(0, 0, 0, (int)(60 * ba)));
@@ -6270,16 +6384,16 @@ static void draw_onboarding(void) {
     rrect_round(bx + 4, byy + 2, bwh - 8, bh * 0.42f, bh * 0.2f, RGBA(255, 255, 255, (int)(40 * ba))); // (its glass sheen)
     // (a glint running across now and then)
     float gl = fmodf(t * 0.45f, 1.6f);
-    if (gl < 1) rrect_round(bx + 10 + gl * (bwh - 40), byy + 3, 18, bh - 6, 9, RGBA(255, 255, 255, (int)(40 * sinf(gl * 3.14159f) * ba)));
+    if (gl < 1) rrect_round(bx + 10 + gl * (bwh - 40), byy + 3, 20, bh - 6, 10, RGBA(255, 255, 255, (int)(40 * sinf(gl * 3.14159f) * ba)));
     unsigned ink = RGBA(20, 12, 16, (int)(255 * ba));
-    text(bx + 26, byy + bh / 2 + 7, ink, 18, btn);
-    if (last > 0.5f) icon_sc("check", bx + bwh - 30, byy + bh / 2, 0.9f + 0.1f * glow, ink);
-    else icon_sc("chev_r", bx + bwh - 30 + sinf(t * 6) * 2.5f, byy + bh / 2, 1, ink);
+    text(bx + 30, byy + bh / 2 + 7, ink, 19, btn);
+    if (last > 0.5f) icon_sc("check", bx + bwh - 34, byy + bh / 2, 1.05f + 0.1f * glow, ink);
+    else icon_sc("chev_r", bx + bwh - 34 + sinf(t * 6) * 2.5f, byy + bh / 2, 1.2f, ink);
     if (page == NP - 1 && osel == 5 && cur == NP - 1) focus_ring(bx - 2, byy - 2, bwh + 4, bh + 4);
     static unsigned rip_at; static float rip_x;
     if (rip_at && frame_no - rip_at < 20) { float u = (frame_no - rip_at) / 20.0f;
       rrect_round(fmaxf(bx, rip_x - 80 * u), byy, fminf(bwh, 160 * u + 10), bh, bh / 2, RGBA(255, 255, 255, (int)(70 * (1 - u) * ba))); }
-    if (hit((int)(W - 60 - bw), by, (int)bw, 46)) { in.tap = 0; rip_at = frame_no; rip_x = in.tap_x; if (page == NP - 1) done = 1; else { page++; sfx(SFX_TICK); } }
+    if (hit((int)(W - 60 - bw), by, (int)bw, 56)) { in.tap = 0; rip_at = frame_no; rip_x = in.tap_x; if (page == NP - 1) done = 1; else { page++; sfx(SFX_TICK); } }
   }
   if (done && !leave_at) { sfx(SFX_DONE); leave_at = frame_no; }
   if (leave_at && frame_no - leave_at >= 22) { cfg.onboarded = 1; cfg_save(); }
@@ -7190,6 +7304,7 @@ int main(void) {
     if (frame_no % 3) vita2d_pool_malloc((frame_no % 3) * (POOL_SIZE / 3));
     vita2d_clear_screen();
     Input otag_keep = in; if (otag_open) { memset(&in, 0, sizeof in); in.now = otag_keep.now; } // (the window over a save: the screen under it gets no input)
+    int drawing = screen; // (the screen this frame draws: a new one fades in, below)
     switch (screen) {
       case S_PICK: if (!cfg.onboarded) draw_onboarding(); else draw_pick(); break;
       case S_LOCKED: draw_locked(); break;
@@ -7220,6 +7335,20 @@ int main(void) {
       case S_WEBVIEW: draw_webview(); break;
       case S_COVER: draw_cover_screen(); if (in.tap) { screen = cover_return; } break;
     }
+    { // (a screen come to: it fades up out of the background, quickly. Not between the bar's tabs (they
+      //  slide), nor to or from the cover, the calculator, the PIN, the full view or the reader (their own, or instant))
+      static int last = -1; static unsigned at;
+      if (drawing != last) {
+        int keep = screen, ta, tb;
+        screen = last; ta = tab_of_screen(); screen = drawing; tb = tab_of_screen(); screen = keep;
+        static const int OWN[] = {S_COVER, S_CALC, S_PIN, S_VIEWER, S_READER, S_UNLOCKING, S_LOCKED};
+        int skip = last < 0 || (ta >= 0 && tb >= 0 && ta != tb);
+        for (unsigned k = 0; k < sizeof OWN / sizeof *OWN; k++) skip |= drawing == OWN[k] || last == OWN[k];
+        if (!skip) at = frame_no ? frame_no : 1;
+        last = drawing;
+      }
+      if (at && frame_no - at < 12 && screen == drawing) { float u = (frame_no - at) / 12.0f; vita2d_draw_rectangle(0, 0, W, H, with_alpha(BG, (int)(230 * (1 - u) * (1 - u)))); }
+    }
     if (otag_open) { in = otag_keep; draw_otag(); } // (your tags for a save: over everything, its input its own)
     fav_pop_draw(); // (a favourite just added: its hearts)
     // the loading screen at start, fading into whatever is behind it once the vault is open
@@ -7247,7 +7376,14 @@ int main(void) {
     }
     batt_draw();
     if (frame_no < message_until && screen != S_COVER && screen != S_CALC) {
-      int w = text_w(16, message) + 44;
+      // (an icon at its front, from what it says: done, a problem, something going, a heart, the battery saver)
+      const char *mi = NULL;
+      if (strstr(message, "Battery saver")) mi = "eco";
+      else if (strstr(message, "Deleting") || strstr(message, "Moving")) mi = "hourglass";
+      else if (strstr(message, "can't") || strstr(message, "couldn't") || strstr(message, "isn't") || strstr(message, "ailed") || strstr(message, "Still no") || strstr(message, "No ") == message || strstr(message, "rror")) mi = "info";
+      else if (strstr(message, "Favourites") && !strstr(message, "out of")) mi = "heart_fill";
+      else if (strstr(message, "Saved") || strstr(message, "Deleted") || strstr(message, "Moved") || strstr(message, "ready") || strstr(message, "Unlocked") || strstr(message, "Done") || strstr(message, "done")) mi = "check";
+      int w = text_w(16, message) + 44 + (mi ? 28 : 0);
       int a = message_until - frame_no < 20 ? (message_until - frame_no) * 12 : 240;
       // (it rises in over a few frames, a glass pill, and fades as it goes)
       float in_t = fminf(1, (frame_no - (message_until - 150)) / 12.0f);
@@ -7262,7 +7398,8 @@ int main(void) {
       rrect_round(px + 1, py, pw - 2, ph, ph / 2, with_alpha(TEXT, a / 9));
       rrect_round(px + 2, py + 1, pw - 4, ph - 2, ph / 2 - 1, with_alpha(mix_col(SURF2, ACC, 0.2f), a * 235 / 255));
       rrect_round(px + 8, py + 2, pw - 16, ph * 0.37f, ph * 0.19f, with_alpha(TEXT, a / 16));
-      text_center(W / 2, (int)(py + ph / 2 + 6), with_alpha(TEXT, a), 16, message);
+      if (mi) { float ie = ob_back(fminf(1, (frame_no - (message_until - 150)) / 14.0f)); icon_sc(mi, px + 26, py + ph / 2, 0.8f * ie, with_alpha(mi[0] == 'i' ? ACC2 : ACC, a)); }
+      text_center(W / 2 + (mi ? 14 : 0), (int)(py + ph / 2 + 6), with_alpha(TEXT, a), 16, message);
     }
     ev_watch();
     sheet_cover_draw();
