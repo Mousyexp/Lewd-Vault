@@ -107,8 +107,7 @@ static GifPlay *gif_play_open(const uint8_t *bytes, size_t n) {
   if (w < 1 || h < 1 || w > 4096 || h > 4096) { LOG("gif: %dx%d, too big\n", w, h); return NULL; }
   // (gifdec's canvas and frame, and the copy here: about 7 bytes a pixel, with the file. A big one on
   //  a full heap is shown still rather than leaving nothing for the rest)
-  if (!heap_room((size_t)w * h * 8 + n + (8u << 20))) { LOG("gif: %dx%d, no room to animate
-", w, h); return NULL; }
+  if (!heap_room((size_t)w * h * 8 + n + (8u << 20))) { LOG("gif: %dx%d, no room to animate\n", w, h); return NULL; }
   GifPlay *g = calloc(1, sizeof *g);
   if (!g) return NULL;
   g->bytes = malloc(n);
