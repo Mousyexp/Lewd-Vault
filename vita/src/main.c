@@ -6461,7 +6461,26 @@ static int rear_of(int right);
 static const char *const REAR_SHORT[] = {"", "Both", "Scroll", "Swipe", "Volume", "Zoom", "Off"};
 static int set_slide; // (a row's slide as Settings opens)
 static float sb_snap = -1; // (the scroll bar let go: the section start it glides to)
+// Clearing the thumbnail cache: thousands of files, off the screen's thread (it was a freeze of seconds).
+// Each folder read again until a pass finds nothing (removing while reading can skip some).
+static volatile int cache_clearing;
+static void *cache_clear_main(void *arg) {
+  char (*dirs)[600] = arg;
+  for (int k = 0; k < 2; k++) {
+    for (int pass = 0; pass < 4; pass++) {
+      DIR *dd = opendir(dirs[k]);
+      if (!dd) break;
+      struct dirent *e; char p[900]; int n = 0;
+      while ((e = readdir(dd))) { if (e->d_name[0] == '.') continue; snprintf(p, sizeof p, "%s/%s", dirs[k], e->d_name); if (sceIoRemove(p) >= 0) n++; }
+      closedir(dd);
+      if (!n) break;
+    }
+  }
+  cache_clearing = 2; // (done: said on the screen's thread)
+  return NULL;
+}
 static void draw_settings(void) {
+  if (cache_clearing == 2) { cache_clearing = 0; say("Thumbnail cache cleared"); }
   if (!conv_loaded) conv_keys_load();
   char vconv[80];
   if (!cfg.conv) snprintf(vconv, sizeof vconv, "Off");
@@ -6877,15 +6896,13 @@ static void draw_settings(void) {
       case ST_ACCPIC: if (cross || d) { cfg.accpic = !cfg.accpic; if (!cfg.accpic) apply_theme(); cfg_save(); sfx_toggle(cfg.accpic); } break;
       case ST_CACHE:
         if (cross) {
-          DIR *dd = opendir(cache_dir);
-          struct dirent *e;
-          char p[900];
-          while (dd && (e = readdir(dd))) { if (e->d_name[0] == '.') continue; snprintf(p, sizeof p, "%s/%s", cache_dir, e->d_name); sceIoRemove(p); }
-          if (dd) closedir(dd);
-          dd = opendir(DATA "/cache/web"); // (and the Browser's previews)
-          while (dd && (e = readdir(dd))) { if (e->d_name[0] == '.') continue; snprintf(p, sizeof p, DATA "/cache/web/%s", e->d_name); sceIoRemove(p); }
-          if (dd) closedir(dd);
-          say("Thumbnail cache cleared");
+          if (cache_clearing) { sfx_nope(); say("Still clearing\u2026"); break; }
+          static char dirs[2][600];
+          snprintf(dirs[0], sizeof dirs[0], "%s", cache_dir); snprintf(dirs[1], sizeof dirs[1], DATA "/cache/web"); // (and the Browser's previews)
+          cache_clearing = 1;
+          pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 64 * 1024);
+          if (pthread_create(&t, &at, cache_clear_main, dirs) == 0) { pthread_detach(t); say("Clearing the thumbnail cache\u2026"); }
+          else { cache_clear_main(dirs); }
         }
         break;
       case ST_COVER: cfg.hide = !cfg.hide; sfx_toggle(cfg.hide); break;

@@ -54,6 +54,7 @@ static int webp(const uint8_t *d, size_t n, int max_w, int max_h, LvPixels *out)
     c.options.scaled_width = ow;
     c.options.scaled_height = oh;
   }
+  if (ow <= 0 || oh <= 0 || (long long)ow * oh > 24ll * 1000 * 1000) return -1; // (as for a JPEG: absurd sizes refused, not tried)
   // (a thumbnail doesn't need the finest filtering)
   if (ow * oh < 300 * 300) { c.options.bypass_filtering = 1; c.options.no_fancy_upsampling = 1; }
   c.output.colorspace = MODE_RGBA;

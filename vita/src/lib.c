@@ -1189,11 +1189,11 @@ static void batch_add_tag(const char *tag) {
   for (const char *p = tag; *p && n < 94; p++) clean[n++] = *p == ' ' ? '_' : *p;
   clean[n] = 0;
   if (!n) return;
+  LvSearch one;
+  lv_search_compile(clean, &one); // (once, not once an item: a thousand chosen were a thousand compiles)
   for (int i = 0; i < vault.n; i++) {
     if (!picked || !picked[i]) continue;
     const char *t = vault.items[i].tags;
-    LvSearch one;
-    lv_search_compile(clean, &one);
     if (lv_search_match(&one, &vault.items[i]) && strstr(t, clean)) continue; // (has it)
     char *nt = malloc(strlen(t) + n + 2);
     if (!nt) continue;
