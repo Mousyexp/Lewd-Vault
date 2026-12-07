@@ -62,6 +62,49 @@ static int nwdone;
 // (each step of a save written to the card as it happens, in every build: ux0:data/LWDV00001/save_trail.txt.
 //  After a crash its last line says how far the save got. Started afresh with each save)
 static int trail_frames;
+// (both trails written by a thread of their own: the drawing thread only queues the line. Written in
+//  place, each save's eight lines, each forced onto the card, and the frames after it, held the app up
+//  a moment every save; a short clip going round again did the same each time. A full queue drops a
+//  line, never waits.)
+#define TRQ_N 64
+static struct { char b[400]; short n; char video, fresh; } trq[TRQ_N];
+static int trq_n, trq_on;
+static pthread_mutex_t trq_mx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t trq_cv = PTHREAD_COND_INITIALIZER;
+static void trail_write(int video, int fresh, const char *b, int n) {
+  if (video) {
+    SceIoStat st;
+    int big = sceIoGetstat(DATA "/video_trail.txt", &st) >= 0 && st.st_size > 48 * 1024;
+    SceUID f = sceIoOpen(DATA "/video_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (big ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
+    if (f >= 0) { sceIoWrite(f, b, n); sceIoClose(f); }
+  } else {
+    SceUID f = sceIoOpen(DATA "/save_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (fresh ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
+    if (f >= 0) { sceIoWrite(f, b, n); sceIoSyncByFd(f, 0); sceIoClose(f); } // (on the card for sure, even if the Vita itself goes down)
+  }
+}
+static void *trq_main(void *a) {
+  (void)a;
+  pin_to_core(1);
+  static struct { char b[400]; short n; char video, fresh; } out[TRQ_N];
+  for (;;) {
+    pthread_mutex_lock(&trq_mx);
+    while (!trq_n) pthread_cond_wait(&trq_cv, &trq_mx);
+    int n = trq_n;
+    memcpy(out, trq, n * sizeof *trq);
+    trq_n = 0;
+    pthread_mutex_unlock(&trq_mx);
+    for (int k = 0; k < n; k++) trail_write(out[k].video, out[k].fresh, out[k].b, out[k].n);
+  }
+  return NULL;
+}
+static void trail_put(int video, int fresh, const char *b, int n) {
+  pthread_mutex_lock(&trq_mx);
+  if (!trq_on) { pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 32 * 1024); trq_on = pthread_create(&t, &at, trq_main, NULL) == 0 ? 1 : -1; }
+  if (trq_on != 1) { pthread_mutex_unlock(&trq_mx); trail_write(video, fresh, b, n); return; } // (no thread: as before)
+  if (trq_n < TRQ_N) { memcpy(trq[trq_n].b, b, n); trq[trq_n].n = (short)n; trq[trq_n].video = (char)video; trq[trq_n].fresh = (char)fresh; trq_n++; }
+  pthread_cond_signal(&trq_cv);
+  pthread_mutex_unlock(&trq_mx);
+}
 static void save_trail(int fresh, const char *fmt, ...) {
   char b[240];
   struct tm l; lv_local_tm(time(NULL), &l);
@@ -69,8 +112,7 @@ static void save_trail(int fresh, const char *fmt, ...) {
   va_list ap; va_start(ap, fmt); n += vsnprintf(b + n, sizeof b - n - 1, fmt, ap); va_end(ap);
   if (n > (int)sizeof b - 2) n = (int)sizeof b - 2;
   b[n++] = '\n';
-  SceUID f = sceIoOpen(DATA "/save_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (fresh ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
-  if (f >= 0) { sceIoWrite(f, b, n); sceIoSyncByFd(f, 0); sceIoClose(f); } // (on the card for sure, even if the Vita itself goes down)
+  trail_put(0, fresh, b, n);
 }
 
 // (each video fetched, written to the card as it happens: ux0:data/LWDV00001/video_trail.txt, kept short)
@@ -81,10 +123,7 @@ static void vid_trail(const char *fmt, ...) {
   va_list ap; va_start(ap, fmt); n += vsnprintf(b + n, sizeof b - n - 1, fmt, ap); va_end(ap);
   if (n > (int)sizeof b - 2) n = (int)sizeof b - 2;
   b[n++] = '\n';
-  SceIoStat st;
-  int big = sceIoGetstat(DATA "/video_trail.txt", &st) >= 0 && st.st_size > 48 * 1024;
-  SceUID f = sceIoOpen(DATA "/video_trail.txt", SCE_O_WRONLY | SCE_O_CREAT | (big ? SCE_O_TRUNC : SCE_O_APPEND), 0666);
-  if (f >= 0) { sceIoWrite(f, b, n); sceIoClose(f); }
+  trail_put(1, 0, b, n);
 }
 // A downloaded "video" that's really one: an MP4's boxes or a WebM's header at its start, and more
 // than a stub's size (a site that won't hand it over sends a page, or a tiny placeholder clip)
@@ -150,15 +189,10 @@ static void wlist_load(const char *path, WSearch *a, int cap, int *n) {
   }
   if (f) fclose(f);
 }
-static void wlist_save(const char *path, const WSearch *a, int n) {
-  char part[200];
-  snprintf(part, sizeof part, "%s.part", path);
-  FILE *f = fopen(part, "w");
-  if (!f) return;
-  for (int k = 0; k < n; k++) fprintf(f, "%d\t%s\n", a[k].site, a[k].q);
-  fclose(f);
-  sceIoRemove(path);
-  sceIoRename(part, path);
+static void wlist_save(const char *path, const WSearch *a, int n) { // (each search: written by the saver thread)
+  MemF f = {0};
+  for (int k = 0; k < n; k++) mf_printf(&f, "%d\t%s\n", a[k].site, a[k].q);
+  file_save(path, &f);
 }
 static void hidden_save(void) {
   FILE *f = fopen(DATA "/web_hidden.txt", "w");
@@ -1138,13 +1172,10 @@ static int wres_find(const char *key) {
   for (int k = 0; key[0] && k < nwres; k++) if (!strcmp(wres[k].key, key)) return k;
   return -1;
 }
-static void wres_write(void) {
-  FILE *f = fopen(DATA "/web_resume.tsv.part", "w");
-  if (!f) return;
-  for (int k = 0; k < nwres; k++) fprintf(f, "%d\t%s\n", wres[k].secs, wres[k].key);
-  fclose(f);
-  sceIoRemove(DATA "/web_resume.tsv");
-  sceIoRename(DATA "/web_resume.tsv.part", DATA "/web_resume.tsv");
+static void wres_write(void) { // (a video closed: written by the saver thread)
+  MemF f = {0};
+  for (int k = 0; k < nwres; k++) mf_printf(&f, "%d\t%s\n", wres[k].secs, wres[k].key);
+  file_save(DATA "/web_resume.tsv", &f);
 }
 // (the closing video's place: noted, or forgotten if it was at the start or the end)
 static void wres_note(const char *key, uint64_t pos, uint64_t dur) {
