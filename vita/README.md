@@ -377,8 +377,12 @@ the category, or a new one; stars and whether to keep the site's tags), then an 
 go back to their step, and Save (Save now on every step).
 
 **Scrolling never waits.** Cards whose picture isn't here yet show a loading ring; pictures are
-decoded on other cores and put on the GPU at most 3 ms a frame; while the grid is flung fast nothing
-new is asked for, and the next screenful is fetched in the direction it's going.
+decoded on other cores and put on the GPU at most 3 ms a frame; a flung grid asks at once for the cards
+where it will stop (the slowing is the same each frame, so that place is known as the fling starts)
+and none of the ones flown past, and otherwise the next screenful is fetched in the direction it's
+going. A card still loading is its picture's own colour once that picture has been seen (its
+thumbnail's average, kept by id in the vault's cache folder as `tints.txt`; never written for an
+Untraceable vault), and the picture fades up from it.
 
 **Memory, with a margin.** Never right up to a limit: the C heap is 128 MB (measured in use: a few MB,
 ~30 MB while a big picture is decoded) and a big decode that would take it past 95% is made at the
@@ -409,7 +413,10 @@ memory gets short (checked six times a second), every part not on screen gives i
 once (`janitor` and `release_hidden` in `src/main.c`), the Library's own thumbnails too: off screen for
 three frames or more, the GPU is done with their textures, so they're freed there and then. Before
 something big is made (a video's player, a picture at twice the screen) the room is made first
-(`make_room`), and a texture that finds no room gets the others let go and is tried once more. Their
+(`make_room`), and a texture that finds no room gets the others let go and is tried once more. If
+memory is still short with every other part let go, the part on screen drops what it keeps just in
+case (the full view's neighbours, the Browser's picture fetched ahead and the one behind, the spare
+video frames) and nothing is fetched ahead for ten seconds (`shed_here`, `lean`). Their
 lists stay, so coming back only fetches what's on screen. A debug build's `debug_lowmem.txt` in the
 data folder makes memory always short, to test it. Each
 worker closes its connection after 20 s with nothing to do (`wait_work`), Google Drive after each job,
@@ -435,7 +442,8 @@ The drawing thread has the first CPU core to itself (every worker is pinned to t
 clocks are at their highest (444 / 222 / 222 / 166 MHz), and the network starts on a thread of its
 own at launch. Anything that takes a while shows a loading circle. Nothing slow happens on the
 drawing thread: `index.csv` and `views.csv` are written by a writer
-thread (the drawing thread only makes the text), videos are opened and closed on a thread of their
+thread (for `index.csv` the drawing thread only takes a pointer to each row, the writer makes the
+text: the vault's strings never change or go while it's open), videos are opened and closed on a thread of their
 own, textures are freed three frames after they're let go instead of waiting for the GPU, and at
 most six thumbnails a frame become textures. Every picture is decoded to exactly the pixels it's
 shown at: a card's thumbnail to the card's size (covered and cropped, cached at that size), the full
@@ -451,6 +459,12 @@ thousands of small allocations; thumbnails decode on a worker thread at card siz
 as small JPEGs; circles and round corners are one textured quad each instead of 100-triangle fans; no
 per-frame work grows with the size of the vault; `web.c` is compiled inside `main.c` (one unit, so
 the compiler inlines across them); textures are only freed after the frame that may still draw them.
+
+**Light on the battery.** Nothing runs in the background that the app doesn't need: no logs, trails
+or watchers in the app (those are the test kit's). With nothing pressed, touched, moving or playing
+for two seconds, a frame is drawn every other beat (half the drawing), and every beat again the
+moment anything moves. On the battery at 15% or less that comes sooner and nothing is fetched
+ahead. A window opened again over the same screen reuses its blur.
 
 ## On a real Vita
 
@@ -528,6 +542,11 @@ Reports can be read from a PC on the same Wi-Fi: open the app's Wi-Fi transfer p
 that takes a POST) each report is also sent there as it's written; the address stays on the card,
 never in the repository. Signed in to Google Drive (Settings › Google Drive in the app), each report
 also goes up to **Lewd Vault (Vita) › Test reports** in your Drive.
+
+Freezes: a thread of the test kit's own watches the drawing thread, and each time it stops for more
+than half a second notes where (the last marked step), on which screen and for how long, in
+`ux0:data/LWDV00001/freezes.txt` (the last 30) and in the report, beside a table of the slowest steps
+by screen. The app itself has none of this.
 
 Crashes: where the app is (the test, its step, the screen) is kept in `testkit_marker.txt` as it
 goes, and the previous run's log is kept as `log-prev.txt`. A run that ended without saying it was put

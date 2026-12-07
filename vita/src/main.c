@@ -6782,7 +6782,7 @@ int main(void) {
       lv_net_reset();
       // (the vault's card looked at once: an SD2Vita can take a moment to come back after a sleep, or not
       //  come back; then it's said, before a change fails to be written unexplained)
-      if (loaded_vault) { SceIoStat st; if (sceIoGetstat(vault.root, &st) < 0) say("The vault's memory card isn't answering since the sleep: changes can't be saved until it's back"); }
+      if (loaded_vault) { SceIoStat st; if (sceIoGetstat(vault.root, &st) < 0) say("The memory card isn't answering after the sleep: changes can't be saved until it's back"); }
       if (vid) { stop_video(); say("Paused while the Vita slept"); }
       // (a Browser video streaming when it slept: its download's socket is gone, so it's fetched again
       //  from the start and played on from where it was (wv_drop notes the place, wres_arm takes it up))

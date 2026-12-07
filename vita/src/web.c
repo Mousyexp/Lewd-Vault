@@ -2224,19 +2224,9 @@ static void find_add(int k) {
 // ---------- your own video source: a site, its tags, a name ----------
 // (from the finder's Videos side: ←→ the site, ✕ on Tags or Name to type, then Add; it's a source
 //  like the others, with its rows, and □ in the switcher removes it)
-static int own_open, own_sel, own_site_i;
+static int own_open, own_sel;
 static char own_tags[64], own_title[48];
 static char own_addr[160]; static int own_kind; // (your own source: its address and how it answers)
-static int own_sites(int *out) {
-  int n = 0;
-  for (int s2 = 0; s2 < LV_NSITES && n < 64; s2++) {
-    const LvSite *st = &LV_SITES[s2];
-    int vid = st->kind == BK_KVS || st->kind == BK_XV || st->kind == BK_HWORLD || st->kind == BK_HCLOUD || st->kind == BK_HCITY || st->kind == BK_HOCEAN ||
-              ((st->kind == BK_DANBOORU || st->kind == BK_GELBOORU || st->kind == BK_MOEBOORU) && !st->hidden);
-    if (vid && st->base) out[n++] = s2;
-  }
-  return n;
-}
 static int vsrc_add_own(const char *site, const char *tags, const char *title);
 static unsigned own_at; // (when it opened: it rises in)
 static void own_window_open(void) { own_open = 1; own_at = frame_no; own_sel = 0; own_tags[0] = 0; own_title[0] = 0; own_addr[0] = 0; own_kind = 1; sfx(SFX_OPEN); }
@@ -3389,10 +3379,8 @@ static void draw_web(void) {
         text_center(W / 2, TOP + 160, TEXT, 20, "No results");
         text_center(W / 2, TOP + 186, DIM, 14, "Try other tags or ratings");
       } else text_center(W / 2, TOP + 150, DIM, 18, werr);
-      // (the site answered with an error: a button to ask again, and once by itself after 5 s)
+      // (the site answered with an error: a button to ask again)
       if (werr[0] && strstr(werr, "answered")) {
-        static unsigned err_at; static int auto_done, last_gen = -1;
-        if (last_gen != (int)wgen) { last_gen = (int)wgen; err_at = frame_no; auto_done = 0; }
         int bw = text_w(16, "Try again") + 64, bx = W / 2 - bw / 2, by = TOP + 176;
         rrect_round(bx, by, bw, 44, 22, ACC);
         icon("refresh", bx + 26, by + 22, RGBA(20, 12, 16, 255));
@@ -3520,7 +3508,6 @@ static int sw_on, sw_step, sw_catsel, sw_tagsel;
 static unsigned sw_open_at; // (when this save's steps were opened)
 static float sw_anim;
 #define SW_NSTEPS 5
-static const char *SW_STEPS[SW_NSTEPS] = {"Level", "Category", "Stars", "Your tags", "Overview"};
 // (the categories offered: the usual one first, Hentai and Softcore always, the vault's own, a name
 //  just typed, then + New; none twice)
 static const char *sw_list[80];

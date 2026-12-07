@@ -632,15 +632,6 @@ static void vb_play_list(int r, const LvPost *list, int n, int k, int more) {
   wv_show(k);
 }
 
-// The whole of a row (its category) as the Browser's grid, more coming as it scrolls
-static void vb_all(int r) {
-  if (r < 0 || r >= VB_ROWS || !vrows[r].n) return;
-  vb_play(r, 0);
-  if (screen == S_WEBVIEW) { wv_drop(); screen = S_WEB; wsel = 0; wscroll = 0; }
-  char m[80];
-  snprintf(m, sizeof m, "All of \u201c%s\u201d", VROWS[r].title);
-  say(m);
-}
 // (the video browser left: the previews waiting dropped, asked again when it's back)
 static void vb_drop_wants(void) {
   pthread_mutex_lock(&vbmx);
@@ -765,7 +756,8 @@ static void draw_vb_detail(void) {
   { int maxw = (int)px0 - 20; char l1[200]; const char *rest = NULL;
     if (text_w(26, tt) <= maxw) snprintf(l1, sizeof l1, "%s", tt);
     else { size_t cut = 0; for (size_t i = 0; tt[i]; i++) if (tt[i] == ' ') { char tr[200]; snprintf(tr, sizeof tr, "%.*s", (int)i, tt); if (text_w(26, tr) > maxw) break; cut = i; }
-           if (!cut) cut = strlen(tt); snprintf(l1, sizeof l1, "%.*s", (int)cut, tt); rest = tt[cut] ? tt + cut + 1 : NULL; }
+           if (!cut) cut = strlen(tt);
+           snprintf(l1, sizeof l1, "%.*s", (int)cut, tt); rest = tt[cut] ? tt + cut + 1 : NULL; }
     for (int o = 0; o < 2; o++) { text_fit(30 + o, 100, TEXT, 26, l1, maxw); if (rest) text_fit(30 + o, 132, TEXT, 26, rest, maxw); } }
   { char meta[160], len[24] = ""; int site = vsource_site(vb_src);
     if (p->duration > 0) { int d = p->duration; snprintf(len, sizeof len, d >= 3600 ? "%d:%02d:%02d" : "%d:%02d", d >= 3600 ? d / 3600 : d / 60, d >= 3600 ? d / 60 % 60 : d % 60, d % 60); }
