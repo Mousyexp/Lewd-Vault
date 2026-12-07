@@ -981,7 +981,7 @@ static void library_shrank(void) {
   big_ask.item = -1;
   for (int i = 0; i <= vault.n; i++) { tstate[i] = 0; slot_of[i] = -1; }
   for (int k = 0; k < SLOTS; k++) { slots[k].tex = NULL; slots[k].item = -1; slots[k].used = 0; }
-  big_pref_item = -1;
+  big_pref_item = -1; big_pref_bad = -1;
   pthread_mutex_unlock(&mx);
   // (the full view's pictures are kept by number, and the numbers after a deleted one moved down: a
   //  kept one would show for the item that took its place)

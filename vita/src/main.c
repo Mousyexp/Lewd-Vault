@@ -1488,6 +1488,8 @@ static int big_item = -1, big_gen, big_failed;
 // (the full view's pictures kept either side of the one shown: the one just left, and the next one,
 //  decoded ahead; going to either is instant, nothing loaded again)
 static vita2d_texture *bigc_tex[2]; static int bigc_item[2] = {-1, -1}; static int big_pref_item = -1, big_prefetching;
+static int big_pref_gen; // (the ask that fetches it ahead: its own, so a picture swapped in meanwhile doesn't lose it)
+static int big_pref_bad = -1; // (one fetched ahead that came back with nothing: not asked for again and again)
 static int bigc_near[2] = {-1, -1}; // (the pictures either side of the one shown: never pushed out for another)
 static void bigc_put(int item, vita2d_texture *t) {
   if (!t || item < 0) { release_tex(t); return; }
@@ -1539,9 +1541,9 @@ static void take_results(void) {
     }
     if (d->vgen != vgen || d->item >= vault.n) { free(d->px.rgba); continue; }
     if (d->big) {
-      if (d->gen == big_gen && d->item == big_pref_item) { // (the next one, fetched ahead: kept, not shown)
+      if (d->item == big_pref_item && d->gen == big_pref_gen) { // (the next one, fetched ahead: kept, not shown)
         big_pref_item = -1;
-        if (d->px.rgba) bigc_put(d->item, screen_upload(0, &d->px));
+        if (d->px.rgba) bigc_put(d->item, screen_upload(0, &d->px)); else big_pref_bad = d->item;
       } else if (d->gen == big_gen) {
         if (xfade_wanted && big_tex && big_item != d->item) { release_tex(fade_tex); fade_tex = big_tex; fade_at = frame_no; }
         else if (big_tex && big_item >= 0 && big_item != d->item) bigc_put(big_item, big_tex); // (the one before: kept)
@@ -1603,7 +1605,7 @@ static int slide_next_k(void);
 static int is_tall(const LvItem *it) { return it->width > 0 && it->height > it->width * 2.2f && strcmp(it->kind, "video"); }
 static void ask_big(int item) {
   // (the one being fetched ahead, wanted now: it's shown as it comes, not asked for again from the start)
-  if (!big_hi && !big_prefetching && item >= 0 && big_pref_item == item) {
+  if (!big_hi && !big_prefetching && item >= 0 && big_pref_item == item && big_pref_gen == big_gen) {
     pthread_mutex_lock(&mx); big_pref_item = -1; pthread_mutex_unlock(&mx);
     big_failed = 0;
     return;
@@ -1620,6 +1622,7 @@ static void ask_big(int item) {
   pthread_mutex_lock(&mx); // (the loader reads the ask under it: lost with the cache above, it raced)
   if (!big_prefetching) big_pref_item = -1; // (asked for to be shown: not one fetched ahead)
   big_gen++;
+  if (big_prefetching) big_pref_gen = big_gen;
   big_ask.item = item;
   big_ask.gen = big_gen;
   big_ask.max_w = big_hi ? 1920 : W; // (the screen's pixels; twice that only once zoomed in)
@@ -3395,7 +3398,7 @@ static void draw_library(void) {
     int want = -1;
     if (in.touching && !in.moved && frame_no - in.down_frame >= 2) { int k = lib_card_at(in.down_x, in.down_y); if (k >= 0 && k < nshown) want = shown[k]; }
     else if (!in.touching && sel >= 0 && sel < nshown && frame_no - lib_sel_at > 10 && fabsf(scroll_v) < 1) want = shown[sel];
-    if (want >= 0 && want != big_item && bigc_item[0] != want && bigc_item[1] != want && big_pref_item < 0 && !selecting) {
+    if (want >= 0 && want != big_item && want != big_pref_bad && bigc_item[0] != want && bigc_item[1] != want && big_pref_item < 0 && !selecting) {
       const LvItem *wi = &vault.items[want];
       if (!is_video(wi) && !is_gif(wi) && !is_tall(wi) && wi->path && !is_locked(want) && heap_room(8u << 20)) { big_pref_item = want; big_prefetching = 1; ask_big(want); big_prefetching = 0; }
     }
@@ -4414,8 +4417,7 @@ static void close_viewer(void) {
   //  announced as stopped whenever a picture is next opened)
   if (slideshow) { slideshow = 0; say(ss.on ? "Slideshow paused \u00b7 the session carries on" : "Slideshow ended"); }
   PT("close start");
-  save_edits_now();
-  PT("save_edits");
+  // (the edits made in it: written once things are still, as any (edits_at), not as it closes)
   account_time();
   stop_video();
   PT("stop_video");
@@ -4655,7 +4657,7 @@ static void draw_viewer(void) {
     if (nk >= 0 && big_item == shown[vk] && big_pref_item < 0 && !vid && (frame_no & 1) == 0) {
       int nx = shown[nk];
       const LvItem *ni = &vault.items[nx];
-      if (bigc_item[0] != nx && bigc_item[1] != nx && !is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
+      if (bigc_item[0] != nx && bigc_item[1] != nx && nx != big_pref_bad && !is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
         big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
       }
     }
@@ -4669,7 +4671,7 @@ static void draw_viewer(void) {
       if (j < 0 || j >= nshown) continue;
       int nx = shown[j];
       const LvItem *ni = &vault.items[nx];
-      if (bigc_item[0] == nx || bigc_item[1] == nx) continue;
+      if (bigc_item[0] == nx || bigc_item[1] == nx || nx == big_pref_bad) continue;
       if (!is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
         big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
       }
@@ -6365,6 +6367,11 @@ int main(void) {
 #endif
     PT0();
     read_input();
+    // (frames with nothing pressed, touched or still moving: the card writes wait for these, so the
+    //  text of a big index is never built while a finger or a scroll is moving)
+    static unsigned still_frames;
+    if (in.now || in.touching || fabsf(scroll_v) > 0.5f || fabsf(wscroll_v) > 0.5f) still_frames = 0; else still_frames++;
+    int still = still_frames > 20 && !fade_tex; // (nor while a slideshow fades)
     rear_apply(); // (the rear touchpad: what each half does)
     PT("read_input");
     if (frame_no < splash_until) { in.pressed = 0; in.tap = 0; in.touching = 0; } // (nothing happens under the loading screen)
@@ -6731,7 +6738,7 @@ int main(void) {
         screen = S_LOCKED;
       } else if (load_state == 2 || load_state == 3) finish_open();
     }
-    if (edits_at && frame_no - edits_at > 150 && lsheet == LS_NONE) save_edits_now();
+    if (edits_at && frame_no - edits_at > 150 && lsheet == LS_NONE && (still || frame_no - edits_at > 60 * 60)) save_edits_now();
     // the slideshow session's clock, and the sleep timer
     if (loaded_vault && show_tick(screen == S_VIEWER && slideshow)) {
       slideshow = 0;
@@ -6744,8 +6751,8 @@ int main(void) {
     // views reach the card now and then while looking (and always when leaving the full view)
     // (views.csv: every two minutes while it has changed, not every thirty seconds; and when the
     //  viewer closes, a vault is left or the app is put away)
-    if (loaded_vault && vault.views_dirty && ++idle_save > 60 * 120) { views_save_async(); idle_save = 0; }
-    if ((cfg_dirty_at && frame_no - cfg_dirty_at > 60) || (show_dirty_at && frame_no - show_dirty_at > 60)) flush_settings();
+    if (loaded_vault && vault.views_dirty && ++idle_save > 60 * 120 && (still || idle_save > 60 * 600)) { views_save_async(); idle_save = 0; }
+    if (((cfg_dirty_at && frame_no - cfg_dirty_at > 60) || (show_dirty_at && frame_no - show_dirty_at > 60)) && (still || frame_no - (cfg_dirty_at ? cfg_dirty_at : show_dirty_at) > 60 * 20)) flush_settings();
     if (saver_failed) { saver_failed = 0; sfx(SFX_ERROR); say("The changes couldn't be written to the card"); }
   }
   return 0;

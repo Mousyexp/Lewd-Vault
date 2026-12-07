@@ -192,8 +192,8 @@ static void draw_drive(void) {
       // everything written first, then nothing more until it's done
       save_edits_now();
       views_save_async();
+      resume_save(); // (queued too: on the card before the sync, below)
       saver_flush();
-      resume_save();
       sfx(SFX_START);
       drive_sync(vault.root, drive_folder_of_vault(), 1);
     } else if (go >= 0) {

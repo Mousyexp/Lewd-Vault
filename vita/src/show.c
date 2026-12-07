@@ -96,14 +96,19 @@ static void resume_save(void) {
     if (o >= cap - 2) { free(s); return; }
   }
   s[o++] = '}';
-  char p[700];
-  snprintf(p, sizeof p, "%s/_app", vault.root);
-  sceIoMkdir(p, 0777);
-  snprintf(p, sizeof p, "%s/_app/kv", vault.root);
-  sceIoMkdir(p, 0777);
-  resume_path(p, sizeof p);
-  if (lv_write_all(p, lv_key(&vault), s, o) == 0) resume_dirty = 0;
-  free(s);
+  s[o] = 0;
+  static char made_for[512]; // (its folders made once a vault, not each time)
+  if (strcmp(made_for, vault.root)) {
+    char p[700];
+    snprintf(p, sizeof p, "%s/_app", vault.root);
+    sceIoMkdir(p, 0777);
+    snprintf(p, sizeof p, "%s/_app/kv", vault.root);
+    sceIoMkdir(p, 0777);
+    snprintf(made_for, sizeof made_for, "%s", vault.root);
+  }
+  // (written by the saving thread: closing the full view doesn't wait for the card)
+  save_async("_app/kv/resume.json", s);
+  resume_dirty = 0;
 }
 
 // ---------- the session ----------
