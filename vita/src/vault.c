@@ -1140,17 +1140,23 @@ int lv_vault_remove(LvVault *v, const unsigned char *drop, char **trash) {
   if (trash) *trash = b.s; else free(b.s);
   return gone;
 }
+volatile int lv_trash_left, lv_trash_good;
 void lv_trash_lines(const char *root, char *lines) {
   if (!lines) return;
-  int for_good = lines[0] == '1';
+  int for_good = lines[0] == '1', n = 0;
+  for (char *q = strchr(lines, '\n'); q && q[1]; q = strchr(q + 1, '\n')) n++;
+  lv_trash_good = for_good;
+  lv_trash_left = n;
   char *p = strchr(lines, '\n');
   while (p && *++p) {
     char *e = strchr(p, '\n');
     if (e) *e = 0;
     trash_in(root, p, for_good);
+    if (lv_trash_left > 0) lv_trash_left--;
     if (!e) break;
     p = e;
   }
+  lv_trash_left = 0;
 }
 
 int lv_vault_delete(LvVault *v, int i, int save) {

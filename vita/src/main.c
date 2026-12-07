@@ -507,10 +507,11 @@ static unsigned frame_no;
 // below), nothing is fetched ahead and the screen shown keeps only what it draws.
 static unsigned lean_until;
 static int lean(void) { return (int)(lean_until - frame_no) > 0; }
+static int batt_low; // (on the battery, 15% or less: nothing fetched ahead, and idle frames come sooner)
 // Whether a picture may be fetched ahead (one that may never be looked at): not while lean, and only
 // with room to spare in the heap and in video memory (where it's kept, up to twice the screen).
 static int ahead_ok(void) {
-  if (lean() || !heap_room(8u << 20)) return 0;
+  if (lean() || batt_low || !heap_room(8u << 20)) return 0;
   int fu = 0, fc = 0;
   return mem_free(&fu, &fc) != 0 || (size_t)fc >= RESERVE_CDRAM + (16u << 20) || (size_t)fu >= RESERVE_USER + (24u << 20);
 }
@@ -519,6 +520,7 @@ static int ahead_ok(void) {
 // would, never a stutter backwards or a slowed animation.
 static float ft = 1;
 static float frame_len_ms = 16.667f; // (the last frame's length, uncapped)
+static int idle_beat; // (the last frame waited a beat more on purpose: idle; not a slow frame)
 static uint64_t frame_t0; // (when this frame's work began)
 // Whether this frame has done enough: pictures that came in wait for the next one, so a batch of
 // them never makes one frame late (the first each frame always goes in: they keep coming)
@@ -1490,6 +1492,13 @@ static void blur_snap(void) {
   vita2d_wait_rendering_done();
   const uint32_t *fb = vita2d_get_current_fb();
   if (!fb) return;
+  // (the same screen as the last blur, as when a menu is opened again or Filter follows Sort: that
+  //  blur, as it is; 256 pixels looked at to know)
+  static uint32_t blur_fp;
+  uint32_t fp = 2166136261u;
+  for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { fp ^= fb[(size_t)(y * 34 + 17) * FB_STRIDE + x * 60 + 30]; fp *= 16777619u; }
+  if (blur_tex && fp == blur_fp) return;
+  blur_fp = fp;
   if (!blur_tex) {
     blur_tex = tex_new(BLUR_W, BLUR_H);
     if (!blur_tex) return;
@@ -6694,7 +6703,7 @@ int main(void) {
       uint64_t t = sceKernelGetProcessTimeWide();
       float f = last ? (t - last) / 16666.7f : 1;
       ft = f < 0.75f ? 1 : f > 4 ? 4 : f; // (a long pause, a suspend: as one slow frame, not a jump)
-      frame_len_ms = last ? (t - last) / 1000.0f : 16.667f; // (as it was: the test kit's measures)
+      frame_len_ms = last ? (t - last) / 1000.0f - (idle_beat ? 16.667f : 0) : 16.667f; // (as it was: the test kit's measures)
       if (ft < 1.15f) ft = 1; // (60 fps, give or take: exactly the same as before)
       last = t;
       frame_t0 = t;
@@ -6771,6 +6780,9 @@ int main(void) {
     if (woke) {
       woke = 0;
       lv_net_reset();
+      // (the vault's card looked at once: an SD2Vita can take a moment to come back after a sleep, or not
+      //  come back; then it's said, before a change fails to be written unexplained)
+      if (loaded_vault) { SceIoStat st; if (sceIoGetstat(vault.root, &st) < 0) say("The vault's memory card isn't answering since the sleep: changes can't be saved until it's back"); }
       if (vid) { stop_video(); say("Paused while the Vita slept"); }
       // (a Browser video streaming when it slept: its download's socket is gone, so it's fetched again
       //  from the start and played on from where it was (wv_drop notes the place, wres_arm takes it up))
@@ -6984,6 +6996,19 @@ int main(void) {
       if (screen != S_LOCKED || frame_no < splash_until) draw_splash(screen == S_LOCKED ? "Untraceable vault" : "Opening the vault\u2026", a);
     }
     if (screen == S_PIN) pin_was_shown = 1;
+    { // (a big delete's files going, on the writer thread: how many are left, in the message pill, kept up)
+      static int trash_shown;
+      int left = lv_trash_left;
+      if (left > 20 && (trash_shown || frame_no >= message_until)) {
+        snprintf(message, sizeof message, lv_trash_good ? "Deleting the files \u00b7 %d left" : "Moving the files to the trash \u00b7 %d left", left);
+        if (!trash_shown) { trash_shown = 1; message_until = frame_no + 150; }
+        else if (message_until < frame_no + 120) message_until = frame_no + 120;
+      } else if (trash_shown && left <= 20) {
+        trash_shown = 0;
+        snprintf(message, sizeof message, "%s", lv_trash_good ? "Deleted" : "Moved to the trash");
+        message_until = frame_no + 60;
+      }
+    }
     if (frame_no < message_until && screen != S_COVER && screen != S_CALC) {
       int w = text_w(16, message) + 44;
       int a = message_until - frame_no < 20 ? (message_until - frame_no) * 12 : 240;
@@ -7063,6 +7088,16 @@ int main(void) {
     scr_stamp(big_tex); scr_stamp(fade_tex); scr_stamp(wv_tex); // (drawn, or may have been: not written over for two frames)
     vita2d_end_drawing();
     vita2d_common_dialog_update();
+    // (idle: nothing pressed, touched or moving for two seconds (a fling's slow end long over), and nothing playing: a frame
+    //  every other beat, half the drawing and half the power; on a low battery, after under a second.
+    //  The moment anything is touched or pressed it's every beat again)
+    {
+      if (frame_no % 600 == 1) { int pc = scePowerGetBatteryLifePercent(); batt_low = pc >= 0 && pc <= 15 && !scePowerIsBatteryCharging(); }
+      int playing = vid || wv_vid || wv_gif || slideshow || fade_tex || drive.state == DRV_SYNCING || ime_open
+                    || fabsf(in.lx) > 0.1f || fabsf(in.ly) > 0.1f || fabsf(in.rx) > 0.1f || in.back_on; // (a stick held, or the rear pad: moving)
+      idle_beat = !playing && still_frames > (batt_low ? 45u : 120u);
+      if (idle_beat) sceDisplayWaitVblankStartCB();
+    }
     sceDisplayWaitVblankStartCB(); // (the frame's wait, letting callbacks run: vita2d's own is off)
     lv_video_vsync_us = (int64_t)sceKernelGetProcessTimeWide(); // (the video's frames timed by this beat)
     vita2d_swap_buffers();
