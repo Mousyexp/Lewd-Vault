@@ -36,6 +36,7 @@ static volatile int list_cancel;
 static volatile int prev_cancel[2]; static int prev_ids;
 // (the full view's next picture, fetched ahead while it's looked at: its bytes, kept until it's shown)
 static uint8_t *pf_raw; static size_t pf_n; static int pf_post = -1, pf_gen, pf_want = -1, pf_busy = -1;
+static uint8_t *pb_raw; static size_t pb_n; static int pb_post = -1, pb_gen; // (the one just left: swiping back is at once, not fetched again)
 static volatile int pf_cancel; // (each preview thread's: a new search drops the one it's fetching) // (a new search: the page still being fetched for the old one is dropped at once)
 static int wpage, wend, wloading, list_want;
 static char werr[160];
@@ -706,7 +707,9 @@ static void write_save(const LvPost *post, WDone *d, int vgen_asked, const char 
   }
   const char *why = NULL;
   save_trail(0, "worker: writing %s (%u bytes) to '%s'", d->name, (unsigned)d->an, d->cat);
+  pthread_mutex_lock(&ixmx);
   int r = lv_vault_add_files(&vault, &nw, d->a, d->an, d->ext, d->b, d->bn, d->tw, d->th, &d->added, &why);
+  pthread_mutex_unlock(&ixmx);
   save_trail(0, "worker: written r=%d uid %s", r, r == 0 ? d->added.uid : "-");
   pthread_mutex_unlock(&vmx);
   if (r != 0) { snprintf(d->err, sizeof d->err, "%s", why ? why : "It couldn't be saved"); return; }
@@ -932,6 +935,7 @@ static void *sample_main(void *arg) {
         // (fetched ahead already: its bytes, at once)
         pthread_mutex_lock(&wmx);
         if (pf_raw && pf_post == p && pf_gen == gen) { b = pf_raw; n = pf_n; pf_raw = NULL; pf_post = -1; st = 200; }
+        else if (pb_raw && pb_post == p && pb_gen == gen) { b = pb_raw; n = pb_n; pb_raw = NULL; pb_post = -1; st = 200; }
         else st = -1;
         pthread_mutex_unlock(&wmx);
         if (st != 200) st = lv_http_get(h, post.sample, &b, &n, 32u * 1024 * 1024, cancelp, &big_progress, &err);
@@ -1023,6 +1027,7 @@ static void web_search(void) {
   list_cancel = 1;
   prev_cancel[0] = prev_cancel[1] = 1; // (the previews being fetched for the old search: dropped)
   free(pf_raw); pf_raw = NULL; pf_post = -1; pf_want = -1; pf_cancel = 1; // (and a picture fetched ahead)
+  free(pb_raw); pb_raw = NULL; pb_post = -1; // (and the one kept behind)
   int keep = 0;
   for (int k = 0; k < nwdone; k++) {
     if (wdone[k].kind == WD_SAVE) {
@@ -1197,6 +1202,13 @@ static void wv_drop(void) {
   release_tex(wv_tex);
   wv_tex = NULL;
   wv_tex_post = -1;
+  // (a picture's bytes: kept as the one behind, if memory allows, for a swipe back)
+  if (wv_raw && wv_raw_post >= 0 && wv_raw_post < nposts && !lv_post_is_video(&posts[wv_raw_post]) && heap_room(wv_rawn + (48u << 20))) {
+    pthread_mutex_lock(&wmx);
+    free(pb_raw); pb_raw = wv_raw; pb_n = wv_rawn; pb_post = wv_raw_post; pb_gen = wgen;
+    pthread_mutex_unlock(&wmx);
+    wv_raw = NULL;
+  }
   free(wv_raw);
   wv_raw = NULL;
   wv_rawn = 0;
@@ -3835,7 +3847,9 @@ static void *conv_main(void *arg) {
   saver_flush();
   pthread_mutex_lock(&vmx);
   const char *why = NULL;
+  pthread_mutex_lock(&ixmx);
   int ok = loaded_vault && vgen == j->vgen && lv_vault_add_files(&vault, &nw, NULL, n, "mp4", thumb, tn, tw, th, &c.added, &why) == 0;
+  pthread_mutex_unlock(&ixmx);
   pthread_mutex_unlock(&vmx);
   free(thumb);
   remove(path);

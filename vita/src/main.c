@@ -1452,6 +1452,7 @@ static void bigc_put(int item, vita2d_texture *t) {
   if (s < 0) { // (both full: the one that isn't next to the picture shown goes; the older one if both are)
     int n0 = bigc_item[0] == bigc_near[0] || bigc_item[0] == bigc_near[1];
     int n1 = bigc_item[1] == bigc_near[0] || bigc_item[1] == bigc_near[1];
+    if (n0 && n1 && item != bigc_near[0] && item != bigc_near[1]) { release_tex(t); return; }
     s = (n0 && !n1) ? 1 : 0;
   }
   if (bigc_tex[s] && bigc_tex[s] != t) release_tex(bigc_tex[s]);
@@ -1554,6 +1555,12 @@ static void ask_thumbs(const int *items, int n) {
 static int big_hi, big_hi_item = -1;
 static int is_tall(const LvItem *it) { return it->width > 0 && it->height > it->width * 2.2f && strcmp(it->kind, "video"); }
 static void ask_big(int item) {
+  // (the one being fetched ahead, wanted now: it's shown as it comes, not asked for again from the start)
+  if (!big_hi && !big_prefetching && item >= 0 && big_pref_item == item) {
+    pthread_mutex_lock(&mx); big_pref_item = -1; pthread_mutex_unlock(&mx);
+    big_failed = 0;
+    return;
+  }
   // (kept already: swapped in at once, the one shown kept in its place)
   if (!big_hi && big_pref_item != item) for (int c = 0; c < 2; c++) if (bigc_item[c] == item && bigc_tex[c]) {
     vita2d_texture *t = bigc_tex[c]; bigc_tex[c] = NULL; bigc_item[c] = -1;
@@ -1889,6 +1896,7 @@ static SaveJob sjobs[4];
 static int nsjobs;
 static volatile int saver_busy, saver_failed;
 static pthread_mutex_t smx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t ixmx = PTHREAD_MUTEX_INITIALIZER; // (index.csv on the card: written whole, or a row added)
 static pthread_cond_t scv = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t scv_done = PTHREAD_COND_INITIALIZER; // (the saver: a job finished, room or all written)
 static int saver_started;
@@ -1905,7 +1913,12 @@ static void *saver_main(void *arg) {
     lv_backup_today_root(j.root);
     char p[600];
     snprintf(p, sizeof p, "%s/%s", j.root, j.name);
+    // (index.csv: never at the same moment as a save's row going on its end; counted, so that row,
+    //  written over here by this older copy, is noticed and written again)
+    int ix = !strcmp(j.name, "index.csv");
+    if (ix) pthread_mutex_lock(&ixmx);
     if (lv_write_all(p, j.has_key ? j.key : NULL, j.data, j.n) != 0) saver_failed = 1;
+    if (ix) { lv_index_writes++; pthread_mutex_unlock(&ixmx); }
     free(j.data);
     memset(j.key, 0, sizeof j.key);
     pthread_mutex_lock(&smx);
@@ -5771,6 +5784,7 @@ static void library_grew(int before) {
   // (filtered and sorted again once at the next frame, not for each item: a chapter or a Wi-Fi
   //  batch adds dozens in a row)
   refilter_wanted = 1;
+  if (vault.index_dirty && !edits_at) edited_plain(); // (index.csv was written over its new rows meanwhile: again, soon)
   if (vault.n > before) { lib_pop_item = vault.n - 1; lib_pop_at = 0; } // (the newest: a bounce when it's next seen in the grid)
 }
 
@@ -6094,6 +6108,8 @@ static int release_hidden(const char *why, int at_once) {
     n++;
     LOG("released %s (%s)\n", A_NAME[k], why);
   }
+  // (and the video frames kept for the next video, ~30 MB of video memory, when no video has them)
+  { int fu = 0, fc = 0; if (mem_free(&fu, &fc) == 0 && (size_t)fc < RESERVE_CDRAM + (32u << 20) && lv_video_pool_trim()) { n++; LOG("released the video frames (%s)\n", why); } }
   if (n && at_once) free_due();
 #ifdef LV_TESTKIT
   tk_released += n;
@@ -6317,7 +6333,7 @@ int main(void) {
       if (vid && !lv_video_paused(vid)) lv_video_pause(vid, 1);
       if (wv_vid && !lv_video_paused(wv_vid)) lv_video_pause(wv_vid, 1);
       slideshow = 0;
-      if (loaded_vault) { save_edits_now(); views_save_async(); resume_save(); }
+      if (loaded_vault) { save_edits_now(); views_save_async(); resume_save(); saver_flush(); } // (on the card before the app can be closed from the LiveArea: queued wasn't enough)
       flush_settings();
       plain_wipe_ask(); plain_wipe_try();
     }

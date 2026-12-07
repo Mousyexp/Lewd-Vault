@@ -146,7 +146,9 @@ static void wf_upload(int c, const char *query, long long len, const char *alrea
   saver_flush(); // (a rewrite of index.csv waiting to be written goes first: this appends to it)
   pthread_mutex_lock(&vmx);
   const char *why = NULL;
+  pthread_mutex_lock(&ixmx);
   int r = loaded_vault ? lv_vault_add_files(&vault, &nw, NULL, (size_t)len, e2, thumb, tn, tw, th, &d.added, &why) : -1;
+  pthread_mutex_unlock(&ixmx);
   d.vgen = vgen;
   pthread_mutex_unlock(&vmx);
   free(thumb);
@@ -238,6 +240,7 @@ static void wf_serve(int c) {
   else wf_text(c, 404, "Nothing here");
 }
 
+static volatile int wf_client = -1; // (the connection being served, if any)
 static void *wf_main(void *arg) {
   pin_to_core(2); // (off the drawing thread's core)
   (void)arg;
@@ -268,7 +271,9 @@ static void *wf_main(void *arg) {
     if (c < 0) continue;
     struct timeval to = {20, 0};
     setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &to, sizeof to);
-    wf_serve(c);
+    wf_client = c;
+    if (wf_run) wf_serve(c);
+    wf_client = -1;
     close(c);
   }
   close(s);
@@ -294,6 +299,9 @@ static void wf_start(void) {
 }
 static void wf_stop(void) {
   wf_run = 0;
+  // (a transfer stalled mid-file: its connection cut, so leaving doesn't wait out its 20 s)
+  int c = wf_client;
+  if (c >= 0) shutdown(c, SHUT_RDWR);
   if (wf_started) { pthread_join(wf_thread, NULL); wf_started = 0; }
 }
 // (on the drawing thread: what came in, into the loaded vault)

@@ -467,7 +467,7 @@ static void *msave_main(void *arg) {
     if (loaded_vault && vgen == j->vgen) {
       long long room = free_room(vault.root);
       if (room >= 0 && room < (long long)n + 4 * 1024 * 1024) why = "Not enough room on the memory card";
-      else r = lv_vault_add_files(&vault, &nw, b, n, ext, th, tn, tw, tht, &d.added, &why);
+      else { pthread_mutex_lock(&ixmx); r = lv_vault_add_files(&vault, &nw, b, n, ext, th, tn, tw, tht, &d.added, &why); pthread_mutex_unlock(&ixmx); }
     } else why = "Another vault was opened";
     pthread_mutex_unlock(&vmx);
     free(b); free(th);

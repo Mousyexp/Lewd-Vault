@@ -950,6 +950,7 @@ int lv_vault_add_files(LvVault *v, const LvNew *n, const uint8_t *data, size_t l
   int ok = lv_append(ip, lv_key(v), row.s, row.n) == 0;
   free(row.s);
   if (!ok) { remove(path); msg = "index.csv could not be written"; *why = msg; return -1; }
+  out->ixw = lv_index_writes;
   save_next_uid(v, next + 1);
   snprintf(out->uid, sizeof out->uid, "%s", uid);
   snprintf(out->name, sizeof out->name, "%s", name);
@@ -967,6 +968,7 @@ int lv_vault_add_memory(LvVault *v, const LvNew *n, const LvAdded *a) {
   const char *orig = n->name ? n->name : "", *cat = n->category ? n->category : "", *kind = n->kind ? n->kind : "image";
   const char *added = n->added ? n->added : "", *coll = n->collection ? n->collection : "", *tags = n->tags ? n->tags : "", *src = n->source ? n->source : "";
   const char *tsize = a->tsize;
+  if (a->ixw != lv_index_writes) v->index_dirty = 1; // (written whole since its row went in: again, with it)
   snprintf(id, sizeof id, "item-%s", uid);
   char kind_letter = !strcmp(kind, "video") ? 'v' : !strcmp(kind, "gif") ? 'g' : 'i';
   LvItem *items = realloc(v->items, (v->n + 1) * sizeof *items);
@@ -1080,6 +1082,7 @@ char *lv_index_csv(const LvVault *v) {
   return t;
 }
 
+volatile unsigned lv_index_writes;
 int lv_vault_save_index(LvVault *v) {
   if (!v->index_dirty) return 0;
   if (!v->nhead) return -1; // (never write a file without its columns)
@@ -1090,6 +1093,7 @@ int lv_vault_save_index(LvVault *v) {
   snprintf(p, sizeof p, "%s/index.csv", v->root);
   int r = lv_write_all(p, lv_key(v), t, strlen(t));
   free(t);
+  lv_index_writes++;
   if (r == 0) v->index_dirty = 0;
   return r;
 }

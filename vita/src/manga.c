@@ -415,6 +415,7 @@ static void inner_text(const char *p, char *out, size_t cap) {
 // the path of an address on the source's site (its own site's prefix taken off), or NULL
 static const char *site_path(int src, const char *href) {
   const char *b = LV_MSRC[src].base;
+  if (!b || !href) return NULL;
   size_t bl = strlen(b);
   if (!strncmp(href, b, bl)) return href + bl;
   if (!strncmp(href, "https://www.", 12) && !strncmp(href + 12, b + 8, bl - 8)) return href + 12 + bl - 8;
@@ -503,6 +504,7 @@ static int weak_title(const char *t) {
   return isdigit((unsigned char)t[0]) && strspn(t, "0123456789 .,") == strlen(t);
 }
 int lv_ms_parse_list(int src, const char *html, LvBook *out, int cap) {
+  if (src < 0 || src >= MS_N || !html || !LV_MSRC[src].base || !LV_MSRC[src].item) return 0; // (a source read from its HTML only)
   int got = 0;
   if (src == MS_JUSTMANGA && !strncmp(html, "{\"results\"", 10)) { // (JustManga's search: JSON)
     for (const char *p = strstr(html, "{\"id\":\""); p && got < cap; p = strstr(p + 7, "{\"id\":\"")) {
@@ -664,6 +666,7 @@ static int cmp_ch(const void *a, const void *b) {
   return x < y ? -1 : x > y;
 }
 int lv_ms_parse_chapters(int src, const char *html, const char *book, LvChapter *out, int cap) {
+  if (src < 0 || src >= MS_N || !html || !LV_MSRC[src].base || !LV_MSRC[src].item) return 0; // (a source read from its HTML only)
   char tags[3000];
   page_tags(html, tags, sizeof tags);
   if (lv_manga_never(tags)) return -2;
@@ -716,6 +719,7 @@ static int path_in(const char *a, const char *list) {
 }
 int lv_ms_parse_pages(int src, const char *html, char ***urls) {
   *urls = NULL;
+  if (src < 0 || src >= MS_N || !html || !LV_MSRC[src].base || !LV_MSRC[src].item) return 0;
   const LvMSrc *s = &LV_MSRC[src];
   char tags[3000];
   page_tags(html, tags, sizeof tags);

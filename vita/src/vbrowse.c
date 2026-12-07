@@ -323,7 +323,7 @@ static void *vb_main(void *arg) {
           pthread_mutex_unlock(&vbmx);
           if (gen != vb_gen || shown_n >= VB_PER) { for (int k = pos; k < count; k++) { LvPost *q = &got[k]; free(q->preview); free(q->sample); free(q->file); free(q->page); free(q->source); free(q->tags); } break; }
           LvPost *part = malloc(m * sizeof *part);
-          if (!part) continue;
+          if (!part) { for (int k = pos; k < pos + m; k++) { LvPost *q = &got[k]; free(q->preview); free(q->sample); free(q->file); free(q->page); free(q->source); free(q->tags); } continue; }
           memcpy(part, got + pos, m * sizeof *part);
           int ok = check_items2(h, h2, &sc, part, m, &vb_gen, gen), kept = 0;
           LOG("vb row %d: checked %d of %d\n", job, ok, m);

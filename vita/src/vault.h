@@ -92,7 +92,10 @@ typedef struct {
 } LvNew;
 // The same in two steps, for a thread that does the slow part: the files and the row (reads the
 // loaded items only for the next number), then the loaded vault (on the thread that draws it).
-typedef struct { char uid[16], name[400], path[1300], thumb[128], tsize[32]; } LvAdded;
+typedef struct { char uid[16], name[400], path[1300], thumb[128], tsize[32]; unsigned ixw; } LvAdded;
+// (index.csv written whole, counted: a row appended by a save and then written over by an older copy is
+//  noticed, and the index written again with it)
+extern volatile unsigned lv_index_writes;
 int lv_vault_add_files(LvVault *v, const LvNew *n, const uint8_t *data, size_t len, const char *ext,
                        const uint8_t *thumb, size_t tlen, int tw, int th, LvAdded *out, const char **why);
 int lv_vault_add_memory(LvVault *v, const LvNew *n, const LvAdded *a);

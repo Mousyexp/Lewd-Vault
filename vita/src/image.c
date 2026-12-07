@@ -82,8 +82,9 @@ static int jpeg(const uint8_t *d, size_t n, int max_w, int max_h, LvPixels *out)
   int dw = w, dh = h;
   for (int k = 0; k < nf; k++) {
     int sw = TJSCALED(w, sf[k]), sh = TJSCALED(h, sf[k]);
-    if (sw >= ow && sh >= oh && sw * sh < dw * dh) { dw = sw; dh = sh; }
+    if (sw >= ow && sh >= oh && (long long)sw * sh < (long long)dw * dh) { dw = sw; dh = sh; }
   }
+  if ((long long)dw * dh > 24ll * 1000 * 1000) { tjDestroy(t); return -1; } // (absurd even at 1/8: refused, not tried)
   uint8_t *buf = malloc((size_t)dw * dh * 4);
   if (!buf || tjDecompress2(t, d, (unsigned long)n, buf, dw, 0, dh, TJPF_RGBA, TJFLAG_FASTDCT) != 0) {
     free(buf); tjDestroy(t); return -1;

@@ -579,6 +579,14 @@ static int avc_pool_take(LvVideo *v) {
   v->avc_pooled = 1;
   return 1;
 }
+// (memory short and no player using them: the kept frames let go; the next video makes them again)
+int lv_video_pool_trim(void) {
+  if (__sync_lock_test_and_set(&avc_pool_busy, 1)) return 0;
+  int n = 0;
+  for (int k = 0; k < AVC_N; k++) if (avc_pool[k]) { lv_video_release_texture(avc_pool[k]); avc_pool[k] = NULL; n++; }
+  __sync_lock_release(&avc_pool_busy);
+  return n > 0;
+}
 static int avc_open(LvVideo *v, AVCodecParameters *cp) {
   // (720p at most: 1280 x 720 either way round. Bigger ones aren't offered by the Browser any more; a
   //  Library file that big goes to the system player)

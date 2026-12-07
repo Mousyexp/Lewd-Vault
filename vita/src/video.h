@@ -37,6 +37,7 @@ void lv_video_close(LvVideo *v);
 int lv_video_lagging(LvVideo *v);
 int lv_video_queued(const LvVideo *v);
 int lv_video_queue_cap(void);
+int lv_video_pool_trim(void); // (the frames kept between videos let go, when none is playing: 1 if any were)
 // How the player lets go of its textures: the app sets this to free them after the frame that may
 // still draw them (by default: wait for the GPU, then free).
 extern void (*lv_video_release_texture)(vita2d_texture *t);
