@@ -398,8 +398,9 @@ static int comic_reader(ComicSrc *s) {
 
 // ===== the Library's books =====
 // Their pages are the Library's list (a book open); the full-size pictures come one at a time from
-// the thumbnail thread (ask_big) into the screen's three rotating buffers, so three are kept here in
-// the order they came, and the next pages are asked for once the one shown is here.
+// the thumbnail thread (ask_big) into the screen's three shared buffers, so three are kept here (one whose
+// buffer is taken for a newer picture is let go: screen_upload), and the next pages are asked for once
+// the one shown is here.
 static struct { int item; vita2d_texture *t; } lc_cache[3];
 static int lc_next, lc_asked = -1;
 static unsigned lc_asked_gen, lc_asked_at;
@@ -411,8 +412,9 @@ static vita2d_texture *lc_find(int item) {
 static void lc_take(void) {
   // (a full picture come for the viewer: kept here, in the slot of the buffer it went in)
   if (big_tex && big_item >= 0) {
-    int k = lc_next;
-    lc_next = (lc_next + 1) % 3;
+    int k = -1;
+    for (int j = 0; j < 3 && k < 0; j++) if (!lc_cache[j].t) k = j; // (a slot whose buffer was taken back first)
+    if (k < 0) { k = lc_next; lc_next = (lc_next + 1) % 3; }
     if (lc_cache[k].t && lc_cache[k].t != big_tex) release_tex(lc_cache[k].t);
     lc_cache[k].item = big_item; lc_cache[k].t = big_tex;
     big_tex = NULL; // (the reader's now: not let go when the next comes)
@@ -427,7 +429,8 @@ static void lc_forget(void) {
 static vita2d_texture *lc_tex(int k) {
   if (k < 0 || k >= nshown) return NULL;
   vita2d_texture *t = lc_find(shown[k]);
-  return t ? t : thumb_of(shown[k]);
+  if (t) { scr_stamp(t); return t; } // (drawn: its buffer not written over meanwhile)
+  return thumb_of(shown[k]);
 }
 static float lc_aspect(int k) {
   if (k < 0 || k >= nshown) return 1.45f;

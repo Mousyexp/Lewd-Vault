@@ -1413,11 +1413,16 @@ static vita2d_texture *upload(const LvPixels *px);
 static void free_later(vita2d_texture *t);
 
 // Screen-size pictures (the full views'): copied into one of three buffers made once, a view of exactly
-// the picture's size onto it (no GPU memory made or freed per picture; three, so one is never written
-// while the GPU may still draw it). Larger ones (zoomed in) get a texture of their own.
+// the picture's size onto it (no GPU memory made or freed per picture). Never one the GPU may still draw
+// or one still shown; larger ones (zoomed in), and any when all three are busy, get a texture of their own.
 static vita2d_texture *scr_buf[6];
 static vita2d_texture scr_view[6];
 static int scr_next[2];
+static unsigned scr_used[6]; // (the frame each was last drawn in)
+static void scr_stamp(const vita2d_texture *t) { if (t >= scr_view && t < scr_view + 6) scr_used[t - scr_view] = frame_no; }
+static int scr_shown(const vita2d_texture *v);  // (the one shown, fading, or the Browser's)
+static int scr_cached(const vita2d_texture *v); // (kept for later: the viewer's either side, the reader's pages)
+static void scr_uncache(const vita2d_texture *v);
 static int is_view(const vita2d_texture *t) { return t >= scr_view && t < scr_view + 6; }
 static int pool_free_any(vita2d_texture *t);
 static void release_tex(vita2d_texture *t) { if (t && !is_view(t) && !pool_free_any(t)) free_later(t); }
@@ -1425,8 +1430,20 @@ static void release_tex(vita2d_texture *t) { if (t && !is_view(t) && !pool_free_
 static vita2d_texture *screen_upload(int set, const LvPixels *px) {
   if (!px->rgba || px->w <= 0 || px->h <= 0) return NULL;
   if (px->w > W || px->h > H) return upload(px);
-  int k = set * 3 + scr_next[set];
-  scr_next[set] = (scr_next[set] + 1) % 3;
+  // (a buffer drawn this frame or the last may still be read by the GPU, and one still shown or fading
+  //  is never written; one only kept in a cache is taken back from it; none free: a texture of its own)
+  int k = -1, kc = -1;
+  for (int j = 0; j < 3; j++) {
+    int c = set * 3 + (scr_next[set] + j) % 3;
+    vita2d_texture *v = &scr_view[c];
+    if (scr_buf[c] && (frame_no - scr_used[c] < 2 || scr_shown(v))) continue;
+    if (!scr_buf[c] || !scr_cached(v)) { k = c; break; }
+    if (kc < 0) kc = c;
+  }
+  if (k < 0) k = kc;
+  if (k < 0) return upload(px);
+  scr_next[set] = (k - set * 3 + 1) % 3;
+  if (scr_buf[k]) scr_uncache(&scr_view[k]);
   if (!scr_buf[k]) {
     scr_buf[k] = tex_new(W, H);
     if (!scr_buf[k]) return upload(px);
@@ -1553,6 +1570,10 @@ static void ask_thumbs(const int *items, int n) {
   pthread_mutex_unlock(&mx);
 }
 static int big_hi, big_hi_item = -1;
+// The slideshow's next slide, known ahead so its picture is decoded before it's due (show.c's session
+// order; shuffle's random one picked now and kept; else the next)
+static int ss_pre_k = -1, ss_pre_for = -1;
+static int slide_next_k(void);
 static int is_tall(const LvItem *it) { return it->width > 0 && it->height > it->width * 2.2f && strcmp(it->kind, "video"); }
 static void ask_big(int item) {
   // (the one being fetched ahead, wanted now: it's shown as it comes, not asked for again from the start)
@@ -1564,7 +1585,8 @@ static void ask_big(int item) {
   // (kept already: swapped in at once, the one shown kept in its place)
   if (!big_hi && big_pref_item != item) for (int c = 0; c < 2; c++) if (bigc_item[c] == item && bigc_tex[c]) {
     vita2d_texture *t = bigc_tex[c]; bigc_tex[c] = NULL; bigc_item[c] = -1;
-    if (big_tex && big_item >= 0) bigc_put(big_item, big_tex); else release_tex(big_tex);
+    if (xfade_wanted && big_tex && big_item != item) { release_tex(fade_tex); fade_tex = big_tex; fade_at = frame_no; } // (a fading slideshow: it fades out under the new one, as one decoded now does)
+    else if (big_tex && big_item >= 0) bigc_put(big_item, big_tex); else release_tex(big_tex);
     big_tex = t; big_item = item; big_failed = 0;
     pthread_mutex_lock(&mx); big_gen++; pthread_mutex_unlock(&mx);
     return;
@@ -3740,6 +3762,15 @@ static void draw_library(void) {
 // ----- the full view -----
 static int vk;           // position in shown
 static int slideshow;
+static int slide_next_k(void) {
+  if (nshown < 2 || vk < 0 || vk >= nshown) return -1;
+  if (ss.on) return ss.qstage == stage_now() && ss.qpos < ss.qn ? ss.q[ss.qpos] : -1; // (session_pick's next, unless the stage changes first)
+  if (cfg.shuffle) {
+    if (ss_pre_for != vk || ss_pre_k < 0 || ss_pre_k >= nshown || ss_pre_k == vk) { do ss_pre_k = (int)(rnd() % nshown); while (ss_pre_k == vk); ss_pre_for = vk; }
+    return ss_pre_k;
+  }
+  return (vk + 1) % nshown;
+}
 static unsigned slide_at;
 static float zoom = 1, pan_x, pan_y, swipe_x;
 static int details;      // the details sheet, pulled up like the phone's
@@ -4592,6 +4623,17 @@ static void draw_viewer(void) {
   //  way it was last swiped asked first. Looked at every other frame, not every tenth: the next one
   //  starts decoding as soon as this one's in)
   bigc_near[0] = vk > 0 && vk <= nshown ? shown[vk - 1] : -1; bigc_near[1] = vk + 1 < nshown ? shown[vk + 1] : -1;
+  if (slideshow) { // (the next slide, whichever it is, decoded ahead once this one's in: it shows at once when due)
+    int nk = slide_next_k();
+    bigc_near[0] = -1; bigc_near[1] = nk >= 0 ? shown[nk] : -1;
+    if (nk >= 0 && big_item == shown[vk] && big_pref_item < 0 && !vid && (frame_no & 1) == 0) {
+      int nx = shown[nk];
+      const LvItem *ni = &vault.items[nx];
+      if (bigc_item[0] != nx && bigc_item[1] != nx && !is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
+        big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
+      }
+    }
+  }
   if (big_item == shown[vk] && big_pref_item < 0 && !vid && zoom < 1.01f && !slideshow && (frame_no & 1) == 0) {
     static int last_vk = -1, back_dir;
     if (last_vk >= 0 && vk != last_vk) back_dir = vk < last_vk;
@@ -4762,7 +4804,7 @@ static void draw_viewer(void) {
         int n = session_pick(vk);
         if (n < 0) { slideshow = 0; say("Nothing more at this level"); }
         else show_item(n);
-      } else if (cfg.shuffle && nshown > 1) { int n; do n = rnd() % nshown; while (n == vk); show_item(n); }
+      } else if (cfg.shuffle && nshown > 1) { int n = slide_next_k(); ss_pre_k = -1; show_item(n >= 0 ? n : (vk + 1) % nshown); }
       else show_item(vk + 1);
       return;
     }
@@ -5925,6 +5967,18 @@ static void draw_otag(void) {
 #include "manga_ui.c"
 #include "favs.c"
 
+// (which of the screen's buffers are in use: see screen_upload)
+static int scr_shown(const vita2d_texture *v) { return v == big_tex || v == fade_tex || v == wv_tex; }
+static int scr_cached(const vita2d_texture *v) {
+  for (int c = 0; c < 2; c++) if (bigc_tex[c] == v) return 1;
+  for (int k = 0; k < 3; k++) if (lc_cache[k].t == v) return 1;
+  return 0;
+}
+static void scr_uncache(const vita2d_texture *v) {
+  for (int c = 0; c < 2; c++) if (bigc_tex[c] == v) { bigc_tex[c] = NULL; bigc_item[c] = -1; }
+  for (int k = 0; k < 3; k++) if (lc_cache[k].t == v) { lc_cache[k].t = NULL; lc_cache[k].item = -1; }
+}
+
 // ---------- the accent from the picture (Settings: Accent from the picture) ----------
 // The picture's own colour: its thumbnail looked at in a 12 x 12 grid, each point weighed by how
 // vivid it is (saturation times brightness), the hues averaged round the wheel. Kept bright and
@@ -6631,6 +6685,7 @@ int main(void) {
 #ifdef LV_TESTKIT
     tk_frame_end((sceKernelGetProcessTimeWide() - frame_t0) / 1000.0f, frame_len_ms);
 #endif
+    scr_stamp(big_tex); scr_stamp(fade_tex); scr_stamp(wv_tex); // (drawn, or may have been: not written over for two frames)
     vita2d_end_drawing();
     vita2d_common_dialog_update();
     sceDisplayWaitVblankStartCB(); // (the frame's wait, letting callbacks run: vita2d's own is off)
