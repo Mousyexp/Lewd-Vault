@@ -89,8 +89,11 @@ side; sheets spring open. The video browser's banner drifts slowly; each source 
 "Did you mean" offers the tags the last word could be (from the results and past searches);
 **≈ Similar** in either full view's details (✕ there) searches for what that one is most about.
 **Three fingers tapped together** (all at once, kept still, lifted quickly) bring up the calculator
-cover at once, as SELECT does. The very first start shows four cards: the vault, the gestures,
-Wi-Fi transfer, and a few choices (PIN lock, save quality, rear touchpad, decorations, battery saver).
+cover at once, as SELECT does. The very first start shows four liquid-glass cards over slowly drifting
+colours: the vault, the gestures, Wi-Fi transfer, and a few choices (PIN lock, save quality, rear
+touchpad, decorations, battery saver), every line with its icon in a glass bubble. Each card's
+pieces come in one after another; the page dots stretch between cards like a drop; the choices have
+spring switches (↑↓ and ✕ too); the button glints and becomes "Get started" on the last card.
 
 On every screen the chosen card or row has the same ring, gliding from one to the next; a card
 still loading shows its shape with a light passing over it and a small loading ring.

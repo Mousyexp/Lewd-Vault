@@ -6021,102 +6021,236 @@ static void onboard_art(int k, float x, float y, float w, float h) {
     icon("wifi", cx - 16, cy - 56, ink);
   }
 }
+// (the first start's animation curves: u 0..1 eased out, and eased out a little past and back)
+static float ob_out(float u) { u = fminf(1, fmaxf(0, u)); return 1 - (1 - u) * (1 - u) * (1 - u); }
+static float ob_back(float u) { u = fminf(1, fmaxf(0, u)); float v = u - 1; return 1 + 2.7f * v * v * v + 1.7f * v * v; }
+// (liquid glass: see-through, the colours behind showing, a bright rim and light from above)
+static void ob_glass(float x, float y, float w, float h, float r, int a) {
+  rrect_round(x, y + 6, w, h, r, RGBA(0, 0, 0, 40 * a / 255));
+  rrect_round(x, y, w, h, r, with_alpha(TEXT, 46 * a / 255));
+  rrect_round(x + 1.5f, y + 1.5f, w - 3, h - 3, r - 1.5f, with_alpha(mix_col(SURF, ACC, 0.10f), 200 * a / 255));
+  for (int k = 0; k < 4; k++) {
+    float hh = (h - 3) * (0.5f - k * 0.11f), lr = fminf(r - 1.5f, hh / 2), in = fmaxf(0, r - 1.5f - lr);
+    if (w - 3 - 2 * in < 2 * lr) continue;
+    rrect_round(x + 1.5f + in, y + 1.5f, w - 3 - 2 * in, hh, lr, with_alpha(TEXT, 6 * a / 255));
+  }
+  rrect_round(x + r, y + 1.5f, w - 2 * r, 2, 1, with_alpha(TEXT, 40 * a / 255)); // (the light caught on its top edge)
+}
+// (an icon in a small glass bubble, bobbing gently; e: how far in it is)
+static void ob_bubble(const char *ic, float cx, float cy, float e, int k, int a) {
+  float bob = sinf(frame_no * 0.05f + k * 1.3f) * 2.0f, s = 0.6f + 0.4f * ob_back(e);
+  float r = 19 * s;
+  circle(cx, cy + bob + 3, r, RGBA(0, 0, 0, 40 * a / 255));
+  circle(cx, cy + bob, r, with_alpha(mix_col(SURF2, ACC, 0.35f), 235 * a / 255));
+  circle(cx, cy + bob - r * 0.35f, r * 0.62f, with_alpha(TEXT, 14 * a / 255));
+  icon_sc(ic, cx, cy + bob, s, with_alpha(ACC, a));
+}
+// (the first start's switch: the knob on a spring, a little past and back)
+static void ob_switch(float x, float y, int on, float *kp, float *kv, int a) {
+  *kv = (*kv + ((on ? 1.0f : 0.0f) - *kp) * 0.09f * ft) * decay(0.74f);
+  *kp += *kv * ft;
+  const float sw = 50, sh = 28;
+  float kpos = fminf(1.12f, fmaxf(-0.12f, *kp)), mix = fminf(1, fmaxf(0, *kp));
+  rrect_round(x, y, sw, sh, sh / 2, with_alpha(mix_col(SURF2, ACC, mix), a));
+  rrect_round(x + 2, y + 1, sw - 4, sh * 0.45f, sh * 0.22f, with_alpha(TEXT, 18 * a / 255));
+  float kx = x + sh / 2 + kpos * (sw - sh), sq = 1 + 0.25f * fabsf(*kv) * 4; // (stretched as it moves: liquid)
+  rrect_round(kx - (sh / 2 - 3) * sq, y + 4.5f, (sh - 6) * sq, sh - 6, sh / 2 - 3, RGBA(0, 0, 0, 70 * a / 255));
+  rrect_round(kx - (sh / 2 - 3) * sq, y + 3, (sh - 6) * sq, sh - 6, sh / 2 - 3, RGBA(250, 246, 248, a));
+}
+static void onb_choose(int m) { // (a choice on the last card changed)
+  sfx(SFX_TOGGLE);
+  if (m == 0 && !pin.on && !ime_open) { ime_number = 1; ime_start(12, "A new PIN (4 to 6 digits)", "", 1); }
+  if (m == 1) cfg.wfull = !cfg.wfull;
+  if (m == 2) { int off = rear_of(0) == 6 /* REAR_OFF (rear.c) */; cfg.rear_l = cfg.rear_r = off ? 2 /* REAR_SCROLL */ : 6 /* REAR_OFF (rear.c) */; }
+  if (m == 3) cfg.nodecor = !cfg.nodecor;
+  if (m == 4) { cfg.eco = !cfg.eco; apply_power(cfg.eco); }
+  cfg_save();
+}
 static void draw_onboarding(void) {
-  static int page;
-  static float slide;
-  static const struct { const char *kicker, *title, *body; } CARDS[4] = {
-    {"WELCOME", "Your vault",
-     "Pictures, videos and comics, kept in a folder on the memory card: the same vault as on the PC and the phones, so it moves between them as it is.\n"
-     "Next, pick one or start a new one. A PIN can lock it, and a decoy PIN opens a harmless one."},
-    {"HOW IT MOVES", "Gestures", NULL},
-    {"FROM ANYWHERE", "Send from a phone or PC",
-     "Settings · Wi-Fi transfer shows an address. Open it in a browser on the same Wi-Fi and drop pictures and videos in: they land in the vault.\n"
-     "The Browser finds more on the sites you choose; Favourites keeps long videos as links."},
-    {"SET UP", "A few choices", NULL},
+  enum { NP = 4 };
+  static int page, shown_page = -1, osel = 5;
+  static float slide, dot_a, dot_b; // (the page indicator's two ends: the leading one quicker, so it stretches)
+  static unsigned page_at, born;
+  if (!born) born = frame_no ? frame_no : 1;
+  static const struct { const char *kicker, *kic, *title; } CARDS[NP] = {
+    {"WELCOME", "heart_fill", "Your vault"},
+    {"HOW IT MOVES", "swipe", "Gestures"},
+    {"FROM ANYWHERE", "wifi", "Send from a phone or PC"},
+    {"SET UP", "sliders", "A few choices"},
   };
-  static const struct { const char *icon, *text; } MOVES[] = {
-    {"chev_r", "Swipe across: the next one. Swipe down: close it"},
-    {"photos", "Pinch the Library: bigger or smaller cards"},
-    {"refresh", "Double tap a video's side: ten seconds back or on"},
-    {"info", "Three fingers, or SELECT: the calculator covers it"},
-    {"tag", "Hold L and R: touch lock"},
+  static const struct { const char *icon, *text; } LINES[3][5] = {
+    {{"photos", "Pictures, videos and comics, kept in a folder on the memory card"},
+     {"refresh", "The same vault as on the PC and the phones: it moves between them as it is"},
+     {"lock", "A PIN can lock it, and a decoy PIN opens a harmless one"},
+     {"chev_r", "Next, pick a vault or start a new one"}, {NULL, NULL}},
+    {{"swipe", "Swipe across: the next one. Swipe down: close it"},
+     {"zoom", "Pinch the Library: bigger or smaller cards"},
+     {"tap", "Double tap a video's side: ten seconds back or on"},
+     {"eye_off", "Three fingers, or SELECT: the calculator covers it"},
+     {"touchpad", "Hold L and R: touch lock"}},
+    {{"wifi", "Settings · Wi-Fi transfer shows an address"},
+     {"compass", "Open it in a browser on the same Wi-Fi"},
+     {"plus", "Drop pictures and videos in: they land in the vault"},
+     {"bookmark", "The Browser finds more; Favourites keeps long videos as links"}, {NULL, NULL}},
   };
+  // ---- input: a swipe or flick between the cards, the D-pad, the shoulders ----
   static int was_touching;
   if (in.touching) slide -= in.drag_dx / (float)(W - 120);
   else {
     if (was_touching) { if (in.flicked && fabsf(in.fvx) > 6) page += in.fvx < 0 ? 1 : -1; else page = (int)roundf(slide); }
     if (page < 0) page = 0;
-    if (page > 3) page = 3;
-    slide += (page - slide) * ease(0.2f);
+    if (page > NP - 1) page = NP - 1;
+    slide += (page - slide) * ease(0.16f);
   }
   was_touching = in.touching;
   int done = 0;
-  if (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_CROSS | SCE_CTRL_RTRIGGER)) {
-    if (page == 3 && (in.pressed & SCE_CTRL_CROSS)) done = 1;
-    else if (page < 3) { page++; sfx(SFX_TICK); }
+  if (page == NP - 1) { // (the choices: ↑↓ through them and the button, ✕ changes one or starts)
+    if (in.pressed & SCE_CTRL_UP) { osel = osel > 0 ? osel - 1 : 0; sfx(SFX_TICK); }
+    if (in.pressed & SCE_CTRL_DOWN) { osel = osel < 5 ? osel + 1 : 5; sfx(SFX_TICK); }
+    if (in.pressed & SCE_CTRL_CROSS) { if (osel == 5) done = 1; else onb_choose(osel); }
+    if (in.pressed & SCE_CTRL_START) done = 1;
+  }
+  if (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_RTRIGGER | (page < NP - 1 ? SCE_CTRL_CROSS : 0))) {
+    if (page < NP - 1) { page++; sfx(SFX_TICK); }
   }
   if ((in.pressed & (SCE_CTRL_LEFT | SCE_CTRL_LTRIGGER | SCE_CTRL_CIRCLE)) && page > 0) { page--; sfx(SFX_TICK); }
-  const int cw = W - 120, ch = 400, cy = 34;
-  for (int k = 0; k < 4; k++) {
-    float x = W / 2 - cw / 2 + (k - slide) * (cw + 40);
+  int cur = (int)roundf(slide);
+  if (cur != shown_page) { shown_page = cur; page_at = frame_no; if (cur == NP - 1) osel = 5; }
+  float t = frame_no * 0.016f, life = ob_out((frame_no - born) / 40.0f); // (the whole screen fading in, once)
+  int A = (int)(255 * life);
+  // ---- behind: the background, slow liquid blobs of the accent's two colours drifting (moving against the cards) ----
+  vita2d_draw_rectangle(0, 0, W, H, BG);
+  for (int b = 0; b < 6; b++) {
+    float px = -slide * (30 + b * 14);
+    float bx = W * (0.12f + 0.16f * b) + sinf(t * (0.5f + b * 0.11f) + b * 2.1f) * 70 + px;
+    float bY = H * (b % 2 ? 0.72f : 0.28f) + cosf(t * (0.42f + b * 0.07f) + b) * 60;
+    float r = 120 + 40 * sinf(t * 0.6f + b * 1.7f) + (b % 3) * 30;
+    unsigned c = b % 2 ? ACC2 : ACC;
+    circle(bx, bY, r, with_alpha(c, 34 * A / 255));
+    circle(bx + 10, bY - 8, r * 0.6f, with_alpha(c, 30 * A / 255));
+  }
+  for (int k = 0; k < 18; k++) { // (small lights rising, twinkling)
+    float ph = fmodf(t * (0.05f + (k % 5) * 0.012f) + k * 0.137f, 1.0f);
+    float sx = fmodf(k * 151.0f - slide * 20 * (1 + k % 3), (float)W + 40); if (sx < -20) sx += W + 40;
+    float sy = H + 10 - ph * (H + 20), tw = 0.5f + 0.5f * sinf(t * 4 + k);
+    circle(sx + sinf(ph * 9 + k) * 8, sy, 1.5f + (k % 3), with_alpha(TEXT, (int)(70 * tw * sinf(ph * 3.14159f) * A / 255)));
+  }
+  // ---- the cards ----
+  const int cw = W - 100, ch = 410, cy = 24;
+  for (int k = 0; k < NP; k++) {
+    float off = k - slide;
+    float x = W / 2 - cw / 2 + off * (cw + 50);
     if (x > W || x + cw < 0) continue;
-    rrect(x + 4, cy + 8, cw, ch, 28, RGBA(0, 0, 0, 70));
-    rrect(x, cy, cw, ch, 28, SURF);
-    float pw = cw * 0.44f;
-    onboard_art(k, x + 14, cy + 14, pw, ch - 28);
-    float tx = x + pw + 44, tw = cw - pw - 76;
-    text(tx, cy + 58, ACC, 13, CARDS[k].kicker);
-    text(tx, cy + 100, TEXT, 32, CARDS[k].title);
-    rrect(tx, cy + 116, 40, 4, 2, ACC);
-    if (CARDS[k].body) text_wrap(tx, cy + 152, DIM, 16, CARDS[k].body, tw, 25);
-    else if (k == 3) { // the choices: each a row, a tap changes it (all in Settings later too)
-      char v[5][40];
-      snprintf(v[0], 40, "%s", pin.on ? "On" : "Off \u2715 set one");
-      snprintf(v[1], 40, "%s", cfg.wfull ? "Original" : "Vita-sized");
-      snprintf(v[2], 40, "%s", rear_of(0) == 6 /* REAR_OFF (rear.c) */ && rear_of(1) == 6 /* REAR_OFF (rear.c) */ ? "Does nothing" : "Scrolls");
-      snprintf(v[3], 40, "%s", cfg.nodecor ? "Off" : cfg.eco ? "Off \u00b7 saver" : "On");
-      snprintf(v[4], 40, "%s", cfg.eco ? "On" : "Off");
+    float nr = 1 - fminf(1, fabsf(off)); // (1: the card in view)
+    float sc = 0.94f + 0.06f * nr, sy = cy + (1 - life) * 30 + (1 - nr) * 14;
+    int a = (int)(A * (0.55f + 0.45f * nr));
+    float cxw = cw * sc, chh = ch * sc, cx0 = x + (cw - cxw) / 2;
+    ob_glass(cx0, sy, cxw, chh, 30, a);
+    // (the picture's panel: floating, drifting a little against the card as it slides)
+    float pw = cw * 0.42f, bob = sinf(t * 1.6f + k) * 4;
+    onboard_art(k, cx0 + 16 - off * 40, sy + 16 + bob, pw, chh - 32);
+    rrect_round(cx0 + 16 - off * 40, sy + 16 + bob, pw, (chh - 32) * 0.35f, 22, with_alpha(TEXT, 10)); // (its glass sheen)
+    // ---- the words: each piece in, one after another, when the card comes ----
+    float tx = cx0 + pw + 44, tw = cxw - pw - 74;
+    float age = k == cur ? (frame_no - page_at) : 0;
+    #define OB_IN(d) (k == cur ? ob_out((age - (d)) / 16.0f) : nr)
+    float e0 = OB_IN(0), e1 = OB_IN(4), e2 = OB_IN(8);
+    { // the kicker: an icon and the word, in a glass capsule
+      int kw = text_w(13, CARDS[k].kicker) + 50;
+      float ky = sy + 34 + (1 - e0) * 14;
+      int ka = (int)(a * e0);
+      rrect_round(tx, ky, kw, 30, 15, with_alpha(mix_col(SURF2, ACC, 0.3f), 220 * ka / 255));
+      rrect_round(tx + 2, ky + 1, kw - 4, 12, 6, with_alpha(TEXT, 14 * ka / 255));
+      icon_sc(CARDS[k].kic, tx + 18, ky + 15, 0.75f, with_alpha(ACC, ka));
+      text(tx + 33, ky + 20, with_alpha(ACC, ka), 13, CARDS[k].kicker);
+    }
+    text(tx - (1 - e1) * 30, sy + 104, with_alpha(TEXT, (int)(a * e1)), 32, CARDS[k].title);
+    rrect_round(tx, sy + 118, 8 + 52 * e2, 4, 2, with_alpha(ACC, (int)(a * e2))); // (the stroke under it, drawn out)
+    if (k < NP - 1) {
+      for (int m = 0; m < 5 && LINES[k][m].icon; m++) {
+        float e = OB_IN(10 + m * 5), ry = sy + 146 + m * (k == 1 ? 48 : 58);
+        int la = (int)(a * fminf(1, e * 1.3f));
+        ob_bubble(LINES[k][m].icon, tx + 20, ry + 18, e, m, la);
+        text_wrap(tx + 52 + (1 - e) * 40, ry + 14, with_alpha(DIM, la), 15, LINES[k][m].text, tw - 52, 19);
+      }
+    } else { // the choices: a glass row each, an icon, its name and a switch or its value
+      static float kp[5], kv[5]; static int kinit;
+      int on[5] = {pin.on, cfg.wfull, !(rear_of(0) == 6 && rear_of(1) == 6), !cfg.nodecor && !cfg.eco, cfg.eco};
+      if (!kinit) { kinit = 1; for (int m = 0; m < 5; m++) kp[m] = on[m]; }
       static const char *const L[5] = {"PIN lock", "Saves kept as", "Rear touchpad", "Decorations", "Battery saver"};
-      static const char *const IC[5] = {"info", "save", "touchpad", "sparkle", "eco"};
+      static const char *const IC[5] = {"lock", "save", "touchpad", "sparkle", "eco"};
       for (int m = 0; m < 5; m++) {
-        float ry = cy + 134 + m * 50;
-        glass(tx - 6, ry - 4, tw + 6, 42, 0);
-        icon(IC[m], tx + 14, ry + 17, ACC);
-        text(tx + 34, ry + 23, TEXT, 16, L[m]);
-        text(tx + tw - 14 - text_w(15, v[m]), ry + 23, ACC, 15, v[m]);
-        if (page == 3 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 42)) {
-          sfx(SFX_TOGGLE); in.tap = 0;
-          if (m == 0 && !pin.on && !ime_open) { ime_number = 1; ime_start(12, "A new PIN (4 to 6 digits)", "", 1); }
-          if (m == 1) cfg.wfull = !cfg.wfull;
-          if (m == 2) { int off = rear_of(0) == 6 /* REAR_OFF (rear.c) */; cfg.rear_l = cfg.rear_r = off ? 2 /* REAR_SCROLL */ : 6 /* REAR_OFF (rear.c) */; }
-          if (m == 3) cfg.nodecor = !cfg.nodecor;
-          if (m == 4) { cfg.eco = !cfg.eco; apply_power(cfg.eco); }
-          cfg_save();
-        }
+        float e = OB_IN(10 + m * 5), ry = sy + 140 + m * 50, rx = tx - 6 + (1 - ob_back(e)) * 50;
+        int la = (int)(a * fminf(1, e * 1.3f));
+        int held = in.touching && !in.moved && in.down_x >= tx - 6 && in.down_x < tx + tw && in.down_y >= ry - 4 && in.down_y < ry + 40;
+        float pr = held ? 4 : 0; // (pressed: it sinks in a little)
+        ob_glass(rx + pr, ry - 4 + pr / 2, tw + 6 - 2 * pr, 44 - pr, 22 - pr / 2, la);
+        ob_bubble(IC[m], rx + 26, ry + 18, e, m, la);
+        text(rx + 54, ry + 24, with_alpha(TEXT, la), 16, L[m]);
+        if (m == 1 || m == 2) { // (two words, not on and off: a small glass pill with the value)
+          const char *v = m == 1 ? (cfg.wfull ? "Original" : "Vita-sized") : (on[2] ? "Scrolls" : "Off");
+          int vw = text_w(14, v) + 24;
+          rrect_round(rx + tw - vw - 8, ry + 4, vw, 28, 14, with_alpha(mix_col(SURF2, ACC, 0.45f), la));
+          text_center((int)(rx + tw - vw / 2 - 8), (int)(ry + 23), with_alpha(TEXT, la), 14, v);
+        } else ob_switch(rx + tw - 58, ry + 4, on[m], &kp[m], &kv[m], la);
+        if (k == cur && page == NP - 1 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 44)) { osel = m; in.tap = 0; onb_choose(m); }
+        if (k == cur && osel == m && age > 20) focus_ring(tx - 6, ry - 4, tw + 6, 44);
       }
-    } else
-      for (int m = 0; m < 5; m++) {
-        float ry = cy + 136 + m * 48;
-        rrect(tx, ry, 34, 34, 11, with_alpha(ACC, 50));
-        icon(MOVES[m].icon, tx + 17, ry + 17, ACC);
-        text_wrap(tx + 48, ry + 22, DIM, 15, MOVES[m].text, tw - 48, 20);
-      }
+    }
+    #undef OB_IN
   }
-  // the dots, Skip, and the button
+  // ---- below: back, the page indicator, the button ----
   int by = cy + ch + 22;
-  for (int k = 0; k < 4; k++) {
-    float on = 1 - fminf(1, fabsf(slide - k));
-    float w = 10 + 18 * on;
-    float x = W / 2 - 54 + k * 28 - (w - 10) / 2;
-    rrect(x, by + 17, w, 10, 5, on > 0.5f ? ACC : with_alpha(TEXT, 60));
+  float ba = A / 255.0f;
+  { // the indicator: a capsule that stretches from dot to dot like a drop, its lead end quicker
+    dot_a += (slide - dot_a) * ease(0.35f);
+    dot_b += (slide - dot_b) * ease(0.14f);
+    float x0 = W / 2 - 3 * 14;
+    for (int k = 0; k < NP; k++) circle(x0 + k * 28, by + 22, 5, with_alpha(TEXT, (int)(60 * ba)));
+    float l = fminf(dot_a, dot_b), r = fmaxf(dot_a, dot_b);
+    rrect_round(x0 + l * 28 - 9, by + 15, (r - l) * 28 + 18, 14, 7, with_alpha(ACC, (int)(255 * ba)));
+    rrect_round(x0 + l * 28 - 7, by + 16, (r - l) * 28 + 14, 5, 2.5f, with_alpha(TEXT, (int)(50 * ba)));
   }
-  const char *btn = page == 3 ? "Get started" : "Next";
-  int bw = text_w(18, btn) + 64, bx = W - 60 - bw;
-  rrect(bx, by, bw, 44, 22, ACC);
-  text_center(bx + bw / 2 - 8, by + 29, RGBA(20, 12, 16, 255), 18, btn);
-  text(bx + bw - 30, by + 29, RGBA(20, 12, 16, 255), 16, "✕");
-  if (hit(bx, by, bw, 44)) { if (page == 3) done = 1; else { page++; sfx(SFX_TICK); } }
-  if (page < 3) { text(64, by + 29, FAINT, 15, "Skip"); if (hit(44, by, 90, 44)) done = 1; }
+  if (slide > 0.05f) { // back: a glass circle with an arrow, fading in after the first card
+    float ea = fminf(1, slide);
+    int held = in.touching && hypotf(in.down_x - 82, in.down_y - (by + 22)) < 28;
+    float r = held ? 20 : 23;
+    circle(82, by + 25, r, RGBA(0, 0, 0, (int)(40 * ea * ba)));
+    circle(82, by + 22, r, with_alpha(TEXT, (int)(46 * ea * ba)));
+    circle(82, by + 22, r - 1.5f, with_alpha(mix_col(SURF, ACC, 0.18f), (int)(220 * ea * ba)));
+    circle(82, by + 22 - r * 0.35f, r * 0.6f, with_alpha(TEXT, (int)(14 * ea * ba)));
+    icon_sc("chev_l", 82 - sinf(t * 5) * 1.5f, by + 22, 1, with_alpha(TEXT, (int)(255 * ea * ba)));
+    if (hypotf(in.tap_x - 82, in.tap_y - (by + 22)) < 30 && in.tap && page > 0) { page--; sfx(SFX_TICK); in.tap = 0; }
+  } else { // the first card: Skip, a small glass capsule
+    int sw = text_w(15, "Skip") + 46;
+    ob_glass(58, by + 4, sw, 36, 18, (int)(A * (1 - slide)));
+    text(76, by + 28, with_alpha(DIM, (int)(A * (1 - slide))), 15, "Skip");
+    icon_sc("chev_r", 58 + sw - 20, by + 22, 0.7f, with_alpha(DIM, (int)(A * (1 - slide))));
+    if (hit(58, by + 4, sw, 36)) done = 1;
+  }
+  { // the button: the accent, breathing a glow; its words change as the last card comes, with an icon
+    float last = fminf(1, fmaxf(0, slide - (NP - 2)));
+    const char *btn = last > 0.5f ? "Get started" : "Next";
+    int bw0 = text_w(18, "Next") + 80, bw1 = text_w(18, "Get started") + 80;
+    float bw = bw0 + (bw1 - bw0) * ob_out(last);
+    int held = in.touching && !in.moved && in.down_x >= W - 60 - bw && in.down_y >= by && in.down_y < by + 46;
+    float s = held ? 0.95f : 1, bwh = bw * s, bh = 46 * s, bx = W - 60 - bw + (bw - bwh) / 2, byy = by + (46 - bh) / 2;
+    float glow = 0.5f + 0.5f * sinf(t * 3.2f);
+    rrect_round(bx - 6, byy - 6, bwh + 12, bh + 12, bh / 2 + 6, with_alpha(ACC, (int)((30 + 40 * glow) * ba)));
+    rrect_round(bx, byy + 3, bwh, bh, bh / 2, RGBA(0, 0, 0, (int)(60 * ba)));
+    rrect_round(bx, byy, bwh, bh, bh / 2, with_alpha(ACC, (int)(255 * ba)));
+    grad(bx + bh / 2, byy, bwh - bh, bh, ACC2, 0, (int)(110 * ba), 1);
+    rrect_round(bx + 4, byy + 2, bwh - 8, bh * 0.42f, bh * 0.2f, RGBA(255, 255, 255, (int)(40 * ba))); // (its glass sheen)
+    // (a glint running across now and then)
+    float gl = fmodf(t * 0.45f, 1.6f);
+    if (gl < 1) rrect_round(bx + 10 + gl * (bwh - 40), byy + 3, 18, bh - 6, 9, RGBA(255, 255, 255, (int)(40 * sinf(gl * 3.14159f) * ba)));
+    unsigned ink = RGBA(20, 12, 16, (int)(255 * ba));
+    text(bx + 26, byy + bh / 2 + 7, ink, 18, btn);
+    if (last > 0.5f) icon_sc("check", bx + bwh - 30, byy + bh / 2, 0.9f + 0.1f * glow, ink);
+    else icon_sc("chev_r", bx + bwh - 30 + sinf(t * 6) * 2.5f, byy + bh / 2, 1, ink);
+    if (page == NP - 1 && osel == 5 && cur == NP - 1) focus_ring(bx - 2, byy - 2, bwh + 4, bh + 4);
+    if (hit((int)(W - 60 - bw), by, (int)bw, 46)) { in.tap = 0; if (page == NP - 1) done = 1; else { page++; sfx(SFX_TICK); } }
+  }
   if (done) { sfx(SFX_DONE); cfg.onboarded = 1; cfg_save(); }
 }
 

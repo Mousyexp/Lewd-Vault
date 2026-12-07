@@ -154,6 +154,7 @@ vita_create_vpk(${LV_VPK_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE sounds/start.wav sounds/start.wav
   FILE ui/chev_l.png ui/chev_l.png
   FILE ui/eco.png ui/eco.png
+  FILE ui/lock.png ui/lock.png
   FILE ui/chev_r.png ui/chev_r.png
   FILE ui/refresh.png ui/refresh.png
   FILE ui/all.png ui/all.png
