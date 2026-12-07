@@ -1,7 +1,8 @@
 // The LiveArea page (sce_sys/livearea/contents/), drawn as one scene and cut into its pieces so they
 // sit together seamlessly: bg.png (840 x 500) and the gate startup.png (280 x 158: the icon alone),
-// which style a1 puts at x 280-560 y 143-301 of the background. No words: the logo (logo.png, the
-// zipper heart) on the rose glow says it.
+// which style a1 puts at x 280-560 y 143-301 of the background. The logo (logo.png, the zipper
+// heart) on the rose glow, and the title along the bottom in a script face (Great Vibes, SIL OFL:
+// tools/fonts), clear of the system's icons along the top.
 // Rendered by Chromium (Playwright); the system wants 8-bit palette PNGs, made by Pillow.
 //   node vita/tools/make-livearea.mjs
 import { createRequire } from 'node:module';
@@ -14,6 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'sce_sys', 'livearea', 'contents');
 mkdirSync(out, { recursive: true });
 const heart = 'data:image/png;base64,' + readFileSync(join(root, 'logo.png')).toString('base64');
+const script = 'data:font/ttf;base64,' + readFileSync(join(root, 'tools', 'fonts', 'GreatVibes-Regular.ttf')).toString('base64');
 
 // bokeh: the same soft flecks every time
 let seed = 21;
@@ -35,9 +37,11 @@ const scene = (layer) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="h
   <filter id="ts"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".6"/></filter>
   <filter id="soft"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity=".45"/></filter>
 </defs>
+<style>@font-face { font-family: 'Great Vibes'; src: url(${script}); }</style>
 <rect width="840" height="500" fill="url(#sky)"/>
 ${flecks}
 <circle cx="420" cy="222" r="190" fill="url(#halo)"/>
+<text x="420" y="440" text-anchor="middle" font-family="Great Vibes" font-size="92" word-spacing="18" fill="#fff5f8" filter="url(#ts)">Lewd Vault</text>
 ${layer === 'gate' ? `<g filter="url(#soft)"><image href="${heart}" x="347" y="148" width="146" height="146"/></g>` : ''}
 
 </svg>`;

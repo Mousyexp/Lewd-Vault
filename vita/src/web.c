@@ -3446,6 +3446,7 @@ static void draw_web(void) {
 // category, 3 stars and the site's tags, then the overview (a tap on a row goes back to its step)
 // and Save. The picture stays on the left all along. ← → change, ✕ next, ○ back, △ save now.
 static int sw_on, sw_step, sw_catsel, sw_tagsel;
+static unsigned sw_open_at; // (when this save's steps were opened)
 static float sw_anim;
 #define SW_NSTEPS 5
 static const char *SW_STEPS[SW_NSTEPS] = {"Level", "Category", "Stars", "Your tags", "Overview"};
@@ -3478,7 +3479,7 @@ static void sw_open(void) {
   sw_nsfw = 5; sw_stars = 1; // (unless chosen: level 5, one star)
   sw_cat[0] = 0; sw_catsel = 0; sw_cats_build();
   otag_load(); memset(otag_pick, 0, sizeof otag_pick); sw_tagsel = 0; sw_own[0] = 0;
-  sw_step = 0; sw_on = 1; sw_anim = 0;
+  sw_step = 0; sw_on = 1; sw_anim = 0; sw_open_at = frame_no ? frame_no : 1;
   if (wv_vid && !lv_video_paused(wv_vid)) lv_video_pause(wv_vid, 1);
   sfx(SFX_OPEN);
 }
@@ -3643,6 +3644,11 @@ static void draw_save_wizard(void) {
       text(x0, y + 30, DIM, 15, otag_n ? "Pick any: they come before the site's" : "None yet: + New to give it your first");
       int cx = x0, cy = y + 56, nplaces = otag_n + 1;
       if (sw_tagsel >= nplaces) sw_tagsel = nplaces - 1;
+      // (the focus ring only once the D-pad is used here: before that it sat on + New as if it were
+      //  picked, which it isn't)
+      static int pad_used; static unsigned pad_open;
+      if (pad_open != sw_open_at) { pad_open = sw_open_at; pad_used = 0; }
+      if (in.pressed & (SCE_CTRL_RIGHT | SCE_CTRL_DOWN | SCE_CTRL_LEFT | SCE_CTRL_UP | SCE_CTRL_SQUARE)) pad_used = 1;
       for (int k = -1; k < otag_n; k++) {
         char lab[56];
         if (k < 0) snprintf(lab, sizeof lab, "+ New"); else { snprintf(lab, sizeof lab, "%s", otag_list[k]); for (char *c = lab; *c; c++) if (*c == '_') *c = ' '; }
@@ -3652,7 +3658,7 @@ static void draw_save_wizard(void) {
         int place = k + 1, on = place == sw_tagsel, picked = k >= 0 && otag_pick[k];
         rrect_round(cx, cy, cw, 40, 20, picked ? ACC : k < 0 ? with_alpha(ACC, 50) : SURF2);
         text(cx + 17, cy + 26, picked ? RGBA(20, 12, 16, 255) : TEXT, 16, lab);
-        if (on) focus_ring(cx, cy, cw, 40);
+        if (on && pad_used) focus_ring(cx, cy, cw, 40);
         if (hit(cx, cy, cw, 40)) { sw_tagsel = place; if (place == 0) { if (!ime_open) ime_start(22, "A tag of your own", "", 0); } else { otag_pick[k] ^= 1; sfx(SFX_TOGGLE); } }
         cx += cw + 8;
       }

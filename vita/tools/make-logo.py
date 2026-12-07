@@ -1,7 +1,8 @@
 # The Vita app's logo (vita/logo.png, 512 x 512 with alpha), made from the zipper heart
 # (tools/logo-src.webp, drawn on a flat maroon square): the square is cut away, the hot pink is
 # brought round to the soft rose of the app's loading heart, the zipper is
-# given a faint blush, and a thick white outline goes round it like a sticker.
+# given a faint blush, a thin light-pink outline goes round it, and the same light pink rims the
+# zipper's pieces inside it.
 # make-livearea.py and make-livearea.mjs draw everything else from logo.png. Run with python3.
 import os
 import numpy as np
@@ -50,18 +51,27 @@ col = rose * pink[..., None] + blush * (1 - pink[..., None])
 yy = np.linspace(0, 1, H)[:, None]
 col *= (1 - 0.12 * np.clip((yy - 0.45) / 0.35, 0, 1))[..., None]
 
-# 3. a thick white outline round it all, like a sticker
-ow = 30                                                    # (in source pixels: the heart is ~650 across)
+# 3. the zipper's pieces inside the heart rimmed in the light pink of the outline
+lightpink = np.array([255, 196, 216], np.float32) / 255
+zipm = Image.fromarray((((pink < 0.5) & (m > 0)) * 255).astype(np.uint8))
+zipm = zipm.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))   # (the gloss's specks aren't pieces)
+zs = np.asarray(zipm.filter(ImageFilter.GaussianBlur(1.0))).astype(np.float32) / 255
+zg = np.asarray(zipm.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32) / 255
+rim = np.clip((zg - 0.06) / 0.08, 0, 1) * (1 - zs) * m      # (a ring just outside each piece, in the pink)
+col = col * (1 - rim[..., None]) + lightpink * rim[..., None]
+
+# 4. a thin light-pink outline round it all (a quarter of the old sticker's)
+ow = 7.5                                                   # (in source pixels: the heart is ~650 across)
 # (round, not square: the shape blurred wide and cut at a low level grows evenly all round)
 grow = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(ow * 0.75))).astype(np.float32) / 255
-oa = np.clip((grow - 0.035) / 0.05, 0, 1)
-white = np.array([255, 251, 252], np.float32) / 255
+oa = np.clip((grow - 0.09) / 0.12, 0, 1)
+white = lightpink
 col = col * alpha[..., None] + white * (1 - alpha[..., None])  # (the outline under the heart's soft edge)
 alpha = np.maximum(alpha, oa)
 
 out = np.dstack([np.clip(col, 0, 1) * 255, alpha * 255]).astype(np.uint8)
 im = Image.fromarray(out, 'RGBA')
-# 4. square it up around the heart, with a little room
+# 5. square it up around the heart, with a little room
 x0, y0, x1, y1 = im.getbbox()
 side = int(max(x1 - x0, y1 - y0) * 1.06)
 cx, cy = (x0 + x1) // 2, (y0 + y1) // 2

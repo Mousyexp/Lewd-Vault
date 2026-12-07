@@ -323,6 +323,21 @@ static void textf(int x, int y, unsigned col, int size, const char *fmt, ...) {
   va_end(a);
   text(x, y, col, size, b);
 }
+static void grad(float x, float y, float w, float h, unsigned c, int a0, int a1, int horiz);
+// one line cut at max_w, its end fading into the colour behind it (bg), no "…"; passes: drawn that
+// many times a pixel apart (1 plain, 3 the bold look of the big titles)
+static void text(int x, int y, unsigned col, int size, const char *s);
+static int text_w(int size, const char *s);
+static void text_fade(int x, int y, unsigned col, int size, const char *s, int max_w, unsigned bg, int passes) {
+  int fits = text_w(size, s) <= max_w;
+  if (!fits) { vita2d_set_clip_rectangle(x, y - size - 6, x + max_w, y + size / 2 + 6); vita2d_enable_clipping(); }
+  for (int o = 0; o < passes; o++) text(x + (o == 1), y + (o == 2), col, size, s);
+  if (!fits) {
+    vita2d_disable_clipping();
+    int fw = size * 2 + 10;
+    grad(x + max_w - fw, y - size - 4, fw, size + size / 2 + 8, bg, 0, 255, 1);
+  }
+}
 // cut to fit max_w, with an ellipsis
 static void text_fit(int x, int y, unsigned col, int size, const char *s, int max_w) {
   if (text_w(size, s) <= max_w) { text(x, y, col, size, s); return; }
@@ -1430,10 +1445,15 @@ static int big_item = -1, big_gen, big_failed;
 // (the full view's pictures kept either side of the one shown: the one just left, and the next one,
 //  decoded ahead; going to either is instant, nothing loaded again)
 static vita2d_texture *bigc_tex[2]; static int bigc_item[2] = {-1, -1}; static int big_pref_item = -1, big_prefetching;
+static int bigc_near[2] = {-1, -1}; // (the pictures either side of the one shown: never pushed out for another)
 static void bigc_put(int item, vita2d_texture *t) {
   if (!t || item < 0) { release_tex(t); return; }
-  int s = bigc_item[0] == item ? 0 : bigc_item[1] == item ? 1 : (bigc_item[0] == -1 ? 0 : 1);
-  if (s == 1 && bigc_item[1] != item && bigc_item[0] != -1) { release_tex(bigc_tex[0]); bigc_tex[0] = bigc_tex[1]; bigc_item[0] = bigc_item[1]; }
+  int s = bigc_item[0] == item ? 0 : bigc_item[1] == item ? 1 : bigc_item[0] == -1 ? 0 : bigc_item[1] == -1 ? 1 : -1;
+  if (s < 0) { // (both full: the one that isn't next to the picture shown goes; the older one if both are)
+    int n0 = bigc_item[0] == bigc_near[0] || bigc_item[0] == bigc_near[1];
+    int n1 = bigc_item[1] == bigc_near[0] || bigc_item[1] == bigc_near[1];
+    s = (n0 && !n1) ? 1 : 0;
+  }
   if (bigc_tex[s] && bigc_tex[s] != t) release_tex(bigc_tex[s]);
   bigc_tex[s] = t; bigc_item[s] = item;
 }
@@ -1812,6 +1832,12 @@ static int nfound, pick_sel;
 static char message[256];
 static unsigned message_until;
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = frame_no + 150; }
+// (the small buttons' pop: further down, with the icons they're used on)
+static float pop_sc_at(unsigned at);
+static float pop_sc(int id);
+static void pop_hit(int id);
+static void pop_ring_at(unsigned at, float cx, float cy, float r, unsigned c);
+static void pop_ring(int id, float cx, float cy, float r, unsigned c);
 
 static void find_vaults(void) {
   nfound = 0;
@@ -2155,7 +2181,7 @@ static unsigned mix_col(unsigned a, unsigned b, float t);
 static void pill_progress(float x, float y, float w, float h, float f, int a);
 #define FL_W 280
 #define FL_H 270
-#define FL_T 5.0f    // (the outline's thickness: thin)
+#define FL_T 6.0f    // (the outline's thickness: thin, a fifth more than it was)
 #define FL_S 200.0f  // (the heart's size: its distance field's unit, in pixels)
 #define FL_TIP 246.0f // (the heart's point, in the texture)
 #define FL_ROUND 10.0f // (how much rounder than the bare shape: its corners and point softened)
@@ -2253,7 +2279,7 @@ static void draw_splash(const char *line, int alpha) {
     }
     // the heart, beating gently: its outline drawn a touch bigger on each beat
     float beat = fmaxf(0, sinf(t * 2.4f)), bs = 1 + 0.015f * beat * beat * beat;
-    vita2d_draw_texture_tint_scale(fl_tex, cx - FL_W * bs / 2, oy + FL_H / 2.0f - FL_H * bs / 2, bs, bs, with_alpha(TEXT, fa));
+    vita2d_draw_texture_tint_scale(fl_tex, cx - FL_W * bs / 2, oy + FL_H / 2.0f - FL_H * bs / 2, bs, bs, RGBA(255, 196, 216, fa)); // (the logo's light pink)
   } else heart(W / 2.0f, 200, 60, with_alpha(ACC, alpha));
   // a big striped pill under the heart, filling as the vault opens (it eases towards full while it
   //  works, and goes all the way once it's open), and the line under it, larger
@@ -2395,9 +2421,11 @@ static void pill_progress(float x, float y, float w, float h, float f, int a) {
   }
   rrect_round(fx + 2, y + 1.5f, fw - 4, h * 0.42f, fminf(r - 1.5f, h * 0.21f), with_alpha(TEXT, a * 55 / 255)); // (glass on top)
 }
-static void glass(float x, float y, float w, float h, int round) {
+static void glass_ex(float x, float y, float w, float h, int round, float r);
+static void glass(float x, float y, float w, float h, int round) { glass_ex(x, y, w, h, round, round ? h / 2 : h * 0.42f); }
+// (the same glass with corners of a radius of its own: a squircle-like tile, not a pill)
+static void glass_ex(float x, float y, float w, float h, int round, float r) {
   void (*rr)(float, float, float, float, float, unsigned) = round ? rrect_round : rrect;
-  float r = round ? h / 2 : h * 0.42f;
   rr(x, y + 1.5f, w, h, r, RGBA(0, 0, 0, 36));                                     // (its shadow)
   rr(x, y, w, h, r, with_alpha(TEXT, 30));                                         // (its rim: faint, even, all round)
   rr(x + 1, y + 1, w - 2, h - 2, r - 1, with_alpha(mix_col(SURF2, ACC, 0.32f), 235)); // (the glass, a little of the accent in it)
@@ -4308,6 +4336,9 @@ static int close_quiet; // (its sound already played: the picture flew home firs
 static void close_viewer(void) {
   if (!close_quiet) sfx(SFX_BACK);
   close_quiet = 0;
+  // (a slideshow running when the full view closes ends now, and says so now: not left on, to be
+  //  announced as stopped whenever a picture is next opened)
+  if (slideshow) { slideshow = 0; say(ss.on ? "Slideshow paused \u00b7 the session carries on" : "Slideshow ended"); }
   PT("close start");
   save_edits_now();
   PT("save_edits");
@@ -4540,11 +4571,24 @@ static void draw_viewer(void) {
 
   // (zoomed in past 1.25x: the picture again at up to 1920 px, once; back to the screen's size with the next)
   // (the one shown is here: the next picture decoded ahead, kept for when it's swiped to)
-  if (big_item == shown[vk] && big_pref_item < 0 && !vid && zoom < 1.01f && !slideshow && vk + 1 < nshown && frame_no % 10 == 0) {
-    int nx = shown[vk + 1];
-    const LvItem *ni = &vault.items[nx];
-    if (bigc_item[0] != nx && bigc_item[1] != nx && !is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && heap_room(8u << 20)) {
-      big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
+  // (and then the one before it: swiping back is at once too. The two kept are those either side; the
+  //  way it was last swiped asked first. Looked at every other frame, not every tenth: the next one
+  //  starts decoding as soon as this one's in)
+  bigc_near[0] = vk > 0 && vk <= nshown ? shown[vk - 1] : -1; bigc_near[1] = vk + 1 < nshown ? shown[vk + 1] : -1;
+  if (big_item == shown[vk] && big_pref_item < 0 && !vid && zoom < 1.01f && !slideshow && (frame_no & 1) == 0) {
+    static int last_vk = -1, back_dir;
+    if (last_vk >= 0 && vk != last_vk) back_dir = vk < last_vk;
+    last_vk = vk;
+    for (int pass = 0; pass < 2; pass++) {
+      int j = (pass == 0) != back_dir ? vk + 1 : vk - 1;
+      if (j < 0 || j >= nshown) continue;
+      int nx = shown[j];
+      const LvItem *ni = &vault.items[nx];
+      if (bigc_item[0] == nx || bigc_item[1] == nx) continue;
+      if (!is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
+        big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
+      }
+      break;
     }
   }
   if (zoom * lv_mag > 1.25f && big_item == shown[vk] && big_hi_item != shown[vk] && !vid) { make_room(16u << 20); big_hi = 1; big_hi_item = shown[vk]; ask_big(shown[vk]); big_hi = 0; }

@@ -336,6 +336,10 @@ static int show_tick(int playing) {
       ss.stage = k;
     }
     if (now - ss.saved_us > 10000000) { ss.saved_us = now; show_save(); }
+    // (the plan's whole time gone by: said at once, wherever the app is)
+    static int told_done;
+    if (ss.nst && ss.ms >= ss.nst * level_ms()) { if (!told_done) { told_done = 1; sfx(SFX_MORE); say("The session's plan is done \u00b7 the last level carries on"); } }
+    else told_done = 0;
   }
   if (playing && so.sleep && ss.play_ms > SLEEPS[so.sleep] * 60000.0) { ss.play_ms = 0; return 1; }
   return 0;
@@ -395,18 +399,29 @@ static void draw_show_plan(void) {
     vc_tri(cx + cw / 2 - 2, cy + 12 + mh / 2, 15, TEXT); // (its triangle centred in the disc)
   }
   // the kinds, as a segmented control
+  // (half as tall again as it was, each kind with its icon over its name; the glass slides to the one
+  //  picked and its icon pops)
+  static const char *const PRESET_IC[4] = {"photos", "hourglass", "sliders", "flame"};
+  const int SEG_H = 54;
   int ky = cy + 162, segw = cw - 24, sw4 = segw / 4;
-  rrect(cx + 12, ky, segw, 36, 18, SURF2);
-  glass(cx + 12 + 3 + so.preset * sw4, ky + 3, sw4 - 6, 30, 0);
+  static float seg_x = -1; static unsigned seg_at; static int seg_was = -1;
+  if (seg_x < 0) seg_x = so.preset;
+  if (seg_was != so.preset) { if (seg_was >= 0) seg_at = frame_no ? frame_no : 1; seg_was = so.preset; }
+  seg_x += (so.preset - seg_x) * ease(0.25f);
+  rrect(cx + 12, ky, segw, SEG_H, 20, SURF2);
+  glass(cx + 12 + 3 + seg_x * sw4, ky + 3, sw4 - 6, SEG_H - 6, 0);
   for (int k = 0; k < 4; k++) {
-    text_center(cx + 12 + k * sw4 + sw4 / 2, ky + 24, k == so.preset ? TEXT : DIM, 15, PRESETS[k]);
-    if (hit(cx + 12 + k * sw4, ky, sw4, 36) && k != so.preset) {
+    float icx = cx + 12 + k * sw4 + sw4 / 2.0f, sc = k == so.preset ? 1.15f * (2 - pop_sc_at(seg_at)) : 1.0f;
+    icon_sc(PRESET_IC[k], icx, ky + 20, sc, k == so.preset ? ACC : DIM);
+    text_center((int)icx, ky + 45, k == so.preset ? TEXT : DIM, 14, PRESETS[k]);
+    if (hit(cx + 12 + k * sw4, ky, sw4, SEG_H) && k != so.preset) {
       if (ss.on) say("End the session to change its kind");
       else { sfx(SFX_TOGGLE); preset(k); show_save(); }
       plan_sel = 0;
     }
   }
-  if (plan_sel == 0) focus_ring(cx + 12, ky, segw, 36);
+  if (plan_sel == 0) focus_ring(cx + 12, ky, segw, SEG_H);
+  ky += SEG_H - 36; // (what's under it, moved down as much)
   // what it will do, or where the session is
   char status[160];
   if (ss.on && ss.nst) {
@@ -439,10 +454,10 @@ static void draw_show_plan(void) {
   // what the kind is, in a few words, and how much there is
   {
     static const char *const ABOUT[] = {
-      "The Library's pictures and GIFs, and clips of half a minute or less, one after another, at one pace.",
-      "Starts low and climbs the levels slowly: 8 minutes a level, slides from 10 s down to 3 s, fading and drifting.",
-      "Climbs the levels steadily: 5 minutes a level, slides from 8 s down to 1.5 s.",
-      "Up the levels quickly: 2 minutes a level, slides from 4 s down to under a second.",
+      "Everything, at one pace.",
+      "A slow climb: 8 min a level.",
+      "A steady climb: 5 min a level.",
+      "A quick climb: 2 min a level.",
     };
     int y = text_wrap(cx + 16, ky + (levels ? 128 : 92), FAINT, 14, ABOUT[so.preset], cw - 32, 20);
     char cnt[64];
@@ -451,7 +466,8 @@ static void draw_show_plan(void) {
   }
   // Start (or carry on), and end the session
   const char *go = ss.on && levels ? "▶  Carry on" : "▶  Start";
-  int bw = ss.on ? (cw - 24 - 10) / 2 : cw - 24, by = cy + ch - 56;
+  const int SB_H = 48; // (the start button: a tenth bigger than it was)
+  int bw = ss.on ? (cw - 24 - 10) / 2 : cw - 24, by = cy + ch - 60;
   // yours: the settings kept under a name (R keeps them, L goes round them; held: let go of one)
   {
     mypre_load();
@@ -476,38 +492,47 @@ static void draw_show_plan(void) {
   }
   { // (the start button: a glowing pill that breathes, a shine running across it now and then, pressed in
     //  under a finger)
-    int bx = cx + 12, pressed = in.touching && in.tx >= bx && in.tx < bx + bw && in.ty >= by && in.ty < by + 44;
+    int bx = cx + 12, pressed = in.touching && in.tx >= bx && in.tx < bx + bw && in.ty >= by && in.ty < by + SB_H;
     float pulse = 0.5f + 0.5f * sinf(frame_no * 0.07f), sq = pressed ? 3 : 0;
-    rrect(bx - 5 - pulse * 3, by - 5 - pulse * 3, bw + 10 + pulse * 6, 54 + pulse * 6, 27, with_alpha(ACC, (int)(40 + 40 * pulse)));
-    rrect(bx + sq, by + 3 + sq, bw - sq * 2, 44 - sq * 2, 22, RGBA(0, 0, 0, 70));
-    rrect(bx + sq, by + sq, bw - sq * 2, 44 - sq * 2, 22, pressed ? mix_col(ACC, RGBA(0, 0, 0, 255), 0.15f) : ACC);
-    rrect(bx + 4 + sq, by + 3 + sq, bw - 8 - sq * 2, 17 - sq, 9, RGBA(255, 255, 255, pressed ? 14 : 28)); // (a glassy top)
+    rrect(bx - 5 - pulse * 3, by - 5 - pulse * 3, bw + 10 + pulse * 6, SB_H + 10 + pulse * 6, (SB_H + 10) / 2, with_alpha(ACC, (int)(40 + 40 * pulse)));
+    rrect(bx + sq, by + 3 + sq, bw - sq * 2, SB_H - sq * 2, SB_H / 2, RGBA(0, 0, 0, 70));
+    rrect(bx + sq, by + sq, bw - sq * 2, SB_H - sq * 2, SB_H / 2, pressed ? mix_col(ACC, RGBA(0, 0, 0, 255), 0.15f) : ACC);
+    rrect(bx + 4 + sq, by + 3 + sq, bw - 8 - sq * 2, 19 - sq, 10, RGBA(255, 255, 255, pressed ? 14 : 28)); // (a glassy top)
     // (the shine: a slanted band sweeping the whole button quickly, every two seconds or so)
     float sh = fmodf(frame_no * 9.0f, bw + 900) - 60;
     if (sh > -40 && sh < bw + 20) {
-      vita2d_set_clip_rectangle(bx + 10, by, bx + bw - 10, by + 44);
+      vita2d_set_clip_rectangle(bx + 10, by, bx + bw - 10, by + SB_H);
       vita2d_enable_clipping();
-      for (int r = 0; r < 44; r++) {
-        float off = (44 - r) * 0.6f; // (leaning right)
+      for (int r = 0; r < SB_H; r++) {
+        float off = (SB_H - r) * 0.6f; // (leaning right)
         vita2d_draw_rectangle(bx + sh + off, by + r, 26, 1, RGBA(255, 255, 255, 70));
         vita2d_draw_rectangle(bx + sh + off + 32, by + r, 8, 1, RGBA(255, 255, 255, 45));
       }
       vita2d_disable_clipping();
     }
-    text_center(bx + bw / 2, by + 29 + (int)(sq / 2), RGBA(20, 12, 16, 255), 19, go);
+    text_center(bx + bw / 2, by + 32 + (int)(sq / 2), RGBA(20, 12, 16, 255), 21, go);
   }
-  if (plan_sel == nf - 1) focus_ring(cx + 12, by, bw, 44);
-  int start = hit(cx + 12, by, bw, 44);
+  if (plan_sel == nf - 1) focus_ring(cx + 12, by, bw, SB_H);
+  int start = hit(cx + 12, by, bw, SB_H);
   if (ss.on) {
     { // (pink liquid glass: rose under, a sheen on its top half, a soft rim)
-      int ex = cx + 22 + bw, pressed = in.touching && in.tx >= ex && in.tx < ex + bw && in.ty >= by && in.ty < by + 44;
-      rrect(ex, by + 3, bw, 44, 22, RGBA(0, 0, 0, 80));
-      rrect(ex, by + (pressed ? 2 : 0), bw, 44, 22, RGBA(214, 96, 136, 225));
-      rrect(ex + 3, by + 2 + (pressed ? 2 : 0), bw - 6, 19, 10, RGBA(255, 220, 232, pressed ? 50 : 95));
-      rrect(ex + 10, by + 38 + (pressed ? 2 : 0), bw - 20, 2, 1, RGBA(255, 255, 255, 70));
-      text_center(ex + bw / 2, by + 29 + (pressed ? 2 : 0), RGBA(255, 255, 255, 255), 16, "End session  \u25a1");
+      int ex = cx + 22 + bw, pressed = in.touching && in.tx >= ex && in.tx < ex + bw && in.ty >= by && in.ty < by + SB_H, pd = pressed ? 2 : 0;
+      rrect(ex, by + 3, bw, SB_H, SB_H / 2, RGBA(0, 0, 0, 80));
+      rrect(ex, by + pd, bw, SB_H, SB_H / 2, RGBA(214, 96, 136, 225));
+      rrect(ex + 3, by + 2 + pd, bw - 6, 20, 10, RGBA(255, 220, 232, pressed ? 50 : 95));
+      rrect(ex + 10, by + SB_H - 6 + pd, bw - 20, 2, 1, RGBA(255, 255, 255, 70));
+      // (its button as on the pad: a black disc with the pink square in it)
+      int tw2 = text_w(16, "End session"), gx2 = ex + bw / 2 - (tw2 + 34) / 2;
+      text(gx2, by + 30 + pd, RGBA(255, 255, 255, 255), 16, "End session");
+      float qx = gx2 + tw2 + 22, qy = by + SB_H / 2.0f + pd;
+      circle(qx, qy + 1.5f, 14, RGBA(0, 0, 0, 90));
+      circle(qx, qy, 13, RGBA(24, 24, 28, 255));
+      circle(qx, qy, 13, RGBA(255, 255, 255, 22));
+      { unsigned pk = RGBA(236, 140, 206, 255); float h = 6.2f, th = 1.7f; // (the square's own pink, an outline)
+        rrect(qx - h, qy - h, 2 * h, th, 0.8f, pk); rrect(qx - h, qy + h - th, 2 * h, th, 0.8f, pk);
+        rrect(qx - h, qy - h, th, 2 * h, 0.8f, pk); rrect(qx + h - th, qy - h, th, 2 * h, 0.8f, pk); }
     }
-    if (hit(cx + 22 + bw, by, bw, 44)) { sfx(SFX_CLOSE); session_end("Session ended"); }
+    if (hit(cx + 22 + bw, by, bw, SB_H)) { sfx(SFX_CLOSE); session_end("Session ended"); }
   }
 
   // --- the tiles, two across ---

@@ -720,6 +720,23 @@ static void vb_detail_open(int r, int k) {
   vbd_eps = l; vbd_n = n; vbd_row = r; vbd_card = k; vbd_sel = 0; vbd_focus = 0; vbd_btn = 0;
   vbd_on = 1; vbd_at = frame_no; sfx(SFX_OPEN);
 }
+// (a round Play button: its disc, light on top, the triangle; at: when it was tapped (0 not), from
+//  which it swells and settles, a ring and a flash bursting out, the triangle leaping forward)
+#define PLAY_POP 12
+static void play_disc(float cx, float cy, float r, int pressed, unsigned at) {
+  float pu = at ? fminf(1, (frame_no - at) / (float)PLAY_POP) : 1;
+  float sc = pressed ? 0.88f : at ? 1 + 0.24f * sinf(pu * 3.14159f) * (1 - pu * 0.4f) : 1;
+  if (at) {
+    pop_ring_at(at, cx, cy, r, ACC);
+    circle(cx, cy, r * (1 + pu * 1.6f), with_alpha(TEXT, (int)(70 * (1 - pu) * (1 - pu)))); // (the flash)
+  }
+  circle(cx, cy + 2, r * sc, RGBA(0, 0, 0, 90));
+  circle(cx, cy, r * sc, at ? mix_col(ACC, TEXT, 0.25f * (1 - pu)) : ACC);
+  circle(cx, cy - r * 0.3f * sc, r * 0.62f * sc, RGBA(255, 255, 255, 50));
+  float lead = at ? 7 * sinf(pu * 3.14159f) : 0;
+  vc_tri(cx - 3 + lead, cy, r * 0.5f * sc, RGBA(20, 12, 16, 255));
+}
+static unsigned vbd_play_at; // (the overview's Play tapped: it pops, then plays)
 static void vbd_act(int b) {
   int site = vsource_site(vb_src);
   const LvPost *p = &vbd_eps[vbd_sel];
@@ -731,7 +748,8 @@ static void vbd_act(int b) {
   if (b == 2 && screen == S_WEBVIEW) { if (wv_is_long()) wv_offline(); else sw_open(); }
 }
 static void draw_vb_detail(void) {
-  if (!vbd_eps || vbd_n <= 0) { vbd_close(); return; }
+  if (!vbd_eps || vbd_n <= 0) { vbd_close(); vbd_play_at = 0; return; }
+  if (vbd_play_at && frame_no - vbd_play_at >= PLAY_POP) { vbd_play_at = 0; vbd_act(0); return; }
   VRow *row = &vrows[vbd_row];
   const LvPost *p = &vbd_eps[vbd_sel];
   float e = fminf(1, (frame_no - vbd_at) / 16.0f); e = 1 - (1 - e) * (1 - e) * (1 - e);
@@ -766,13 +784,17 @@ static void draw_vb_detail(void) {
     int bw = text_w(16, bl[b]) + (b == 0 ? 64 : 36), on = vbd_focus == 0 && vbd_btn == b;
     float lift = (1 - e) * (20 + b * 10);
     unsigned bg = b == 0 ? ACC : fav && b == 1 ? mix_col(SURF2, ACC, 0.45f) : SURF2;
-    rrect_round(bx, by + 3 + lift, bw, 44, 22, RGBA(0, 0, 0, 90));
-    rrect_round(bx, by + lift, bw, 44, 22, bg);
-    rrect_round(bx + 3, by + 2 + lift, bw - 6, 16, 8, RGBA(255, 255, 255, 30));
-    if (b == 0) vc_tri(bx + 26, by + 22 + lift, 10, RGBA(20, 12, 16, 255));
+    // (Play, tapped: the pill swells and a glow runs out from it, the triangle leaps; then it plays)
+    float pu = b == 0 && vbd_play_at ? fminf(1, (frame_no - vbd_play_at) / (float)PLAY_POP) : 0;
+    float sw2 = b == 0 && vbd_play_at ? 6 * sinf(pu * 3.14159f) : 0;
+    if (b == 0 && vbd_play_at) for (int g = 3; g >= 1; g--) rrect_round(bx - g * 5 * pu - sw2, by + lift - g * 5 * pu - sw2, bw + g * 10 * pu + 2 * sw2, 44 + g * 10 * pu + 2 * sw2, 22 + g * 5 * pu + sw2, with_alpha(ACC, (int)(60 * (1 - pu) / g)));
+    rrect_round(bx - sw2, by + 3 + lift - sw2, bw + 2 * sw2, 44 + 2 * sw2, 22 + sw2, RGBA(0, 0, 0, 90));
+    rrect_round(bx - sw2, by + lift - sw2, bw + 2 * sw2, 44 + 2 * sw2, 22 + sw2, b == 0 && vbd_play_at ? mix_col(bg, TEXT, 0.3f * (1 - pu)) : bg);
+    rrect_round(bx + 3 - sw2, by + 2 + lift - sw2, bw - 6 + 2 * sw2, 16, 8, RGBA(255, 255, 255, 30));
+    if (b == 0) vc_tri(bx + 26 + 8 * sinf(pu * 3.14159f), by + 22 + lift, 10, RGBA(20, 12, 16, 255));
     text(bx + (b == 0 ? 44 : 18), by + 29 + lift, b == 0 ? RGBA(20, 12, 16, 255) : TEXT, 16, bl[b]);
     if (on) focus_ring(bx, by + lift, bw, 44);
-    if (hit((int)bx, (int)by, bw, 44)) { vbd_focus = 0; vbd_btn = b; sfx(SFX_SELECT); vbd_act(b); return; }
+    if (!vbd_play_at && hit((int)bx, (int)by, bw, 44)) { vbd_focus = 0; vbd_btn = b; sfx(SFX_SELECT); if (b == 0) vbd_play_at = frame_no ? frame_no : 1; else { vbd_act(b); return; } }
     bx += bw + 12;
   }
   // the episodes: numbered pills, the chosen one lit
@@ -796,7 +818,7 @@ static void draw_vb_detail(void) {
   if (in.pressed & SCE_CTRL_UP) { if (vbd_focus == 1 && vbd_sel >= 8) vbd_sel -= 8; else vbd_focus = 0; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_RIGHT) { if (vbd_focus == 0) vbd_btn = vbd_btn < 2 ? vbd_btn + 1 : 2; else if (vbd_sel + 1 < vbd_n) vbd_sel++; sfx(SFX_TICK); }
   if (in.pressed & SCE_CTRL_LEFT) { if (vbd_focus == 0) vbd_btn = vbd_btn > 0 ? vbd_btn - 1 : 0; else if (vbd_sel > 0) vbd_sel--; sfx(SFX_TICK); }
-  if (in.pressed & SCE_CTRL_CROSS) { sfx(SFX_SELECT); vbd_act(vbd_focus == 1 ? 0 : vbd_btn); return; }
+  if ((in.pressed & SCE_CTRL_CROSS) && !vbd_play_at) { sfx(SFX_SELECT); int b = vbd_focus == 1 ? 0 : vbd_btn; if (b == 0) vbd_play_at = frame_no ? frame_no : 1; else { vbd_act(b); return; } }
   if (in.pressed & SCE_CTRL_TRIANGLE) { vbd_act(1); }
 }
 static void draw_videos(void) {
@@ -916,7 +938,7 @@ static void draw_videos(void) {
       float x = 30 + k * (VB_CW + 12) - vb_x[r], cy = ry + 32;
       if (x < W && x + VB_CW > 0) {
         int on = r == vb_row && vb_col[r] == k && !in.touching;
-        glass(x, cy, VB_CW, VB_CH, 0);
+        glass_ex(x, cy, VB_CW, VB_CH, 1, 24); // (a squircle: gently rounded corners, not a pill's)
         circle(x + VB_CW / 2, cy + 38, 20, with_alpha(ACC, on ? 255 : 120));
         icon("grid", x + VB_CW / 2, cy + 38, on ? RGBA(20, 12, 16, 255) : TEXT);
         text_center((int)(x + VB_CW / 2), (int)cy + 80, TEXT, 16, "All");
@@ -972,20 +994,13 @@ static void draw_videos(void) {
       vb_title_of(&hr->p[hk], tt, sizeof tt);
       if (!tt[0]) snprintf(tt, sizeof tt, "%s", VROWS[hrow].title);
       int two_lines = 0;
-      // (its name on up to two lines: an episode's number is at its end, and cut off it looked the same as the one before)
-      { int maxw = (int)px0 - 30, fs = 27; char l1[160]; const char *rest = NULL;
-        if (text_w(fs, tt) <= maxw) snprintf(l1, sizeof l1, "%s", tt);
-        else { size_t cut = 0; for (size_t i = 0; tt[i]; i++) if (tt[i] == ' ') { char tr[160]; snprintf(tr, sizeof tr, "%.*s", (int)i, tt); if (text_w(fs, tr) > maxw) break; cut = i; }
-               if (!cut) cut = strlen(tt); snprintf(l1, sizeof l1, "%.*s", (int)cut, tt); rest = tt[cut] ? tt + cut + 1 : NULL; }
-        two_lines = rest != NULL;
-        float ty = y0 + (rest ? 86 : 104); // (clear of the source button above, however small the banner)
-        for (int o = 0; o < 3; o++) {
-          text_fit(30 + (o == 1), ty + (o == 2), TEXT, fs, l1, maxw);
-          if (rest) text_fit(30 + (o == 1), ty + 32 + (o == 2), TEXT, fs, rest, maxw);
-        } }
+      // (its name on one line, a little lower; too long, its end fades into the page, no "…")
+      { int maxw = (int)px0 - 30, fs = 27;
+        float ty = y0 + 112;
+        text_fade(30, (int)ty, TEXT, fs, tt, maxw, RGBA(8, 6, 10, 255), 3); }
       // its tags: glass chips, two lines at most
       { char tg[600]; snprintf(tg, sizeof tg, "%s", hr->p[hk].tags ? hr->p[hk].tags : "");
-        int cx = 30, cy = (int)(y0 + (two_lines ? 128 : 120)), lines = 0, maxl = shrink > 30 ? 0 : two_lines ? 1 : 2; // (shrunk: no chips, the room is the title's)
+        int cx = 30, cy = (int)(y0 + 128), lines = 0, maxl = shrink > 30 ? 0 : two_lines ? 1 : 2; // (shrunk: no chips, the room is the title's)
         for (char *t = strtok(tg, " "); t && lines < maxl; t = strtok(NULL, " ")) {
           for (char *c = t; *c; c++) if (*c == '_') *c = ' ';
           if (strcasestr(tt, t) || strlen(t) < 3) continue; // (a word of its name isn't a tag)
@@ -999,15 +1014,16 @@ static void draw_videos(void) {
         } }
       // Play: a pink glass button, a glow beating behind it like a heart; its triangle centred
       float pcx = 60, pcy = y0 + hh - 42, pr = 24;
-      int pressed = in.touching && hypotf(in.tx - pcx, in.ty - pcy) < pr + 6;
+      // (tapped: it swells, a ring and a flash burst out of it and the triangle leaps forward; the
+      //  video opens as that settles, a few frames on)
+      static unsigned hp_at; static int hp_r, hp_k;
+      if (hp_at && frame_no - hp_at >= PLAY_POP) { int rr = hp_r, kk = hp_k; hp_at = 0; vb_play(rr, kk); in = vb_keep; return; }
+      int pressed = !hp_at && in.touching && hypotf(in.tx - pcx, in.ty - pcy) < pr + 6;
       float br = 0.5f - 0.5f * cosf(frame_no * 6.2832f / 180.0f); // (a slow breath, three seconds)
       for (int g = 4; g >= 1; g--) circle(pcx, pcy, pr + g * 4, with_alpha(ACC, (int)((10 + 10 * br) / g)));
-      circle(pcx, pcy + 2, pr * (pressed ? 0.9f : 1), RGBA(0, 0, 0, 90));
-      circle(pcx, pcy, pr * (pressed ? 0.9f : 1), ACC);
-      circle(pcx, pcy - pr * 0.3f, pr * 0.62f, RGBA(255, 255, 255, 50));
-      vc_tri(pcx - 3, pcy, 12, RGBA(20, 12, 16, 255));
+      play_disc(pcx, pcy, pr, pressed, hp_at);
       text(pcx + 40, pcy + 7, TEXT, 19, "Play");
-      if (hit((int)(pcx - pr - 4), (int)(pcy - pr - 4), (int)(pr * 2 + 80), (int)(pr * 2 + 8))) { sfx(SFX_SELECT); vb_play(hrow, hk); in = vb_keep; return; }
+      if (!hp_at && hit((int)(pcx - pr - 4), (int)(pcy - pr - 4), (int)(pr * 2 + 80), (int)(pr * 2 + 8))) { sfx(SFX_SELECT); hp_at = frame_no ? frame_no : 1; hp_r = hrow; hp_k = hk; }
     } else if (r0->state == 3) text_fit(30, y0 + 134, ACC2, 16, r0->err, 600);
     else if (site >= 0 && LV_SITES[site].needs_key && !wkeys[site][0]) text_fit(30, y0 + 134, ACC2, 16, "Needs your account's API key: the Browser's Filter → API key", 600);
     else spinner(60, y0 + 140, 16);
@@ -1060,24 +1076,45 @@ static void draw_vb_all(void) {
   rrect(wx + 2, wy + 2, ww - 4, 56, 22, with_alpha(TEXT, 8));
   icon("grid", wx + 30, wy + 30, ACC);
   text(wx + 52, wy + 38, TEXT, 21, VROWS[r].title);
-  // ✕
-  circle(wx + ww - 34, wy + 30, 19, SURF2);
-  icon("xmark", wx + ww - 34, wy + 30, TEXT);
-  if ((in.tap && hypotf(in.tap_x - (wx + ww - 34), in.tap_y - (wy + 30)) < 26) || (in.pressed & SCE_CTRL_CIRCLE)) { sfx(SFX_CLOSE); vb_all_row = -1; in.tap = 0; in.pressed = 0; return; }
+  // ✕: a round glass button with the ○ key's badge, squeezed under a finger, a ring as it closes
+  { float xc = wx + ww - 40, yc = wy + 31, r = 22;
+    int pressed = in.touching && hypotf(in.tx - xc, in.ty - yc) < r + 10;
+    float sc = pressed ? 0.88f : 1;
+    circle(xc, yc + 2, r * sc + 1, RGBA(0, 0, 0, 70));
+    circle(xc, yc, r * sc, with_alpha(TEXT, 34));
+    circle(xc, yc, r * sc - 1.5f, mix_col(SURF2, ACC, pressed ? 0.45f : 0.22f));
+    circle(xc, yc - r * 0.36f, r * 0.6f * sc, with_alpha(TEXT, 16)); // (light from above)
+    icon_sc("xmark", xc, yc, 1.15f * sc, TEXT);
+    text(wx + ww - 40 - 22 - text_w(13, "\u25cb Close") - 10, wy + 36, FAINT, 13, "\u25cb Close");
+    if ((in.tap && hypotf(in.tap_x - xc, in.tap_y - yc) < r + 10) || (in.pressed & SCE_CTRL_CIRCLE)) { sfx(SFX_CLOSE); vb_all_row = -1; in.tap = 0; in.pressed = 0; return; } }
   const int cols = 4, gap = 12, cw = (ww - 40 - (cols - 1) * gap) / cols, ch = cw * 9 / 16, top = wy + 66;
   int n = row->n < VB_PER ? row->n : VB_PER, rows = (n + cols - 1) / cols;
   float vmax = rows * (ch + gap) - (wh - 76);
   if (vmax < 0) vmax = 0;
-  if (in.touching && in.down_y > top) vb_all_scroll -= in.drag_dy;
-  vb_all_scroll += in.ly * 12 * ft;
-  if (vb_all_scroll < 0) vb_all_scroll = 0;
-  if (vb_all_scroll > vmax) vb_all_scroll = vmax;
-  static int sel;
-  if (sel >= n) sel = 0;
-  if (in.pressed & SCE_CTRL_RIGHT && sel < n - 1) sel++;
-  if (in.pressed & SCE_CTRL_LEFT && sel > 0) sel--;
-  if (in.pressed & SCE_CTRL_DOWN && sel + cols < n) sel += cols;
-  if (in.pressed & SCE_CTRL_UP && sel - cols >= 0) sel -= cols;
+  // (scrolled by a finger, with a glide after it; by the stick; and by the D-pad: the chosen card
+  //  brought into view)
+  static int sel, last_r = -1, pad_used;
+  static float vel;
+  if (last_r != r || u < 0.1f) { if (last_r != r) { sel = 0; pad_used = 0; } last_r = r; vel = 0; }
+  if (sel >= n) sel = n ? n - 1 : 0;
+  int moved_sel = 0;
+  if ((in.pressed & SCE_CTRL_RIGHT) && sel < n - 1) { sel++; moved_sel = 1; }
+  if ((in.pressed & SCE_CTRL_LEFT) && sel > 0) { sel--; moved_sel = 1; }
+  if ((in.pressed & SCE_CTRL_DOWN) && sel + cols < n) { sel += cols; moved_sel = 1; }
+  else if ((in.pressed & SCE_CTRL_DOWN) && sel / cols < rows - 1) { sel = n - 1; moved_sel = 1; }
+  if ((in.pressed & SCE_CTRL_UP) && sel - cols >= 0) { sel -= cols; moved_sel = 1; }
+  if (moved_sel) { sfx(SFX_TICK); pad_used = 1; vel = 0; }
+  if (in.touching && in.down_y > top && in.down_y < wy + wh) { vb_all_scroll -= in.drag_dy; vel = -in.drag_dy; pad_used = 0; }
+  else { vb_all_scroll += vel * ft; vel *= decay(0.92f); if (fabsf(vel) < 0.3f) vel = 0; }
+  if (in.ly) { vb_all_scroll += in.ly * 12 * ft; vel = 0; }
+  if (pad_used && !in.touching) { // (the chosen card's row kept in the window)
+    float sy = (sel / cols) * (ch + gap), view = wh - 76, want = vb_all_scroll;
+    if (sy < want) want = sy;
+    if (sy + ch > want + view) want = sy + ch - view;
+    vb_all_scroll += (want - vb_all_scroll) * ease(0.3f);
+  }
+  if (vb_all_scroll < 0) { vb_all_scroll = 0; vel = 0; }
+  if (vb_all_scroll > vmax) { vb_all_scroll = vmax; vel = 0; }
   vita2d_set_clip_rectangle(wx, top, wx + ww, wy + wh - 6);
   vita2d_enable_clipping();
   for (int k = 0; k < n; k++) {
@@ -1091,8 +1128,8 @@ static void draw_vb_all(void) {
     vb_title_of(&row->p[k], tt, sizeof tt);
     grad(x, y + ch - 40, cw, 40, RGBA(0, 0, 0, 255), 0, 190, 0);
     text_fit((int)x + 10, (int)(y + ch - 10), TEXT, 13, tt, cw - 20);
-    if (k == sel && !in.touching) focus_ring(x, y, cw, ch);
-    if (hit((int)x, (int)y, cw, ch) && in.tap_y > top) { sel = k; sfx(SFX_SELECT); vb_all_row = -1; vb_play(r, k); vita2d_disable_clipping(); return; }
+    if (k == sel && pad_used && !in.touching) focus_ring(x, y, cw, ch);
+    if (hit((int)x, (int)y, cw, ch) && in.tap_y > top && in.tap_y < wy + wh - 6) { sel = k; sfx(SFX_SELECT); vb_all_row = -1; vb_play(r, k); vita2d_disable_clipping(); return; }
   }
   vita2d_disable_clipping();
   if ((in.pressed & SCE_CTRL_CROSS) && n) { sfx(SFX_SELECT); vb_all_row = -1; vb_play(r, sel); return; }
