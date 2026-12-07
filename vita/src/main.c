@@ -348,6 +348,7 @@ static unsigned bad_draws;
   } while (0)
 static void text(int x, int y, unsigned col, int size, const char *s) {
   if (x < -4000 || x > 4000 || y < -4000 || y > 4000 || !s) return; // (off anywhere sensible: a bad number)
+  if (y < -100 || y > H + 100 || x > W + 4 || !*s) return; // (off the screen: its glyphs not walked, as long lists scroll)
   size = TS(size);
   if (pgf && has_wide(s)) vita2d_pgf_draw_text(pgf, x, y, col, size / 17.0f, s);
   else vita2d_font_draw_text(font_at(size), x, y, col, size, s);
