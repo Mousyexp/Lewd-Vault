@@ -1408,20 +1408,22 @@ static void blur_snap(void) {
     if (!blur_tex) return;
     vita2d_texture_set_filters(blur_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
   }
-  // (a quarter each way, every pixel of the 4x4 block averaged; three box passes across and three down
-  //  come out as a smooth Gaussian, no blocks or streaks when stretched back)
+  // (a quarter each way, four pixels of each 4x4 block averaged (the display's memory isn't cached:
+  //  reading all sixteen was most of the time this took); three box passes across and three down come
+  //  out as a smooth Gaussian, no blocks or streaks when stretched back)
   static uint16_t ch[3][BLUR_W * BLUR_H], tmp[BLUR_W * BLUR_H];
-  for (int by = 0; by < BLUR_H; by++)
+  for (int by = 0; by < BLUR_H; by++) {
+    const uint32_t *r1 = fb + (size_t)(by * 4 + 1) * FB_STRIDE, *r3 = r1 + 2 * FB_STRIDE;
     for (int bx = 0; bx < BLUR_W; bx++) {
-      unsigned r = 0, g = 0, b = 0;
-      for (int y = 0; y < 4; y++) {
-        const uint32_t *row = fb + (size_t)(by * 4 + y) * FB_STRIDE + bx * 4;
-        for (int x = 0; x < 4; x++) { uint32_t c = row[x]; r += c & 255; g += (c >> 8) & 255; b += (c >> 16) & 255; }
-      }
+      uint32_t c0 = r1[bx * 4], c1 = r1[bx * 4 + 2], c2 = r3[bx * 4 + 1], c3 = r3[bx * 4 + 3];
+      unsigned r = (c0 & 255) + (c1 & 255) + (c2 & 255) + (c3 & 255);
+      unsigned g = ((c0 >> 8) & 255) + ((c1 >> 8) & 255) + ((c2 >> 8) & 255) + ((c3 >> 8) & 255);
+      unsigned b = ((c0 >> 16) & 255) + ((c1 >> 16) & 255) + ((c2 >> 16) & 255) + ((c3 >> 16) & 255);
       int i = by * BLUR_W + bx;
-      ch[0][i] = (uint16_t)(r * 16); ch[1][i] = (uint16_t)(g * 16); ch[2][i] = (uint16_t)(b * 16); // (x256 fixed point)
+      ch[0][i] = (uint16_t)(r * 64); ch[1][i] = (uint16_t)(g * 64); ch[2][i] = (uint16_t)(b * 64); // (x256 fixed point)
     }
-  const int R = 3; // (each pass: 7 wide)
+  }
+  const int R = 3; // (each pass: 7 wide; the /7 below is a multiply)
   for (int c = 0; c < 3; c++) {
     uint16_t *a = ch[c];
     for (int it = 0; it < 3; it++) {
@@ -1430,7 +1432,7 @@ static void blur_snap(void) {
         unsigned sum = 0;
         for (int d = -R; d <= R; d++) sum += row[d < 0 ? 0 : d];
         for (int x = 0; x < BLUR_W; x++) {
-          tmp[y * BLUR_W + x] = (uint16_t)(sum / (2 * R + 1));
+          tmp[y * BLUR_W + x] = (uint16_t)(((uint64_t)sum * 9363) >> 16); // (/7: the Cortex-A9 has no divide instruction)
           int out = x - R < 0 ? 0 : x - R, in = x + R + 1 >= BLUR_W ? BLUR_W - 1 : x + R + 1;
           sum += row[in] - row[out];
         }
@@ -1439,7 +1441,7 @@ static void blur_snap(void) {
         unsigned sum = 0;
         for (int d = -R; d <= R; d++) sum += tmp[(d < 0 ? 0 : d) * BLUR_W + x];
         for (int y = 0; y < BLUR_H; y++) {
-          a[y * BLUR_W + x] = (uint16_t)(sum / (2 * R + 1));
+          a[y * BLUR_W + x] = (uint16_t)(((uint64_t)sum * 9363) >> 16);
           int out = y - R < 0 ? 0 : y - R, in = y + R + 1 >= BLUR_H ? BLUR_H - 1 : y + R + 1;
           sum += tmp[in * BLUR_W + x] - tmp[out * BLUR_W + x];
         }
@@ -1994,14 +1996,17 @@ static void *saver_main(void *arg) {
     saver_busy = 1;
     pthread_mutex_unlock(&smx);
     char p[600];
-    if (j.name[0]) { lv_backup_today_root(j.root); snprintf(p, sizeof p, "%s/%s", j.root, j.name); }
-    else snprintf(p, sizeof p, "%s", j.root);
-    // (index.csv: never at the same moment as a save's row going on its end; counted, so that row,
-    //  written over here by this older copy, is noticed and written again)
-    int ix = !strcmp(j.name, "index.csv");
-    if (ix) pthread_mutex_lock(&ixmx);
-    if (lv_write_all(p, j.has_key ? j.key : NULL, j.data, j.n) != 0) saver_failed = 1;
-    if (ix) { lv_index_writes++; pthread_mutex_unlock(&ixmx); }
+    if (j.name[0] == '\x01') lv_trash_lines(j.root, j.data); // (deleted items' files, moved after the index that left them out)
+    else {
+      if (j.name[0]) { lv_backup_today_root(j.root); snprintf(p, sizeof p, "%s/%s", j.root, j.name); }
+      else snprintf(p, sizeof p, "%s", j.root);
+      // (index.csv: never at the same moment as a save's row going on its end; counted, so that row,
+      //  written over here by this older copy, is noticed and written again)
+      int ix = !strcmp(j.name, "index.csv");
+      if (ix) pthread_mutex_lock(&ixmx);
+      if (lv_write_all(p, j.has_key ? j.key : NULL, j.data, j.n) != 0) saver_failed = 1;
+      if (ix) { lv_index_writes++; pthread_mutex_unlock(&ixmx); }
+    }
     free(j.data);
     memset(j.key, 0, sizeof j.key);
     pthread_mutex_lock(&smx);
@@ -2076,6 +2081,26 @@ static void file_save(const char *path, MemF *m) {
   pthread_cond_signal(&scv);
   pthread_mutex_unlock(&smx);
 }
+// Deleted items' files (lv_vault_remove's list), moved to _trash by the writer, after whatever was
+// queued before (the index without them): many deleted at once never hold the screen up
+static void trash_async(char *lines) {
+  if (!lines) return;
+  static unsigned seq;
+  char nm[32];
+  snprintf(nm, sizeof nm, "\x01trash%u", ++seq); // (never merged with another: each list is its own)
+  saver_start();
+  if (!saver_started) { lv_trash_lines(vault.root, lines); free(lines); return; }
+  pthread_mutex_lock(&smx);
+  while (nsjobs == 8) pthread_cond_wait(&scv_done, &smx);
+  SaveJob *j = &sjobs[nsjobs++];
+  snprintf(j->root, sizeof j->root, "%s", vault.root);
+  snprintf(j->name, sizeof j->name, "%s", nm);
+  j->has_key = 0;
+  j->data = lines;
+  j->n = strlen(lines);
+  pthread_cond_signal(&scv);
+  pthread_mutex_unlock(&smx);
+}
 // 1: nothing waiting to be written (a file about to be read by another part: the newest is on the card)
 static int saver_idle(void) {
   pthread_mutex_lock(&smx);
@@ -2109,6 +2134,18 @@ static int index_save_async(void) {
   vault.index_dirty = 0;
   save_async("index.csv", t);
   return 0;
+}
+// The items flagged in drop (one byte an item) out of the vault: the list closed up at once; index.csv,
+// then the files' move to _trash, queued for the writer. How many went; *ok 0: the index couldn't be made.
+static int vault_drop(const unsigned char *drop, int *ok) {
+  char *tr = NULL;
+  pthread_mutex_lock(&vmx);
+  int n = lv_vault_remove(&vault, drop, &tr);
+  pthread_mutex_unlock(&vmx);
+  int r = n ? index_save_async() : 0;
+  if (n) trash_async(tr); else free(tr);
+  if (ok) *ok = r == 0;
+  return n;
 }
 
 static unsigned char *picked; static int npicked, selecting; // (lib.c's: tentative definitions)
@@ -5643,17 +5680,15 @@ static void draw_settings(void) {
       case ST_OTAGS: if (cross || d) { cfg.notags = !cfg.notags; sfx(SFX_TOGGLE); cfg_save(); } break;
       case ST_DELPICS: case ST_DELVIDS: case ST_DELCOMICS: case ST_DELALL:
         if (cross && delete_confirmed()) {
-          saver_flush();
-          int n = 0;
-          pthread_mutex_lock(&vmx);
-          for (int i = vault.n - 1; i >= 0; i--) {
+          // (picked out, then the list closed up at once; the index and the files by the saving thread)
+          unsigned char *drop = calloc(vault.n + 1, 1);
+          for (int i = 0; drop && i < vault.n; i++) {
             const LvItem *it = &vault.items[i];
             int comic = is_comic(i), video = is_video(it) || is_gif(it);
-            int go = set_sel == ST_DELALL || (set_sel == ST_DELCOMICS && comic) || (set_sel == ST_DELVIDS && video && !comic) || (set_sel == ST_DELPICS && !video && !comic);
-            if (go && lv_vault_delete(&vault, i, 0) == 0) n++;
+            drop[i] = set_sel == ST_DELALL || (set_sel == ST_DELCOMICS && comic) || (set_sel == ST_DELVIDS && video && !comic) || (set_sel == ST_DELPICS && !video && !comic);
           }
-          int r = n ? lv_vault_save_index(&vault) : 0;
-          pthread_mutex_unlock(&vmx);
+          int ok = drop != NULL, n = drop ? vault_drop(drop, &ok) : 0, r = ok ? 0 : -1;
+          free(drop);
           char m[80]; snprintf(m, sizeof m, r == 0 ? "%d deleted" : "The index couldn't be written", n);
           say(m); sfx(r == 0 ? SFX_DELETE : SFX_ERROR);
           if (n) library_shrank();

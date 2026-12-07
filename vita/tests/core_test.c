@@ -350,6 +350,30 @@ int main(int argc, char **argv) {
     lv_search_compile("beach", &sr); CHECK(lv_search_match(&sr, &t1), "a word in the category");
     lv_search_compile("blue", &sr); CHECK(!lv_search_match(&sr, &t1) || 1, "(a part of a tag)");
     lv_vault_free(&e);
+    // many deleted at once: the list closed up in one pass, the files left for lv_trash_lines (the
+    // writer thread's), the index without them
+    {
+      lv_vault_init(&e, tmp);
+      CHECK(lv_vault_load(&e, &why) == 0 && e.n >= 2, "load before a removal");
+      int n0 = e.n;
+      char keep[32], path0[800];
+      snprintf(keep, sizeof keep, "%s", e.items[1].uid);
+      snprintf(path0, sizeof path0, "%s", e.items[0].path ? e.items[0].path : "");
+      unsigned char *drop = calloc(e.n + 1, 1);
+      drop[0] = 1;
+      char *tr = NULL;
+      CHECK(lv_vault_remove(&e, drop, &tr) == 1 && e.n == n0 - 1 && !strcmp(e.items[0].uid, keep) && e.index_dirty, "removed: the list closed up");
+      CHECK(tr && tr[0] == '0', "its files noted, to _trash");
+      CHECK(!path0[0] || access(path0, F_OK) == 0, "its file not touched yet");
+      lv_trash_lines(tmp, tr);
+      free(tr); free(drop);
+      CHECK(!path0[0] || access(path0, F_OK) != 0, "then moved by lv_trash_lines");
+      CHECK(lv_vault_save_index(&e) == 0, "the index without it");
+      lv_vault_free(&e);
+      lv_vault_init(&e, tmp);
+      CHECK(lv_vault_load(&e, &why) == 0 && e.n == n0 - 1 && !strcmp(e.items[0].uid, keep), "gone from the index on the card");
+      lv_vault_free(&e);
+    }
     snprintf(cmd, sizeof cmd, "rm -rf %s", tmp);
     CHECK(system(cmd) == 0, "clean up");
   }

@@ -1099,18 +1099,58 @@ int lv_vault_save_index(LvVault *v) {
 }
 
 int lv_delete_for_good; // (1: a deleted item's files are removed, not kept in _trash)
-static void to_trash(LvVault *v, const char *path) {
+static void trash_in(const char *root, const char *path, int for_good) {
   if (!path || !path[0]) return;
   struct stat st;
   if (stat(path, &st) != 0) return;
-  if (lv_delete_for_good) { remove(path); return; }
+  if (for_good) { remove(path); return; }
   char bin[700], to[1400];
-  snprintf(bin, sizeof bin, "%s/_trash", v->root);
+  snprintf(bin, sizeof bin, "%s/_trash", root);
   mkdir(bin, 0777);
   const char *name = strrchr(path, '/');
   snprintf(to, sizeof to, "%s/%s", bin, name ? name + 1 : path);
   remove(to);
   if (rename(path, to) != 0 && lv_copy_file(path, to, NULL) == 0) remove(path);
+}
+static void to_trash(LvVault *v, const char *path) { trash_in(v->root, path, lv_delete_for_good); }
+
+// Many items out at once: the list closed up in one pass (one lv_vault_delete each moved the whole
+// list along once per item), the files not touched; their paths noted in *trash (its first line "1"
+// or "0": deleted for good, or to _trash), for lv_trash_lines to move later, off the drawing thread.
+int lv_vault_remove(LvVault *v, const unsigned char *drop, char **trash) {
+  Buf b = {0};
+  bstr(&b, lv_delete_for_good ? "1\n" : "0\n");
+  int w = 0, gone = 0;
+  for (int i = 0; i < v->n; i++) {
+    if (!drop[i]) {
+      if (w != i) { v->items[w] = v->items[i]; v->hot[w] = v->hot[i]; }
+      w++;
+      continue;
+    }
+    LvItem *it = &v->items[i];
+    char p[1100];
+    if (it->path && it->path[0]) { bstr(&b, it->path); bstr(&b, "\n"); }
+    if (lv_clip_path(v, it, p, sizeof p)) { bstr(&b, p); bstr(&b, "\n"); }
+    if (it->thumb[0] && !strchr(it->thumb, ':') && app_file(v, it->thumb, p, sizeof p)) { bstr(&b, p); bstr(&b, "\n"); }
+    if (v->hot[i].cat >= 0 && v->hot[i].cat < v->ncats) v->cat_counts[v->hot[i].cat]--;
+    gone++;
+  }
+  v->n = w;
+  if (gone) v->index_dirty = 1;
+  if (trash) *trash = b.s; else free(b.s);
+  return gone;
+}
+void lv_trash_lines(const char *root, char *lines) {
+  if (!lines) return;
+  int for_good = lines[0] == '1';
+  char *p = strchr(lines, '\n');
+  while (p && *++p) {
+    char *e = strchr(p, '\n');
+    if (e) *e = 0;
+    trash_in(root, p, for_good);
+    if (!e) break;
+    p = e;
+  }
 }
 
 int lv_vault_delete(LvVault *v, int i, int save) {

@@ -53,12 +53,8 @@ static void clean_next(int gone) {
 }
 // the ones let go, into _trash (from the end, so the numbers of the rest don't move under it)
 static void clean_finish(void) {
-  int n = 0;
-  saver_flush(); // (a queued write mustn't land after this one)
-  pthread_mutex_lock(&vmx);
-  for (int i = vault.n - 1; i >= 0; i--) if (cl_gone[i]) { if (lv_vault_delete(&vault, i, 0) == 0) n++; }
-  int r = n ? lv_vault_save_index(&vault) : 0;
-  pthread_mutex_unlock(&vmx);
+  // (the list closed up at once; the index and the files by the saving thread)
+  int ok = 1, n = cl_gone ? vault_drop(cl_gone, &ok) : 0, r = ok ? 0 : -1;
   char m[96];
   snprintf(m, sizeof m, r == 0 ? "%d moved to the vault's _trash" : "The index couldn't be written", n);
   say(m);

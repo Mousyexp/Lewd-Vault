@@ -149,20 +149,19 @@ static void draw_dupes(void) {
       text(bx + w1 + 32, by + 28, TEXT, 16, "Leave them");
       text(bx + w1 + w2 + 36, by + 28, FAINT, 13, "✕ trash  ·  → leave  ·  ○ back");
       if (hit(bx, by, w1, 44) || (in.pressed & SCE_CTRL_CROSS)) {
-        saver_flush();
-        pthread_mutex_lock(&vmx);
-        // (from the last item down: the places of those before stay as they are)
-        int del[64], nd = 0;
-        for (int k = 1; k < len && nd < 64; k++) del[nd++] = dp_order[st + k];
-        for (int a = 0; a < nd; a++) for (int b2 = a + 1; b2 < nd; b2++) if (del[b2] > del[a]) { int t = del[a]; del[a] = del[b2]; del[b2] = t; }
-        for (int a = 0; a < nd; a++) {
-          lv_vault_delete(&vault, del[a], 0);
-          // (the fingerprints follow the items down, as the vault's own list does: nothing looked at again)
-          memmove(dp_hash + del[a], dp_hash + del[a] + 1, (size_t)(dp_total - del[a] - 1) * sizeof *dp_hash);
-          dp_total--;
+        // (all but the first out: the list closed up at once, the index and the files by the saving thread)
+        unsigned char *drop = calloc(vault.n + 1, 1);
+        for (int k = 1; drop && k < len; k++) { int i = dp_order[st + k]; if (i >= 0 && i < vault.n) drop[i] = 1; }
+        int ok = drop != NULL;
+        if (drop) {
+          // (the fingerprints follow the items, closed up the same way: nothing looked at again)
+          int w = 0;
+          for (int i = 0; i < dp_total && i < vault.n; i++) if (!drop[i]) dp_hash[w++] = dp_hash[i];
+          vault_drop(drop, &ok);
+          dp_total = w;
+          free(drop);
         }
-        int r = lv_vault_save_index(&vault);
-        pthread_mutex_unlock(&vmx);
+        int r = ok ? 0 : -1;
         sfx(r == 0 ? SFX_DELETE : SFX_ERROR);
         say(r == 0 ? "The rest went to the vault's trash" : "The index couldn't be written");
         library_shrank();

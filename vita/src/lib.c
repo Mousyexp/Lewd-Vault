@@ -958,13 +958,11 @@ static int delete_confirmed(void) {
 // the chosen ones, deleted for good (the bar's Delete, the sheet's)
 static void library_shrank(void);
 static void delete_picked(void) {
-  pthread_mutex_lock(&vmx);
-  int n = 0;
-  for (int i = vault.n - 1; i >= 0; i--) if (picked && picked[i] && lv_vault_delete(&vault, i, 0) == 0) n++;
-  pthread_mutex_unlock(&vmx);
-  int r = index_save_async(); // (written by the saving thread, after any write queued before)
-  sfx(r == 0 ? SFX_DELETE : SFX_ERROR);
-  char m[64]; snprintf(m, sizeof m, r == 0 ? "%d deleted" : "The index couldn't be written", n);
+  // (the list closed up at once; the index and the files moved by the saving thread: hundreds picked
+  //  never hold the screen up)
+  int ok = 1, n = picked ? vault_drop(picked, &ok) : 0;
+  sfx(ok ? SFX_DELETE : SFX_ERROR);
+  char m[64]; snprintf(m, sizeof m, ok ? "%d deleted" : "The index couldn't be written", n);
   say(m);
   selecting = 0;
   lsheet = LS_NONE;
@@ -989,12 +987,14 @@ static void library_shrank(void) {
   lib_after_change();
 }
 static int delete_item(int i) {
-  pthread_mutex_lock(&vmx);
-  int r = lv_vault_delete(&vault, i, 0);
-  pthread_mutex_unlock(&vmx);
-  if (r != 0) { sfx(SFX_ERROR); say("It couldn't be deleted"); return -1; }
-  // (index.csv written by the saving thread, after any write queued before: the screen goes on)
-  if (index_save_async() != 0) say("The change couldn't be written to the card");
+  unsigned char *drop = i >= 0 && i < vault.n ? calloc(vault.n + 1, 1) : NULL;
+  if (!drop) { sfx(SFX_ERROR); say("It couldn't be deleted"); return -1; }
+  drop[i] = 1;
+  // (index.csv, then the file into _trash, by the saving thread: the screen goes on)
+  int ok = 1;
+  vault_drop(drop, &ok);
+  free(drop);
+  if (!ok) say("The change couldn't be written to the card");
   sfx(SFX_DELETE);
   library_shrank();
   return 0;

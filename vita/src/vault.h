@@ -113,6 +113,8 @@ void lv_backup_today_root(const char *root);
 // for an Untraceable vault, and its row out of index.csv (saved). 0 on success.
 extern int lv_delete_for_good; // (1: lv_vault_delete removes the files instead of moving them to _trash)
 int lv_vault_delete(LvVault *v, int i, int save); // (save 0: several in a row, then lv_vault_save_index)
+int lv_vault_remove(LvVault *v, const unsigned char *drop, char **trash); // (drop[i]: out; files left for lv_trash_lines)
+void lv_trash_lines(const char *root, char *lines); // (lv_vault_remove's list: each file moved to _trash, or deleted)
 char *lv_index_csv(const LvVault *v); // (malloc'd)
 
 // After a sync with Google Drive: "index (from Drive).csv" and "views (from Drive).csv" folded in, as

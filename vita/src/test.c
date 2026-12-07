@@ -619,7 +619,19 @@ static void tk_step(void) {
       }
       if (step == 2 || step == 3) in.ly = 1; // (scrolled, so it has things to fetch)
       if (T.t > 150) {
-        if (step == 5) { char w[40]; snprintf(w, sizeof w, "after round %d", round + 1); tk_mem_line(w); }
+        if (step == 5) {
+          char w[40]; snprintf(w, sizeof w, "after round %d", round + 1); tk_mem_line(w);
+          // (a leak: the same tour five times should end where the first ended. Round 1 fills the caches;
+          //  from there on, growth that doesn't stop is memory never given back)
+          static double h1; static int c1;
+          int fu = 0, fc = 0; mem_free(&fu, &fc);
+          if (round == 0) { h1 = heap_used(); c1 = fc; }
+          else if (round == 4) {
+            double grew = (heap_used() - h1) / 1048576.0, vgrew = (c1 - fc) / 1048576.0;
+            rpf("  memory over rounds 2-5: heap %+.1f MB, video memory %+.1f MB: %s\n", grew, vgrew,
+                grew > 3 || vgrew > 6 ? "GROWING (a leak?)" : "steady");
+          }
+        }
         tk_next();
       }
       break;
