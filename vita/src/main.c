@@ -591,6 +591,7 @@ static void focus_ring(float x, float y, float w, float h) {
 }
 // A card still loading: its shape, with a light passing over it (and its ring, small, in the middle)
 static void grad(float x, float y, float w, float h, unsigned col, int a0, int a1, int across);
+static unsigned mix_col(unsigned a, unsigned b, float t);
 static void skeleton_c(float x, float y, float w, float h, float r, unsigned base) {
   DRAW_GUARD(x, y, w, h);
   rrect(x, y, w, h, r, mix_col(base, TEXT, 0.035f * (1 + sinf(frame_no * 0.07f + x * 0.01f + y * 0.013f)))); // (breathing softly)
