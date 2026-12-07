@@ -227,6 +227,13 @@ static int heap_room(size_t need) {
   size_t heap = (size_t)_newlib_heap_size_user, used = (size_t)mi.uordblks;
   return used + need <= heap / 100 * 95;
 }
+// Whether a picture may be fetched ahead (one that may never be looked at): not while lean, and only
+// with room to spare in the heap and in video memory (where it's kept, up to twice the screen).
+static int ahead_ok(void) {
+  if (lean() || !heap_room(8u << 20)) return 0;
+  int fu = 0, fc = 0;
+  return mem_free(&fu, &fc) != 0 || (size_t)fc >= RESERVE_CDRAM + (16u << 20) || (size_t)fu >= RESERVE_USER + (24u << 20);
+}
 
 #define W 960
 #define H 544
@@ -503,6 +510,10 @@ static void rrect_round(float x, float y, float w, float h, float r, unsigned c)
 // A rounded outline (a ring 64 px across, 3 px thick, radius 16), drawn 9-sliced to any size: the
 // focus ring, on top of whatever it marks (it never covers the cards next to it while it moves).
 static unsigned frame_no;
+// Lean: for ~10 s after memory was still short with every part off screen already let go (janitor,
+// below), nothing is fetched ahead and the screen shown keeps only what it draws.
+static unsigned lean_until;
+static int lean(void) { return (int)(lean_until - frame_no) > 0; }
 // How long the last frame took, in 60ths of a second (1 at 60 fps; 2 for a frame that took two): the
 // motion goes by the clock, not by frames, so a slow frame moves things as far as two quick ones
 // would, never a stutter backwards or a slowed animation.
@@ -3504,7 +3515,7 @@ static void draw_library(void) {
     else if (!in.touching && sel >= 0 && sel < nshown && frame_no - lib_sel_at > 10 && fabsf(scroll_v) < 1) want = shown[sel];
     if (want >= 0 && want != big_item && want != big_pref_bad && bigc_item[0] != want && bigc_item[1] != want && big_pref_item < 0 && !selecting) {
       const LvItem *wi = &vault.items[want];
-      if (!is_video(wi) && !is_gif(wi) && !is_tall(wi) && wi->path && !is_locked(want) && heap_room(8u << 20)) { big_pref_item = want; big_prefetching = 1; ask_big(want); big_prefetching = 0; }
+      if (!is_video(wi) && !is_gif(wi) && !is_tall(wi) && wi->path && !is_locked(want) && ahead_ok()) { big_pref_item = want; big_prefetching = 1; ask_big(want); big_prefetching = 0; }
     }
   }
   if (scroll < 0) { scroll = in.touching ? scroll : scroll * 0.7f; if (!in.touching) scroll_v = 0; }
@@ -4761,7 +4772,7 @@ static void draw_viewer(void) {
     if (nk >= 0 && big_item == shown[vk] && big_pref_item < 0 && !vid && (frame_no & 1) == 0) {
       int nx = shown[nk];
       const LvItem *ni = &vault.items[nx];
-      if (bigc_item[0] != nx && bigc_item[1] != nx && nx != big_pref_bad && !is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
+      if (bigc_item[0] != nx && bigc_item[1] != nx && nx != big_pref_bad && !is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && ahead_ok()) {
         big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
       }
     }
@@ -4776,7 +4787,7 @@ static void draw_viewer(void) {
       int nx = shown[j];
       const LvItem *ni = &vault.items[nx];
       if (bigc_item[0] == nx || bigc_item[1] == nx || nx == big_pref_bad) continue;
-      if (!is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && heap_room(8u << 20)) {
+      if (!is_video(ni) && !is_gif(ni) && !is_tall(ni) && ni->path && !is_locked(nx) && ahead_ok()) {
         big_pref_item = nx; big_prefetching = 1; ask_big(nx); big_prefetching = 0;
       }
       break;
@@ -6328,12 +6339,27 @@ static int mem_short(size_t need) {
 static void make_room(size_t need) { if (mem_short(need)) release_hidden("making room", 1); }
 // Every frame: the part on screen is noted. The others keep what they hold (held, not drawn, it costs
 // nothing) until memory is short; then they let it go, and get it again when they're back.
+// What the screen shown keeps just in case: the pictures either side in the full view, the Browser's
+// picture fetched ahead and the one kept behind. Made again (or fetched) when they're wanted.
+static void shed_here(void) {
+  for (int c = 0; c < 2; c++) { if (bigc_tex[c]) release_tex(bigc_tex[c]); bigc_tex[c] = NULL; bigc_item[c] = -1; }
+  web_shed();
+  lv_video_pool_trim();
+  free_due();
+  LOG("lean: the screen shown let go of what it kept ahead\n");
+#ifdef LV_TESTKIT
+  tk_released++;
+#endif
+}
 static void janitor(void) {
   int a = area_of(screen);
   area_held[a] = 1; area_frame[a] = frame_no;
   if (frame_no % 10) return; // (six times a second)
   drive_reap();
-  if (mem_short(24u << 20)) release_hidden("memory short", 1);
+  if (!mem_short(24u << 20)) return;
+  release_hidden("memory short", 1);
+  // (still short with the rest let go: the screen shown keeps only what it draws, and lean for a while)
+  if (mem_short(24u << 20)) { int was = lean(); lean_until = frame_no + 600; if (!was) shed_here(); }
 }
 // ---------- the freeze detector (Test build only) ----------
 // (release builds run no watcher thread: nothing runs in the background that the app doesn't need.)

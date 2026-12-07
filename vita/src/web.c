@@ -1062,6 +1062,13 @@ static void web_clear_textures(void) {
   for (int k = 0; k < WSLOTS; k++) { wslots[k].tex = NULL; wslots[k].post = -1; wslots[k].used = 0; }
 }
 static int wq_hidden; // (the search the video browser put there for a row: not shown, gone when the source changes)
+// (memory short: the picture fetched ahead and the one kept behind let go; main.c's shed_here)
+static void web_shed(void) {
+  pthread_mutex_lock(&wmx);
+  free(pf_raw); pf_raw = NULL; pf_post = -1; pf_want = -1; if (pf_busy >= 0) pf_cancel = 1;
+  free(pb_raw); pb_raw = NULL; pb_post = -1;
+  pthread_mutex_unlock(&wmx);
+}
 static void web_search(void) {
   pthread_mutex_lock(&wmx);
   wgen++;
@@ -1241,7 +1248,7 @@ static void wv_drop(void) {
   wv_tex = NULL;
   wv_tex_post = -1;
   // (a picture's bytes: kept as the one behind, if memory allows, for a swipe back)
-  if (wv_raw && wv_raw_post >= 0 && wv_raw_post < nposts && !lv_post_is_video(&posts[wv_raw_post]) && heap_room(wv_rawn + (48u << 20))) {
+  if (wv_raw && wv_raw_post >= 0 && wv_raw_post < nposts && !lean() && !lv_post_is_video(&posts[wv_raw_post]) && heap_room(wv_rawn + (48u << 20))) {
     pthread_mutex_lock(&wmx);
     free(pb_raw); pb_raw = wv_raw; pb_n = wv_rawn; pb_post = wv_raw_post; pb_gen = wgen;
     pthread_mutex_unlock(&wmx);
@@ -1698,7 +1705,7 @@ static void web_take_results(void) {
       if (d->post == wv) {
         wv_loading = 0;
         // (shown: the next one fetched ahead, if it's a picture and isn't already)
-        { int nx = wv + 1; if (nx < nposts && !lv_post_is_video(&posts[nx]) && pf_post != nx && pf_busy != nx) { pf_want = nx; pthread_cond_broadcast(&wcv); } }
+        { int nx = wv + 1; if (nx < nposts && ahead_ok() && !lv_post_is_video(&posts[nx]) && pf_post != nx && pf_busy != nx) { pf_want = nx; pthread_cond_broadcast(&wcv); } }
         if (d->err[0]) { snprintf(wv_err, sizeof wv_err, "%s", d->err); wv_failed = !(d->px.rgba); }
         if (d->px.rgba) { release_tex(wv_tex); wv_tex = screen_upload(1, &d->px); wv_tex_post = d->post; }
         free(wv_raw);
