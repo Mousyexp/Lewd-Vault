@@ -310,26 +310,28 @@ static void wf_take(void) {
   int keys = 0;
   for (int s = 0; s < CV_N; s++) keys |= wf_key_set[s];
   if (!nwf_done && !keys) return;
+  // (the vault taken by a thread writing a file with it: these wait for the next frame, the screen not
+  //  held up meanwhile)
+  int vlock = nwf_done && pthread_mutex_trylock(&vmx) == 0;
   pthread_mutex_lock(&wfmx);
   if (keys && !conv_loaded) conv_keys_load(); // (the others kept: saving writes them all)
   for (int s = 0; s < CV_N; s++)
     if (wf_key_set[s]) { wf_key_set[s] = 0; snprintf(conv_keys[s], sizeof conv_keys[s], "%s", wf_key[s]); conv_keys_save(); sfx(SFX_DONE); say(conv_keys[s][0] ? "A conversion key came from the Wi-Fi page" : "A conversion key was removed"); }
-  int n = nwf_done;
+  int n = vlock ? nwf_done : 0;
   static WfDone got[8];
   memcpy(got, wf_done, n * sizeof *got);
-  nwf_done = 0;
+  if (vlock) nwf_done = 0;
   pthread_mutex_unlock(&wfmx);
+  int before = vault.n;
   for (int k = 0; k < n; k++) {
     WfDone *d = &got[k];
     if (d->vgen != vgen || !loaded_vault) continue;
     d->nw.name = d->name; d->nw.category = d->cat; d->nw.kind = d->kind; d->nw.added = d->when; d->nw.tags = ""; d->nw.source = "";
-    int before = vault.n;
-    pthread_mutex_lock(&vmx);
-    int ok = lv_vault_add_memory(&vault, &d->nw, &d->added) == 0;
-    pthread_mutex_unlock(&vmx);
-    if (ok) library_grew(before);
+    lv_vault_add_memory(&vault, &d->nw, &d->added);
     sfx(SFX_SAVED);
   }
+  if (vlock) pthread_mutex_unlock(&vmx);
+  if (vault.n > before) library_grew(before);
 }
 
 static void draw_wifi(void) {

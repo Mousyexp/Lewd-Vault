@@ -1635,6 +1635,19 @@ static void web_take_results(void) {
     }
     // (a save is on the card whatever the search: only its vault matters, below)
     if (d->gen != wgen && d->kind != WD_SAVE) { free(d->px.rgba); free(d->a); free(d->b); continue; }
+    // (a save going into the loaded vault, the vault taken by a thread writing a file with it: it and
+    //  the rest back at the front for the next frame, the screen not held up waiting)
+    int vlock = 0;
+    if (d->kind == WD_SAVE && !d->err[0] && d->added.uid[0] && d->vgen == vgen && loaded_vault) {
+      vlock = pthread_mutex_trylock(&vmx) == 0;
+      if (!vlock) {
+        pthread_mutex_lock(&wmx);
+        int rest = n - k;
+        if (nwdone + rest <= 24) { memmove(wdone + rest, wdone, nwdone * sizeof *wdone); memcpy(wdone, got + k, rest * sizeof *got); nwdone += rest; pthread_mutex_unlock(&wmx); break; }
+        pthread_mutex_unlock(&wmx);
+        pthread_mutex_lock(&vmx); vlock = 1; // (no room to put them back: waited for after all)
+      }
+    }
     if (d->kind == WD_PREVIEW) {
       int best = 0;
       for (int s = 1; s < WSLOTS; s++) if (wslots[s].used < wslots[best].used) best = s;
@@ -1687,7 +1700,8 @@ static void web_take_results(void) {
         if (!d->nw.source) d->nw.source = sdup0("");
         // on the card already (the save thread wrote it): now into the loaded vault
         int before = vault.n;
-        pthread_mutex_lock(&vmx);
+        if (!vlock) pthread_mutex_lock(&vmx); // (taken above)
+        vlock = 0;
         int ok = lv_vault_add_memory(&vault, &d->nw, &d->added) == 0;
         pthread_mutex_unlock(&vmx);
         save_trail(0, "main: into the Library ok=%d (%d items)", ok, vault.n);
@@ -3871,7 +3885,7 @@ static void conv_take(void) {
   if (c->vgen == vgen && loaded_vault) {
     c->nw.name = c->name; c->nw.category = c->cat; c->nw.added = c->when; c->nw.tags = c->tags; c->nw.source = c->page;
     int before = vault.n;
-    pthread_mutex_lock(&vmx);
+    if (pthread_mutex_trylock(&vmx) != 0) return; // (the vault busy with a file being written: next frame)
     int ok = lv_vault_add_memory(&vault, &c->nw, &c->added) == 0;
     pthread_mutex_unlock(&vmx);
     if (ok) library_grew(before);

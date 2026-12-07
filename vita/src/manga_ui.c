@@ -498,22 +498,24 @@ static void *msave_main(void *arg) {
 static void msave_take(void) {
   static int was_on;
   if (!was_on && !msave_on) return;
+  // (the vault taken by the thread writing the next page: these wait for the next frame, the screen
+  //  not held up meanwhile)
+  if (pthread_mutex_trylock(&vmx) != 0) return;
   pthread_mutex_lock(&msmx);
   int n = nmsaved;
   MSaved *got = n ? malloc(n * sizeof *got) : NULL;
   if (got) { memcpy(got, msaved, n * sizeof *got); nmsaved = 0; } else n = 0;
   pthread_mutex_unlock(&msmx);
+  int before = vault.n;
   for (int k = 0; k < n; k++) {
     MSaved *d = &got[k];
     if (d->vgen != vgen || !loaded_vault) continue;
     d->nw.name = d->name; d->nw.kind = d->kind; d->nw.added = d->when; d->nw.category = "Comics";
     d->nw.tags = msave_tags; d->nw.source = ""; d->nw.collection = d->coll;
-    int before = vault.n;
-    pthread_mutex_lock(&vmx);
-    int ok = lv_vault_add_memory(&vault, &d->nw, &d->added) == 0;
-    pthread_mutex_unlock(&vmx);
-    if (ok) library_grew(before);
+    lv_vault_add_memory(&vault, &d->nw, &d->added);
   }
+  pthread_mutex_unlock(&vmx);
+  if (vault.n > before) library_grew(before);
   free(got);
   if (was_on && !msave_on) {
     char m[300];

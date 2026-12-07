@@ -1044,21 +1044,38 @@ static int decode_exact(const uint8_t *b, size_t n, int w, int h, LvPixels *out)
 
 // The size each item's card wants its thumbnail at (0: a cell's), set as the screen asks for it
 static unsigned short *tsize_w, *tsize_h;
-static int thumb_pixels(int i, LvPixels *px, int want_w, int want_h) {
+// (what a picture's decoding needs, copied holding the vault, so the slow part, reading the card and
+//  decoding, runs without it: the drawing thread, which takes it to add a saved picture, never waits)
+typedef struct { char cp[800]; char *path; int moving, has_key; uint8_t key[32]; } ThumbSnap;
+static int thumb_snap(int i, ThumbSnap *t, int want_w, int want_h) { // (vmx held)
   LvItem *it = &vault.items[i];
-  char cp[800];
+  int cw = want_w > 0 ? want_w : CELL_W, ch = want_h > 0 ? want_h : CELL_H;
+  snprintf(t->cp, sizeof t->cp, "%s/%08lx%08lx-%dx%d.jpg", cache_dir, fnv(it->thumb), fnv(it->id), cw, ch);
+  t->moving = is_video(it) || is_gif(it);
+  t->path = it->path ? strdup(it->path) : NULL;
+  const uint8_t *k = lv_key(&vault);
+  t->has_key = k != NULL;
+  if (k) memcpy(t->key, k, 32);
+  return 0;
+}
+// (vmx not held; the thumbnail itself read taking it a moment)
+static int thumb_pixels(int i, int my_vgen, const ThumbSnap *t, LvPixels *px, int want_w, int want_h) {
+  const uint8_t *key = t->has_key ? t->key : NULL;
+  const char *cp = t->cp;
   // (exactly the card's pixels: the card's size, the picture covering it and cropped; cached at it)
   int cw = want_w > 0 ? want_w : CELL_W, ch = want_h > 0 ? want_h : CELL_H;
-  snprintf(cp, sizeof cp, "%s/%08lx%08lx-%dx%d.jpg", cache_dir, fnv(it->thumb), fnv(it->id), cw, ch);
   size_t n = 0;
-  uint8_t *b = lv_read_all(cp, lv_key(&vault), &n);
+  uint8_t *b = lv_read_all(cp, key, &n);
   if (b) {
     int r = lv_decode(b, n, cw, ch, px);
     free(b);
     if (r == 0) return 0;
   }
-  b = lv_thumb_bytes(&vault, it, &n);
-  if (!b && it->path && !is_video(it) && !is_gif(it)) b = lv_read_all(it->path, lv_key(&vault), &n); // (no thumbnail: the picture itself)
+  b = NULL;
+  pthread_mutex_lock(&vmx);
+  if (my_vgen == vgen && loaded_vault && i < vault.n) b = lv_thumb_bytes(&vault, &vault.items[i], &n);
+  pthread_mutex_unlock(&vmx);
+  if (!b && t->path && !t->moving) b = lv_read_all(t->path, key, &n); // (no thumbnail: the picture itself)
   if (!b) return -1;
   int sw = 0, shh = 0, small = lv_image_size(b, n, &sw, &shh) && sw <= cw * 3 / 2 && shh <= ch * 3 / 2;
   int r = decode_exact(b, n, cw, ch, px);
@@ -1070,13 +1087,13 @@ static int thumb_pixels(int i, LvPixels *px, int want_w, int want_h) {
   if (!cache_broken) {
     size_t en = 0;
     uint8_t *enc = lv_encode_jpeg(px, 85, &en);
-    if (enc && cache_proven >= 3) lv_write_all(cp, lv_key(&vault), enc, en); // (the encoder's been right: no decoding again to check)
+    if (enc && cache_proven >= 3) lv_write_all(cp, key, enc, en); // (the encoder's been right: no decoding again to check)
     else {
       LvPixels back;
       if (enc && lv_decode(enc, en, px->w, px->h, &back) == 0) {
         int ok = back.w == px->w && back.h == px->h && pixels_close(px, &back);
         free(back.rgba);
-        if (ok) { lv_write_all(cp, lv_key(&vault), enc, en); cache_proven++; }
+        if (ok) { lv_write_all(cp, key, enc, en); cache_proven++; }
         else cache_broken = 1;
       }
     }
@@ -1108,21 +1125,30 @@ static void *worker(void *arg) {
     if (full) { sceKernelDelayThread(4000); pthread_mutex_lock(&mx); if (!big && my_vgen == vgen && item < vault.n) tstate[item] = 0; pthread_mutex_unlock(&mx); continue; }
     LvPixels px = {0};
     int r = -1;
+    ThumbSnap ts;
     pthread_mutex_lock(&vmx);
     if (my_vgen != vgen || !loaded_vault || item < 0 || item >= vault.n) { pthread_mutex_unlock(&vmx); continue; } // (that vault is gone)
+    thumb_snap(item, &ts, mw, mh);
+    pthread_mutex_unlock(&vmx);
     if (big) {
-      LvItem *it = &vault.items[item];
-      size_t n = 0;
       // (a video's or a GIF's own file isn't a picture to decode: reading it whole, maybe hundreds of
       //  megabytes, only to fail was slow and could run the memory out; its thumbnail is the picture)
-      int moving = !strcmp(it->kind, "video") || !strcmp(it->kind, "gif");
-      uint8_t *b = it->path && !moving ? lv_read_all(it->path, lv_key(&vault), &n) : NULL;
+      size_t n = 0;
+      const uint8_t *key = ts.has_key ? ts.key : NULL;
+      uint8_t *b = ts.path && !ts.moving ? lv_read_all(ts.path, key, &n) : NULL;
       if (b) { r = lv_decode(b, n, mw, mh, &px); free(b); }
-      if (r != 0) { b = lv_thumb_bytes(&vault, it, &n); if (b) { r = lv_decode(b, n, mw, mh, &px); free(b); } }
+      if (r != 0) {
+        b = NULL;
+        pthread_mutex_lock(&vmx);
+        if (my_vgen == vgen && loaded_vault && item < vault.n) b = lv_thumb_bytes(&vault, &vault.items[item], &n);
+        pthread_mutex_unlock(&vmx);
+        if (b) { r = lv_decode(b, n, mw, mh, &px); free(b); }
+      }
     } else {
-      r = thumb_pixels(item, &px, mw, mh);
+      r = thumb_pixels(item, my_vgen, &ts, &px, mw, mh);
     }
-    pthread_mutex_unlock(&vmx);
+    free(ts.path);
+    memset(ts.key, 0, sizeof ts.key);
     pthread_mutex_lock(&mx);
     if (my_vgen != vgen) { free(px.rgba); }
     else if (r == 0) done[ndone++] = (Done){item, big, gen, my_vgen, px};
