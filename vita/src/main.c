@@ -4146,10 +4146,17 @@ static void lhero_build(void) {
       const LvItem *it = &vault.items[shown[k]];
       if (is_video(it) && it->path && resume_of(it) > 0 && !is_locked(shown[k])) { lhero_kind[nlhero] = 0; lhero[nlhero++] = shown[k]; }
     }
-    int liked[64], nl = 0;
-    for (int k = 0; k < nshown && nl < 64; k++)
-      if (lv_likes_of(&vault, &vault.items[shown[k]]) > 0 && !is_locked(shown[k])) liked[nl++] = shown[k];
-    qsort(liked, nl, sizeof *liked, cmp_last_like);
+    // (the latest liked of them all, not the first 64 met: kept in order as they're met, the oldest
+    //  of the 16 dropped for a newer one)
+    int liked[17], nl = 0;
+    for (int k = 0; k < nshown; k++) {
+      int i = shown[k];
+      if (lv_likes_of(&vault, &vault.items[i]) <= 0 || is_locked(i)) continue;
+      if (nl == 16 && cmp_last_like(&i, &liked[15]) >= 0) continue; // (no newer than the 16th)
+      int at = nl < 16 ? nl++ : 15;
+      while (at > 0 && cmp_last_like(&i, &liked[at - 1]) < 0) { liked[at] = liked[at - 1]; at--; }
+      liked[at] = i;
+    }
     for (int k = 0; k < nl && nlhero < 16; k++) {
       int dup = 0;
       for (int j = 0; j < nlhero; j++) dup |= lhero[j] == liked[k];

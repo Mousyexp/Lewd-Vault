@@ -16,3 +16,5 @@ ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o 
 "$out-conv"
 ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o "$out-favmerge" tests/favmerge_test.c src/favmerge.c
 "$out-favmerge"
+${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o "$out-fuzz" tests/fuzz_test.c src/booru.c src/manga.c src/json.c src/vault.c src/lvcrypt.c -lm
+"$out-fuzz" ../src-tauri/tests/fixtures

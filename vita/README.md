@@ -8,7 +8,8 @@ for the Vita.
 It is a separate program from the Tauri app: the Vita has no web engine an app can use, so the page
 can't run there. `vita/src/vault.c` reads the vault the way `src-tauri/src/lib.rs` does, and
 `vita/src/lvcrypt.c` is the Untraceable format of `crypt.rs`, written again in C. Both are tested
-against `src-tauri/tests/fixtures` (`sh vita/tests/run.sh`).
+against `src-tauri/tests/fixtures` (`sh vita/tests/run.sh`). The same script also feeds the site and comic readers
+and the vault's files cut-short and scrambled copies (`tests/fuzz_test.c`): none may crash.
 
 ## Installing
 
