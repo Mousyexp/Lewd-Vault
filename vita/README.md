@@ -89,8 +89,8 @@ side; sheets spring open. The video browser's banner drifts slowly; each source 
 "Did you mean" offers the tags the last word could be (from the results and past searches);
 **≈ Similar** in either full view's details (✕ there) searches for what that one is most about.
 **Three fingers tapped together** (all at once, kept still, lifted quickly) bring up the calculator
-cover at once, as SELECT does. The very first start shows three cards: the vault, the gestures and
-Wi-Fi transfer.
+cover at once, as SELECT does. The very first start shows four cards: the vault, the gestures,
+Wi-Fi transfer, and a few choices (PIN lock, save quality, rear touchpad, decorations, battery saver).
 
 On every screen the chosen card or row has the same ring, gliding from one to the next; a card
 still loading shows its shape with a light passing over it and a small loading ring.
@@ -440,7 +440,7 @@ instead of ~50), a WebP a few bands per pass, a PNG in one pass (`lv_decode_band
 
 The drawing thread has the first CPU core to itself (every worker is pinned to the other two), the
 clocks are set at launch to the highest a game is given (CPU 444, bus 222, GPU 222, GPU crossbar
-166 MHz; not overclocked), and the network starts on a thread of its
+166 MHz; not overclocked; the battery saver keeps them at the system's usual), and the network starts on a thread of its
 own at launch. Anything that takes a while shows a loading circle. Nothing slow happens on the
 drawing thread: `index.csv` and `views.csv` are written by a writer
 thread (for `index.csv` the drawing thread only takes a pointer to each row, the writer makes the
@@ -470,6 +470,12 @@ moment anything moves. A window opened again over the same screen reuses its blu
 seconds), a glass card says so, with a little battery and the percentage. It goes after seven
 seconds or with a tap, ✕ or ○, and doesn't come back in that run. Nothing else changes: the app
 runs just as fast.
+
+**Battery saver** (Settings · Appearance, its first row, with a leaf by a battery; also on the
+first start's last card; off unless chosen). The clocks go to the system's usual steps (CPU 333,
+bus 222, GPU and crossbar 111 MHz), the decorations and the glow behind pictures are hidden,
+idle frames (every other beat) start after under a second instead of two, and nothing is fetched
+ahead. Turned off, it's all back at once.
 
 ## On a real Vita
 

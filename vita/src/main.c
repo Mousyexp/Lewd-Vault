@@ -507,10 +507,20 @@ static unsigned frame_no;
 // below), nothing is fetched ahead and the screen shown keeps only what it draws.
 static unsigned lean_until;
 static int lean(void) { return (int)(lean_until - frame_no) > 0; }
+static int eco_on; // (the battery saver, as set now: cfg.eco, kept here for what comes before cfg)
+// (the clocks: at the system's usual steps in the battery saver (the CPU 333 MHz, the bus 222, the GPU
+//  and its crossbar 111), else the highest a game is given (444, 222, 222, 166; not overclocked))
+static void apply_power(int eco) {
+  eco_on = eco;
+  scePowerSetArmClockFrequency(eco ? 333 : 444);
+  scePowerSetBusClockFrequency(222);
+  scePowerSetGpuClockFrequency(eco ? 111 : 222);
+  scePowerSetGpuXbarClockFrequency(eco ? 111 : 166);
+}
 // Whether a picture may be fetched ahead (one that may never be looked at): not while lean, and only
 // with room to spare in the heap and in video memory (where it's kept, up to twice the screen).
 static int ahead_ok(void) {
-  if (lean() || !heap_room(8u << 20)) return 0;
+  if (lean() || eco_on || !heap_room(8u << 20)) return 0;
   int fu = 0, fc = 0;
   return mem_free(&fu, &fc) != 0 || (size_t)fc >= RESERVE_CDRAM + (16u << 20) || (size_t)fu >= RESERVE_USER + (24u << 20);
 }
@@ -712,6 +722,7 @@ static struct {
   int vsys;    // MP4s through the system player (sceAvPlayer), not FFmpeg and the H.264 hardware
   int rdim, rwarm; // the comic reader's dimming (0-6: tenths) and warmth (0-5: fifths)
   int streak_day, streak_n, streak_best; // days the app was opened in a row (day number, count, longest)
+  int eco;     // the battery saver: the clocks at the system's usual, no decorations, lighter (off unless chosen)
 } cfg = {"", 0, 0, 5, 0, 100, 1, 15, 2, "", "", 0, 0, 70, 0, 0, 0, 0, 0, 0, "", 0, 0, 0, 0, 0, 330, 65, 100, 0, 0, 0, 0, 0, 0, 0, 0};
 static int glow_v2; // (the config had glowv: its glow is the new one's)
 static void cfg_load(void) {
@@ -771,6 +782,7 @@ static void cfg_load(void) {
     else if (!strcmp(line, "streak")) sscanf(eq, "%d,%d,%d", &cfg.streak_day, &cfg.streak_n, &cfg.streak_best);
     else if (!strcmp(line, "view")) sscanf(eq, "%d,%d,%d,%d", &cfg.ifit, &cfg.iorient, &cfg.vfit, &cfg.vorient);
     else if (!strcmp(line, "cintro")) cfg.cintro = atoi(eq) != 0;
+    else if (!strcmp(line, "eco")) cfg.eco = atoi(eq) != 0;
     else if (!strcmp(line, "comic")) sscanf(eq, "%d,%d,%d,%d,%d,%d,%d", &cfg.cmode, &cfg.corient, &cfg.canim, &cfg.cdir, &cfg.ctap, &cfg.cdbl, &cfg.cback);
   }
   fclose(f);
@@ -814,7 +826,7 @@ static void cfg_write(void) {
           cfg.vault, cfg.sort, cfg.kind, cfg.interval, cfg.shuffle, cfg.volume, wsite_, cfg.ratings, wsort_, wq_, cfg.save_cat,
           cfg.wpages, cfg.wsel, cfg.sounds, cfg.dbltap, cfg.glow, wspan_, cfg.wfull, cfg.hide, cfg.tlock, cfg.local_vault, cfg.lmode, cfg.theme, cfg.bgstyle, cfg.sndpack, cfg.conv, cfg.acc_h, cfg.acc_s, cfg.acc_v, cfg.onboarded,
           cfg.cmode, cfg.corient, cfg.canim, cfg.cdir, cfg.ctap, cfg.cdbl, cfg.cback, cfg.ifit, cfg.iorient, cfg.vfit, cfg.vorient, cfg.tscale, cfg.accpic, cfg.wsize, cfg.rear_l, cfg.rear_r, cfg.autorot, cfg.nodecor, cfg.notags);
-  mf_printf(&f, "vplayer=%d\ncintro=%d\n", cfg.vsys, cfg.cintro);
+  mf_printf(&f, "vplayer=%d\ncintro=%d\neco=%d\n", cfg.vsys, cfg.cintro, cfg.eco);
   mf_printf(&f, "datediv=%d\nreader_light=%d,%d\nstreak=%d,%d,%d\n", cfg.datediv, cfg.rdim, cfg.rwarm, cfg.streak_day, cfg.streak_n, cfg.streak_best);
   file_save(DATA "/config.txt", &f);
 }
@@ -2051,7 +2063,7 @@ static void batt_draw(void) {
   float e = 1 - (1 - batt_t) * (1 - batt_t);
   int a = (int)(255 * e);
   vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, a / 3)); // (the screen behind dimmed a little)
-  float bw = 400, bh = 168, bx = W / 2 - bw / 2, by = H / 2 - bh / 2 + (1 - e) * 26;
+  float bw = 470, bh = 168, bx = W / 2 - bw / 2, by = H / 2 - bh / 2 + (1 - e) * 26;
   unsigned warm = RGBA(0xff, 0x8a, 0x5c, 255);
   rrect_round(bx, by + 5, bw, bh, 26, RGBA(0, 0, 0, a / 3));
   rrect_round(bx, by, bw, bh, 26, with_alpha(mix_col(SURF2, RGBA(0, 0, 0, 255), 0.35f), a * 240 / 255));
@@ -2068,7 +2080,7 @@ static void batt_draw(void) {
   char t[48];
   snprintf(t, sizeof t, "Battery low \u00b7 %d%%", batt_pc);
   text_center(W / 2, (int)(by + 84), with_alpha(TEXT, a), 22, t);
-  text_center(W / 2, (int)(by + 114), with_alpha(mix_col(TEXT, SURF2, 0.35f), a), 16, "Plug the Vita in soon to keep going.");
+  text_center(W / 2, (int)(by + 114), with_alpha(mix_col(TEXT, SURF2, 0.35f), a), 16, eco_on ? "Plug the Vita in soon to keep going." : "Plug it in soon, or turn on Battery saver in Settings.");
   // (the time it stays, a thin accent line running down)
   float left = 1 - fminf(1, (frame_no - batt_at) / 420.0f);
   if (left > 0) rrect_round(bx + 40, by + bh - 22, (bw - 80) * left, 4, 2, with_alpha(ACC, a * 200 / 255));
@@ -4791,8 +4803,8 @@ static void draw_viewer(void) {
   // --- the glow: the picture's own colours, dim, filling the screen around it ---
   vita2d_texture *th_now = thumb_of(shown[vk]);
   // (behind the picture: black; or its colours glowing; or its main colour, flat or fading to black)
-  if (cfg.glow == 1 && th_now && zoom < 1.01f && backdrop == 255) draw_cover(th_now, 0, 0, W, H, RGBA(255, 255, 255, 60));
-  else if (cfg.glow >= 2 && th_now && zoom < 1.01f && backdrop == 255) {
+  if (!eco_on && cfg.glow == 1 && th_now && zoom < 1.01f && backdrop == 255) draw_cover(th_now, 0, 0, W, H, RGBA(255, 255, 255, 60));
+  else if (!eco_on && cfg.glow >= 2 && th_now && zoom < 1.01f && backdrop == 255) {
     static int at_item = -1; static unsigned main_col;
     if (at_item != shown[vk]) { // (its main colour: the thumbnail's pixels averaged, a few of them)
       at_item = shown[vk];
@@ -5547,7 +5559,7 @@ static void draw_settings(void) {
   if (cfg.sounds) snprintf(v4, sizeof v4, "%d%%", cfg.sounds); else snprintf(v4, sizeof v4, "Off");
   char vd[96] = "Off";
   if (pin.decoy_hash[0] && !decoy_session) { const char *nm = strrchr(pin.decoy_vault, '/'); snprintf(vd, sizeof vd, "→ %s", pin.decoy_vault[0] ? (nm ? nm + 1 : pin.decoy_vault) : "the vault list"); }
-  enum { ST_SEARCH, ST_VOL, ST_SOUNDS, ST_DBL, ST_GLOW, ST_DRIVE, ST_WIFI, ST_PIN, ST_DECOY, ST_COVER, ST_TLOCK, ST_STATS, ST_CLEAN, ST_HEALTH, ST_THEME, ST_BGS, ST_SNDPACK, ST_CONV, ST_VAULT, ST_CACHE, ST_COMICS, ST_VIEW, ST_TEXT, ST_ACCPIC, ST_DUPES, ST_REAR, ST_AUTOROT, ST_DECOR, ST_OTAGS, ST_STORAGE, ST_SAVEQ, ST_DELPICS, ST_DELVIDS, ST_DELCOMICS, ST_DELALL, ST_RESET, ST_DATEDIV, ST_VPLAYER, ST_N };
+  enum { ST_SEARCH, ST_VOL, ST_SOUNDS, ST_DBL, ST_GLOW, ST_DRIVE, ST_WIFI, ST_PIN, ST_DECOY, ST_COVER, ST_TLOCK, ST_STATS, ST_CLEAN, ST_HEALTH, ST_THEME, ST_BGS, ST_SNDPACK, ST_CONV, ST_VAULT, ST_CACHE, ST_COMICS, ST_VIEW, ST_TEXT, ST_ACCPIC, ST_DUPES, ST_REAR, ST_AUTOROT, ST_DECOR, ST_OTAGS, ST_STORAGE, ST_SAVEQ, ST_DELPICS, ST_DELVIDS, ST_DELCOMICS, ST_DELALL, ST_RESET, ST_DATEDIV, ST_VPLAYER, ST_ECO, ST_N };
   struct { const char *name, *value, *hint; } rows[ST_N] = {
     {"Search", query[0] ? query : "", "Tags, names, categories and collections"},
     {"Video volume", v3, "← → to change; past 100% it's made louder than the video itself"},
@@ -5576,7 +5588,7 @@ static void draw_settings(void) {
     {"Find duplicates", "", "The same picture more than once: one kept, the rest to the vault's trash"},
     {"Rear touchpad", vrear, "What each half of the back does: scroll, swipe, volume, zoom or nothing (\u2715 to choose)"},
     {"Turn tall pictures and videos", cfg.autorot ? "On" : "Off", "A tall picture or video turned to fill the screen, for the Vita held on its side"},
-    {"Decorations", cfg.nodecor ? "Off" : "On", "The little anime girls by empty screens and in corners, in the accent's colour (tap one)"},
+    {"Decorations", cfg.nodecor ? "Off" : cfg.eco ? "Off \u00b7 saver" : "On", "The little anime girls by empty screens and in corners, in the accent's colour (tap one)"},
     {"Your tags when saving", cfg.notags ? "Off" : "On", "After a save: pick tags you've given before or type new ones (yours come first)"},
     {"Storage used", vstore, "What the app takes on the card \u00b7 \u2715 the Library, largest files first"},
     {"Save quality", cfg.wfull ? "Original" : "Vita-sized", "Saves kept as the original file, or made Vita-sized (smaller, quicker)"},
@@ -5587,6 +5599,7 @@ static void draw_settings(void) {
     {"Reset the app", "", "Its settings, PIN, keys, favourites and caches gone: as if never opened (the vault stays) (✕ twice)"},
     {"Date labels", cfg.datediv ? "On" : "Off", "Newest or Oldest first: a small label where each day, week or month begins"},
     {"Video player", cfg.vsys ? "System" : "Smooth", "MP4s: Smooth plays them through the Vita's H.264 hardware frame by frame; System is the Vita's own player"},
+    {"Battery saver", cfg.eco ? "On" : "Off", "The usual clock speeds, no decorations or glow, idle sooner, nothing fetched ahead"},
   };
   // (which rows have been changed from how the app starts: their value in the accent, a touch bolder;
   //  the others' in grey, just saying what it is)
@@ -5599,10 +5612,10 @@ static void draw_settings(void) {
   changed[ST_COMICS] = cfg.cmode || cfg.corient || cfg.canim || cfg.cdir || cfg.ctap || cfg.cdbl || cfg.cback;
   changed[ST_VIEW] = cfg.ifit || cfg.iorient || cfg.vfit || cfg.vorient; changed[ST_TEXT] = text_pct != 100;
   changed[ST_ACCPIC] = cfg.accpic != 0; changed[ST_REAR] = cfg.rear_l || cfg.rear_r; changed[ST_AUTOROT] = cfg.autorot != 0;
-  changed[ST_DECOR] = cfg.nodecor != 0; changed[ST_OTAGS] = cfg.notags != 0; changed[ST_SAVEQ] = cfg.wfull != 0;
+  changed[ST_DECOR] = cfg.nodecor != 0; changed[ST_OTAGS] = cfg.notags != 0; changed[ST_SAVEQ] = cfg.wfull != 0; changed[ST_ECO] = cfg.eco != 0;
   // In sections, each with a header: the rows in the order shown (set_sel stays a row's ST_ id)
   static const signed char ORDER[] = {
-    -1, ST_THEME, ST_BGS, ST_DECOR, ST_TEXT, ST_SNDPACK, ST_SOUNDS, ST_GLOW, ST_DBL,
+    -1, ST_ECO, ST_THEME, ST_BGS, ST_DECOR, ST_TEXT, ST_SNDPACK, ST_SOUNDS, ST_GLOW, ST_DBL,
     -2, ST_VIEW, ST_AUTOROT, ST_VOL, ST_VPLAYER, ST_REAR,
     -6, ST_COMICS,
     -3, ST_PIN, ST_DECOY, ST_COVER, ST_TLOCK,
@@ -5611,7 +5624,7 @@ static void draw_settings(void) {
     -7, ST_DELPICS, ST_DELVIDS, ST_DELCOMICS, ST_DELALL, ST_RESET,
   };
   static int set_init;
-  if (!set_init) { set_init = 1; set_sel = ST_THEME; } // (the first row shown)
+  if (!set_init) { set_init = 1; set_sel = ST_ECO; } // (the first row shown)
   static const char *const SECT[] = {"Appearance", "Playback", "Privacy", "Sync and sources", "Library", "Comics", "App data"};
   static const char *const SECT_ICON[] = {"sliders", "play", "info", "wifi", "photos", "book", "xmark"};
   enum { NORD = sizeof ORDER / sizeof *ORDER };
@@ -5703,6 +5716,7 @@ static void draw_settings(void) {
     if (r == set_sel) fy = y;
     int vw = rows[r].value[0] ? text_w(18, rows[r].value) + 24 : 0;
     text_fit(54 + set_slide, y + 24, TEXT, 18, rows[r].name, RW - 48 - (vw ? 60 : 0));
+    if (r == ST_ECO) icon("eco", 54 + set_slide + text_w(18, rows[r].name) + 20, y + 18, cfg.eco ? ACC : DIM); // (its leaf and battery)
     text_fit(54 + set_slide, y + 45, FAINT, 14, rows[r].hint, RW - 48 - vw); // (cut short of the value)
     if (rows[r].value[0]) {
       // (a value just changed: a burst of the accent behind it, the words popping, a ring going out)
@@ -5904,6 +5918,7 @@ static void draw_settings(void) {
           sfx(SFX_DELETE);
           sceKernelExitProcess(0);
         } break;
+      case ST_ECO: if (cross || d) { cfg.eco = !cfg.eco; apply_power(cfg.eco); sfx(SFX_TOGGLE); cfg_save(); say(cfg.eco ? "Battery saver on" : "Battery saver off: full speed"); } break;
       case ST_SAVEQ: if (cross || d) { cfg.wfull = !cfg.wfull; sfx(SFX_TOGGLE); cfg_save(); } break;
       case ST_STORAGE: if (cross) { // (the Library, its largest files first; measured again for it)
         sfx(SFX_OPEN); store_state = 0; store_measure(); cfg.sort = 10; cfg_save(); refilter(); screen = S_LIBRARY; say("Largest files first");
@@ -6055,25 +6070,27 @@ static void draw_onboarding(void) {
     rrect(tx, cy + 116, 40, 4, 2, ACC);
     if (CARDS[k].body) text_wrap(tx, cy + 152, DIM, 16, CARDS[k].body, tw, 25);
     else if (k == 3) { // the choices: each a row, a tap changes it (all in Settings later too)
-      char v[4][40];
+      char v[5][40];
       snprintf(v[0], 40, "%s", pin.on ? "On" : "Off \u2715 set one");
       snprintf(v[1], 40, "%s", cfg.wfull ? "Original" : "Vita-sized");
       snprintf(v[2], 40, "%s", rear_of(0) == 6 /* REAR_OFF (rear.c) */ && rear_of(1) == 6 /* REAR_OFF (rear.c) */ ? "Does nothing" : "Scrolls");
-      snprintf(v[3], 40, "%s", cfg.nodecor ? "Off" : "On");
-      static const char *const L[4] = {"PIN lock", "Saves kept as", "Rear touchpad", "Decorations"};
-      static const char *const IC[4] = {"info", "save", "touchpad", "sparkle"};
-      for (int m = 0; m < 4; m++) {
-        float ry = cy + 136 + m * 58;
-        glass(tx - 6, ry - 4, tw + 6, 48, 0);
-        icon(IC[m], tx + 14, ry + 20, ACC);
-        text(tx + 34, ry + 26, TEXT, 16, L[m]);
-        text(tx + tw - 14 - text_w(15, v[m]), ry + 26, ACC, 15, v[m]);
-        if (page == 3 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 48)) {
+      snprintf(v[3], 40, "%s", cfg.nodecor ? "Off" : cfg.eco ? "Off \u00b7 saver" : "On");
+      snprintf(v[4], 40, "%s", cfg.eco ? "On" : "Off");
+      static const char *const L[5] = {"PIN lock", "Saves kept as", "Rear touchpad", "Decorations", "Battery saver"};
+      static const char *const IC[5] = {"info", "save", "touchpad", "sparkle", "eco"};
+      for (int m = 0; m < 5; m++) {
+        float ry = cy + 134 + m * 50;
+        glass(tx - 6, ry - 4, tw + 6, 42, 0);
+        icon(IC[m], tx + 14, ry + 17, ACC);
+        text(tx + 34, ry + 23, TEXT, 16, L[m]);
+        text(tx + tw - 14 - text_w(15, v[m]), ry + 23, ACC, 15, v[m]);
+        if (page == 3 && hit((int)tx - 6, (int)ry - 4, (int)tw + 6, 42)) {
           sfx(SFX_TOGGLE); in.tap = 0;
           if (m == 0 && !pin.on && !ime_open) { ime_number = 1; ime_start(12, "A new PIN (4 to 6 digits)", "", 1); }
           if (m == 1) cfg.wfull = !cfg.wfull;
           if (m == 2) { int off = rear_of(0) == 6 /* REAR_OFF (rear.c) */; cfg.rear_l = cfg.rear_r = off ? 2 /* REAR_SCROLL */ : 6 /* REAR_OFF (rear.c) */; }
           if (m == 3) cfg.nodecor = !cfg.nodecor;
+          if (m == 4) { cfg.eco = !cfg.eco; apply_power(cfg.eco); }
           cfg_save();
         }
       }
@@ -6668,12 +6685,6 @@ int main(void) {
   memset(&ip, 0, sizeof ip);
   memset(&bp, 0, sizeof bp);
   sceAppUtilInit(&ip, &bp);
-  // (the clocks at the highest a game is given, the same any game can ask for: the CPU 444 MHz, the bus
-  //  and GPU 222, the GPU's crossbar 166. Not overclocked: these are the system's own top steps)
-  scePowerSetArmClockFrequency(444);
-  scePowerSetBusClockFrequency(222);
-  scePowerSetGpuClockFrequency(222);
-  scePowerSetGpuXbarClockFrequency(166);
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
@@ -6699,6 +6710,7 @@ int main(void) {
   pgf = vita2d_load_default_pgf();
   rnd_state ^= (unsigned)time(NULL);
   cfg_load();
+  apply_power(cfg.eco); // (the clocks: the battery saver's, or the highest)
   { extern int lv_video_sys_only; lv_video_sys_only = cfg.vsys; }
   { // the days opened in a row (a day by the Vita's own clock)
     struct tm l; lv_local_tm(time(NULL), &l);
@@ -7153,7 +7165,7 @@ int main(void) {
     {
       int playing = vid || wv_vid || wv_gif || slideshow || fade_tex || drive.state == DRV_SYNCING || ime_open
                     || fabsf(in.lx) > 0.1f || fabsf(in.ly) > 0.1f || fabsf(in.rx) > 0.1f || in.back_on; // (a stick held, or the rear pad: moving)
-      idle_beat = !playing && still_frames > 120u;
+      idle_beat = !playing && still_frames > (eco_on ? 45u : 120u); // (the battery saver: idle after under a second)
       if (idle_beat) sceDisplayWaitVblankStartCB();
     }
     sceDisplayWaitVblankStartCB(); // (the frame's wait, letting callbacks run: vita2d's own is off)

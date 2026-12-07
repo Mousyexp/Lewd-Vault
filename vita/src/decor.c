@@ -95,7 +95,7 @@ static vita2d_texture *dec_get(int k) {
 // One standing with her feet at (cx, bottom): breathing, a bounce when tapped (a tap on her says 1).
 // h: how tall (her picture's height is 340); clip_y: nothing of her drawn below it (a peek: 0 none).
 static int decor_draw(int k, float cx, float bottom, float h, int alpha) {
-  if (cfg.nodecor) return 0;
+  if (cfg.nodecor || cfg.eco) return 0; // (hidden, or the battery saver on)
   vita2d_texture *t = dec_get(k);
   if (!t) return 0;
   float tw = vita2d_texture_get_width(t), th = vita2d_texture_get_height(t);
