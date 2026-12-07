@@ -724,6 +724,7 @@ static struct {
   int rdim, rwarm; // the comic reader's dimming (0-6: tenths) and warmth (0-5: fifths)
   int streak_day, streak_n, streak_best; // days the app was opened in a row (day number, count, longest)
   int eco;     // the battery saver: the clocks at the system's usual, no decorations, lighter (off unless chosen)
+  int cel;     // the milestones already celebrated (a bit each; 1 << 30: those reached before there were any, marked)
 } cfg = {"", 0, 0, 5, 0, 100, 1, 15, 2, "", "", 0, 0, 70, 0, 0, 0, 0, 0, 0, "", 0, 0, 0, 0, 0, 330, 65, 100, 0, 0, 0, 0, 0, 0, 0, 0};
 static int glow_v2; // (the config had glowv: its glow is the new one's)
 static void cfg_load(void) {
@@ -784,6 +785,7 @@ static void cfg_load(void) {
     else if (!strcmp(line, "view")) sscanf(eq, "%d,%d,%d,%d", &cfg.ifit, &cfg.iorient, &cfg.vfit, &cfg.vorient);
     else if (!strcmp(line, "cintro")) cfg.cintro = atoi(eq) != 0;
     else if (!strcmp(line, "eco")) cfg.eco = atoi(eq) != 0;
+    else if (!strcmp(line, "cel")) cfg.cel = atoi(eq);
     else if (!strcmp(line, "comic")) sscanf(eq, "%d,%d,%d,%d,%d,%d,%d", &cfg.cmode, &cfg.corient, &cfg.canim, &cfg.cdir, &cfg.ctap, &cfg.cdbl, &cfg.cback);
   }
   fclose(f);
@@ -827,7 +829,7 @@ static void cfg_write(void) {
           cfg.vault, cfg.sort, cfg.kind, cfg.interval, cfg.shuffle, cfg.volume, wsite_, cfg.ratings, wsort_, wq_, cfg.save_cat,
           cfg.wpages, cfg.wsel, cfg.sounds, cfg.dbltap, cfg.glow, wspan_, cfg.wfull, cfg.hide, cfg.tlock, cfg.local_vault, cfg.lmode, cfg.theme, cfg.bgstyle, cfg.sndpack, cfg.conv, cfg.acc_h, cfg.acc_s, cfg.acc_v, cfg.onboarded,
           cfg.cmode, cfg.corient, cfg.canim, cfg.cdir, cfg.ctap, cfg.cdbl, cfg.cback, cfg.ifit, cfg.iorient, cfg.vfit, cfg.vorient, cfg.tscale, cfg.accpic, cfg.wsize, cfg.rear_l, cfg.rear_r, cfg.autorot, cfg.nodecor, cfg.notags);
-  mf_printf(&f, "vplayer=%d\ncintro=%d\neco=%d\n", cfg.vsys, cfg.cintro, cfg.eco);
+  mf_printf(&f, "vplayer=%d\ncintro=%d\neco=%d\ncel=%d\n", cfg.vsys, cfg.cintro, cfg.eco, cfg.cel);
   mf_printf(&f, "datediv=%d\nreader_light=%d,%d\nstreak=%d,%d,%d\n", cfg.datediv, cfg.rdim, cfg.rwarm, cfg.streak_day, cfg.streak_n, cfg.streak_best);
   file_save(DATA "/config.txt", &f);
 }
@@ -2358,9 +2360,225 @@ static int vault_drop(const unsigned char *drop, int *ok) {
   return n;
 }
 
+// ---------- Undo: a delete held back a few seconds ----------
+// (vault_drop_undo: the items leave the list at once, as ever, but nothing is written yet. For five
+//  seconds a glass pill says so, with an Undo: a tap on it, or △, puts them back where they were. Gone by
+//  itself, or another delete, an item saved into the vault, the vault closed: the index and the files go
+//  then. The items' strings stay in the vault's arena meanwhile, so a copy of each item is all it keeps.
+//  If the app stops in between nothing was deleted: the safe way round)
+#define UNDO_FR 300
+static struct { LvItem *it; LvHot *hot; int *at; int n, after; char *tr; unsigned at0; } undo;
+static float undo_t; // (the pill: 0 away, 1 up)
+static char undo_msg[64];
+static void icon(const char *name, float cx, float cy, unsigned col);
+static void library_shrank(void);
+static void undo_forget(void) {
+  free(undo.it); free(undo.hot); free(undo.at);
+  undo.it = NULL; undo.hot = NULL; undo.at = NULL; undo.n = 0; undo.tr = NULL;
+}
+// (the delete made for good: the index without them, then the files to _trash)
+static void undo_commit(void) {
+  if (!undo.tr) return;
+  char *tr = undo.tr;
+  undo_forget();
+  if (index_save_async() != 0) say("The index couldn't be written");
+  trash_async(tr);
+}
+// (the items back in their places, in order: each one's old place is right once those before it are in)
+static void undo_restore(void) {
+  if (!undo.tr) return;
+  pthread_mutex_lock(&vmx);
+  for (int k = 0; k < undo.n; k++) {
+    int i = undo.at[k];
+    if (i > vault.n) i = vault.n;
+    memmove(&vault.items[i + 1], &vault.items[i], (size_t)(vault.n - i) * sizeof *vault.items);
+    memmove(&vault.hot[i + 1], &vault.hot[i], (size_t)(vault.n - i) * sizeof *vault.hot);
+    vault.items[i] = undo.it[k];
+    vault.hot[i] = undo.hot[k];
+    if (vault.hot[i].cat >= 0 && vault.hot[i].cat < vault.ncats) vault.cat_counts[vault.hot[i].cat]++;
+    vault.n++;
+  }
+  vault.index_dirty = 1;
+  pthread_mutex_unlock(&vmx);
+  free(undo.tr);
+  undo_forget();
+  index_save_async(); // (written already if something else saved it meanwhile: again, with them)
+  library_shrank();
+}
+// vault_drop, with an Undo for a few seconds (the Library's deletes and Clean up's)
+static int vault_drop_undo(const unsigned char *drop, int *ok) {
+  undo_commit(); // (an earlier one: for good now)
+  pthread_mutex_lock(&vmx);
+  int cnt = 0;
+  for (int i = 0; i < vault.n; i++) cnt += drop[i] != 0;
+  LvItem *its = cnt ? malloc(cnt * sizeof *its) : NULL;
+  LvHot *hot = cnt ? malloc(cnt * sizeof *hot) : NULL;
+  int *at = cnt ? malloc(cnt * sizeof *at) : NULL;
+  if (!its || !hot || !at) { pthread_mutex_unlock(&vmx); free(its); free(hot); free(at); return vault_drop(drop, ok); }
+  for (int i = 0, k = 0; i < vault.n; i++) if (drop[i]) { its[k] = vault.items[i]; hot[k] = vault.hot[i]; at[k++] = i; }
+  char *tr = NULL;
+  int n = lv_vault_remove(&vault, drop, &tr);
+  pthread_mutex_unlock(&vmx);
+  if (ok) *ok = 1;
+  if (!n) { free(its); free(hot); free(at); free(tr); return 0; }
+  if (!tr) tr = strdup(lv_delete_for_good ? "1\n" : "0\n");
+  if (!tr) { free(its); free(hot); free(at); index_save_async(); return n; }
+  undo.it = its; undo.hot = hot; undo.at = at; undo.n = n; undo.after = vault.n; undo.tr = tr;
+  undo.at0 = frame_no ? frame_no : 1;
+  if (n == 1) snprintf(undo_msg, sizeof undo_msg, "%s", lv_delete_for_good ? "Deleted" : "Moved to the trash");
+  else snprintf(undo_msg, sizeof undo_msg, lv_delete_for_good ? "%d deleted" : "%d moved to the trash", n);
+  message_until = 0; // (the pill says it: no other message over it)
+  return n;
+}
+// (where the pill is: over the bar, where the messages come)
+static void undo_rect(float *x, float *y, float *w, float *h) {
+  *w = text_w(16, undo_msg) + 44 + 28 + 106; *h = 44;
+  *x = W / 2 - *w / 2; *y = H - BAR - 62;
+}
+static void undo_watch(void) {
+  if (undo.tr && (vault.n != undo.after || !loaded_vault || frame_no - undo.at0 >= UNDO_FR || screen == S_COVER || screen == S_CALC)) undo_commit();
+  if (undo.tr && frame_no - undo.at0 > 6) {
+    float x, y, w, h;
+    undo_rect(&x, &y, &w, &h);
+    if (hit((int)x, (int)y, (int)w, (int)h) || (in.pressed & SCE_CTRL_TRIANGLE)) {
+      in.tap = 0; in.pressed &= ~SCE_CTRL_TRIANGLE;
+      int n = undo.n;
+      undo_restore();
+      sfx(SFX_DONE);
+      say(n == 1 ? "It's back" : "They're back");
+    }
+  }
+  undo_t += ((undo.tr ? 1.0f : 0.0f) - undo_t) * fminf(1, 0.2f * ft);
+  if (!undo.tr && undo_t < 0.01f) undo_t = 0;
+}
+static void undo_draw(void) {
+  if (undo_t <= 0.01f || screen == S_COVER || screen == S_CALC) return;
+  float e = 1 - (1 - undo_t) * (1 - undo_t), x, y, w, h;
+  undo_rect(&x, &y, &w, &h);
+  int a = (int)(240 * e);
+  y += (1 - e) * 20;
+  // (a glass pill, as the messages are; its right end a brighter glass button with the Undo)
+  rrect_round(x, y + 4, w, h, h / 2, RGBA(0, 0, 0, a / 3));
+  rrect_round(x, y, w, h, h / 2, with_alpha(mix_col(SURF2, RGBA(0, 0, 0, 255), 0.35f), a * 235 / 255));
+  rrect_round(x + 1, y, w - 2, h, h / 2, with_alpha(TEXT, a / 9));
+  rrect_round(x + 2, y + 1, w - 4, h - 2, h / 2 - 1, with_alpha(mix_col(SURF2, ACC, 0.2f), a * 235 / 255));
+  rrect_round(x + 10, y + 2, w - 20, h * 0.37f, h * 0.19f, with_alpha(TEXT, a / 16));
+  icon("trash", x + 28, y + h / 2, with_alpha(ACC, a));
+  text(x + 46, (int)(y + h / 2 + 6), with_alpha(TEXT, a), 16, undo_msg);
+  float bw = 98, bx = x + w - bw - 5, by = y + 5, bh = h - 10;
+  rrect_round(bx, by, bw, bh, bh / 2, with_alpha(ACC, a * 70 / 255));
+  rrect_round(bx + 1, by + 1, bw - 2, bh * 0.45f, bh * 0.22f, with_alpha(TEXT, a / 10));
+  icon("undo", bx + 20, by + bh / 2, with_alpha(TEXT, a));
+  text(bx + 36, (int)(by + bh / 2 + 6), with_alpha(TEXT, a), 16, "Undo");
+  // (the time it has left: a thin line under the button, running down)
+  float left = undo.tr ? 1 - (float)(frame_no - undo.at0) / UNDO_FR : 0;
+  if (left > 0) rrect_round(bx + 12, by + bh - 4, (bw - 24) * left, 2, 1, with_alpha(TEXT, a * 150 / 255));
+}
+
+// ---------- milestones: a card the first time each is reached ----------
+// (the 1st, 10th and 50th thing saved, and the achievements Your stats keeps for 100, 1,000 and the
+//  streaks: each one, the first time it's reached, a glass card with its badge and a burst of confetti.
+//  Once ever: cfg.cel keeps which were shown. What a vault had before it was opened, or before there were
+//  cards, is marked, not shown: only a milestone reached now is celebrated)
+static void icon_pop(const char *name, float cx, float cy, float sc, unsigned col);
+static int streak_was; // (the longest streak before this start's day was counted)
+#define CEL_SEEDED (1 << 30)
+static const struct { const char *ic, *kick, *title, *sub; int goal, streak; } CEL[] = {
+  {"sec_heart", "FIRST SAVE", "The vault has begun", "Achievement: First save · in Your stats", 1, 0},
+  {"photos", "MILESTONE", "Ten in the vault", "Next up: Collector, at 100", 10, 0},
+  {"stack", "MILESTONE", "Fifty in the vault", "Halfway to Collector", 50, 0},
+  {"photos", "ACHIEVEMENT", "Collector", "A hundred in the vault · in Your stats", 100, 0},
+  {"stack", "ACHIEVEMENT", "Hoarder", "A thousand in the vault · in Your stats", 1000, 0},
+  {"history", "ACHIEVEMENT", "A week in a row", "Opened seven days running", 7, 1},
+  {"sparkle", "ACHIEVEMENT", "A month in a row", "Opened thirty days running", 30, 1},
+};
+#define NCEL ((int)(sizeof CEL / sizeof CEL[0]))
+static int cel_k = -1; static unsigned cel_at; static float cel_t;
+static void cel_watch(void) {
+  static int seen_n = -1; // (the vault's count as it was opened: what it already had isn't celebrated)
+  if (!(cfg.cel & CEL_SEEDED)) {
+    for (int k = 0; k < NCEL; k++) if (CEL[k].streak && streak_was >= CEL[k].goal) cfg.cel |= 1 << k;
+    cfg.cel |= CEL_SEEDED; cfg_save();
+  }
+  if (!loaded_vault) seen_n = -1;
+  else if (seen_n < 0) {
+    seen_n = vault.n;
+    int had = cfg.cel;
+    for (int k = 0; k < NCEL; k++) if (!CEL[k].streak && vault.n >= CEL[k].goal) cfg.cel |= 1 << k;
+    if (cfg.cel != had) cfg_save();
+  }
+  if (cel_k >= 0) { // (up: a tap or ✕/○ puts it away; five seconds, and it goes by itself)
+    int up = frame_no - cel_at < 300 && screen != S_COVER && screen != S_CALC;
+    if (up && frame_no - cel_at > 14 && (in.tap || (in.pressed & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)))) { up = 0; sfx(SFX_CLOSE); }
+    if (up || cel_t > 0.05f) { in.tap = 0; in.pressed &= ~(SCE_CTRL_CROSS | SCE_CTRL_CIRCLE); }
+    if (!up && frame_no - cel_at < 300) cel_at = frame_no - 300;
+    cel_t += ((up ? 1.0f : 0.0f) - cel_t) * fminf(1, 0.18f * ft);
+    if (!up && cel_t < 0.01f) { cel_k = -1; cel_t = 0; }
+    return;
+  }
+  // (a new one comes when the screen is free for it: not over the PIN, a video, a comic, the cover)
+  if (!cfg.onboarded || undo.tr || batt_at || frame_no < 120) return;
+  if (screen == S_COVER || screen == S_CALC || screen == S_PIN || screen == S_UNLOCKING || screen == S_LOCKED || screen == S_PICK ||
+      screen == S_VIEWER || screen == S_READER || screen == S_SHOW || screen == S_TEST) return;
+  for (int k = 0; k < NCEL; k++) {
+    if (cfg.cel & (1 << k)) continue;
+    int have = CEL[k].streak ? cfg.streak_best : loaded_vault ? vault.n : 0;
+    if (have < CEL[k].goal) continue;
+    cfg.cel |= 1 << k; cfg_save();
+    cel_k = k; cel_at = frame_no; cel_t = 0;
+    sfx(SFX_DONE);
+    break;
+  }
+}
+static void cel_draw(void) {
+  if (cel_k < 0 || cel_t <= 0.01f) return;
+  float u = cel_t, e = 1 - (1 - u) * (1 - u);
+  int a = (int)(255 * e);
+  vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, a * 2 / 5));
+  float bw = 430, bh = 236, bx = W / 2 - bw / 2, by = H / 2 - bh / 2 + 10 + (1 - e) * 30;
+  // (the glass card)
+  rrect_round(bx, by + 6, bw, bh, 28, RGBA(0, 0, 0, a / 3));
+  rrect_round(bx, by, bw, bh, 28, with_alpha(mix_col(SURF2, RGBA(0, 0, 0, 255), 0.35f), a * 240 / 255));
+  rrect_round(bx + 1, by, bw - 2, bh, 28, with_alpha(TEXT, a / 9));
+  rrect_round(bx + 2, by + 1, bw - 4, bh - 2, 27, with_alpha(mix_col(SURF2, ACC, 0.2f), a * 240 / 255));
+  rrect_round(bx + 12, by + 3, bw - 24, 46, 22, with_alpha(TEXT, a / 18));
+  // (its badge, as Your stats draws a reached one: it pops in past its size and settles; a soft glow breathing)
+  float age = (float)(frame_no - cel_at), cx = W / 2, cy = by + 2;
+  float p = fminf(1, age / 18.0f), s1 = 1.70158f * 1.3f, pop = 1 + (s1 + 1) * powf(p - 1, 3) + s1 * powf(p - 1, 2);
+  float gl = 0.5f + 0.5f * sinf(frame_no * 0.07f), r = 38 * fmaxf(0.2f, pop);
+  circle(cx, cy, r + 8 + gl * 4, with_alpha(ACC, a / 5));
+  circle(cx, cy + 3, r, RGBA(0, 0, 0, a / 3));
+  circle(cx, cy, r, with_alpha(ACC, a));
+  circle(cx, cy - r * 0.3f, r * 0.6f, RGBA(255, 255, 255, a / 5));
+  icon_pop(CEL[cel_k].ic, cx, cy, pop * 1.0f, RGBA(20, 12, 16, a));
+  // (confetti: thrown up out of the badge once, falling and turning, gone within two seconds; worked out
+  //  from the time alone, nothing kept)
+  if (age < 110) {
+    unsigned col[3] = {ACC, ACC2, TEXT};
+    for (int k = 0; k < 26; k++) {
+      unsigned hsh = (unsigned)k * 2654435761u;
+      float ang = -3.14159f * (0.08f + 0.84f * ((hsh >> 8) & 255) / 255.0f), sp = 3.2f + 3.6f * ((hsh >> 16) & 255) / 255.0f;
+      float t = age, x = cx + cosf(ang) * sp * t * 1.3f, y = cy + sinf(ang) * sp * t + 0.055f * t * t;
+      float fade = fminf(1, (110 - age) / 40.0f), w = 3 + (k % 3), h = 7 - (k % 3) * 1.5f, tw = fabsf(sinf(t * 0.25f + k));
+      rrect_round(x - w / 2, y - h * tw / 2, w, fmaxf(1.5f, h * tw), 1, with_alpha(col[k % 3], (int)(a * fade)));
+    }
+  }
+  int ka = a;
+  int kw = text_w(13, CEL[cel_k].kick) + 30;
+  rrect_round(cx - kw / 2, by + 52, kw, 26, 13, with_alpha(mix_col(SURF2, ACC, 0.3f), ka * 220 / 255));
+  text_center((int)cx, (int)(by + 70), with_alpha(ACC, ka), 13, CEL[cel_k].kick);
+  text_center((int)cx, (int)(by + 116), with_alpha(TEXT, a), 26, CEL[cel_k].title);
+  text_center((int)cx, (int)(by + 148), with_alpha(mix_col(TEXT, SURF2, 0.35f), a), 16, CEL[cel_k].sub);
+  text_center((int)cx, (int)(by + 200), with_alpha(FAINT, a), 13, "Tap to carry on");
+  // (the time it stays: a thin accent line running down)
+  float left = 1 - fminf(1, age / 300.0f);
+  rrect_round(bx + 40, by + bh - 16, (bw - 80) * left, 3, 1.5f, with_alpha(ACC, a * 3 / 4));
+}
+
 static unsigned char *picked; static int npicked, selecting; // (lib.c's: tentative definitions)
 static void close_vault(void) {
   if (!loaded_vault) return;
+  undo_commit(); // (a delete still held for its Undo: made now, before the vault's strings go)
   pthread_mutex_lock(&mx);
   vgen++; // (the thumbnail thread's work for this vault is dropped from now on)
   nwant = 0;
@@ -2427,6 +2645,69 @@ static void start_load(int unlock) {
 }
 static void web_start(void); // (web.c: its threads, started under the loading screen)
 static void show_opened(void); // (show.c: Continue watching read, the session's stages made again)
+// ---------- the thumbnail cache kept in bounds ----------
+// (DATA/cache: every vault's thumbnails and the Browser's previews. A while after a vault
+//  opens, a thread of its own, at a low priority, adds up what's there; past 384 MB the oldest files go,
+//  oldest first, until it's under 300 MB. Each vault's tints.txt stays. Nothing waits for it: a thumbnail
+//  it took is made again the next time it's wanted)
+#define CACHE_CAP (384ll << 20)
+#define CACHE_KEEP (300ll << 20)
+typedef struct { unsigned long long when; unsigned size; short dir; char name[58]; } CacheEnt;
+static int cache_ent_cmp(const void *a, const void *b) {
+  unsigned long long x = ((const CacheEnt *)a)->when, y = ((const CacheEnt *)b)->when;
+  return x < y ? -1 : x > y;
+}
+static void *cache_trim_main(void *arg) {
+  (void)arg;
+  sceKernelDelayThread(25 * 1000000); // (after the opening's own work)
+  char dirs[48][80]; int nd = 0;
+  { // (the folders: cache/<each vault>, cache/web)
+    SceUID d = sceIoDopen(DATA "/cache");
+    SceIoDirent e;
+    while (d >= 0 && nd < 48 && sceIoDread(d, &e) > 0) {
+      if (e.d_name[0] == '.' || !SCE_S_ISDIR(e.d_stat.st_mode) || strlen(e.d_name) > 40) continue;
+      snprintf(dirs[nd++], 80, DATA "/cache/%s", e.d_name);
+    }
+    if (d >= 0) sceIoDclose(d);
+  }
+  CacheEnt *ent = NULL; int n = 0, cap = 0; long long total = 0;
+  for (int k = 0; k < nd; k++) {
+    SceUID d = sceIoDopen(dirs[k]);
+    SceIoDirent e;
+    while (d >= 0 && sceIoDread(d, &e) > 0) {
+      if (e.d_name[0] == '.' || SCE_S_ISDIR(e.d_stat.st_mode)) continue;
+      total += e.d_stat.st_size;
+      if (!strcmp(e.d_name, "tints.txt") || strlen(e.d_name) >= sizeof ent->name) continue;
+      if (n == cap) { int nc = cap ? cap * 2 : 1024; CacheEnt *ne = realloc(ent, nc * sizeof *ne); if (!ne) break; ent = ne; cap = nc; }
+      const SceDateTime *t = &e.d_stat.st_mtime;
+      ent[n].when = ((((((unsigned long long)t->year * 13 + t->month) * 32 + t->day) * 24 + t->hour) * 60 + t->minute) * 60 + t->second) * 1000000ull + t->microsecond;
+      ent[n].size = (unsigned)e.d_stat.st_size; ent[n].dir = (short)k;
+      snprintf(ent[n].name, sizeof ent[n].name, "%s", e.d_name);
+      n++;
+    }
+    if (d >= 0) sceIoDclose(d);
+  }
+  if (total > CACHE_CAP && n) {
+    qsort(ent, n, sizeof *ent, cache_ent_cmp);
+    char p[160]; int gone = 0;
+    for (int k = 0; k < n && total > CACHE_KEEP; k++) {
+      snprintf(p, sizeof p, "%s/%s", dirs[ent[k].dir], ent[k].name);
+      if (sceIoRemove(p) >= 0) { total -= ent[k].size; gone++; }
+      if (gone % 64 == 0) sceKernelDelayThread(2000); // (a breath now and then: the card is shared)
+    }
+    LOG("cache trimmed: %d files, %lld MB left\n", gone, total >> 20);
+  }
+  free(ent);
+  return NULL;
+}
+static void cache_trim_start(void) {
+  static int started; // (once a run: the cache only grows by what this run makes)
+  if (started) return;
+  started = 1;
+  pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 48 * 1024);
+  if (pthread_create(&t, &at, cache_trim_main, NULL) == 0) pthread_detach(t);
+  pthread_attr_destroy(&at);
+}
 static void finish_open(void) {
   const char *why = load_why;
   if (load_state != 2) { say(why ? why : "The vault could not be opened"); screen = S_PICK; load_state = 0; return; }
@@ -2456,6 +2737,7 @@ static void finish_open(void) {
   sceIoMkdir(DATA "/cache", 0777);
   sceIoMkdir(cache_dir, 0777);
   tint_load(cache_dir);
+  cache_trim_start(); // (too big: its oldest files go, on a thread of its own, a while from now)
   apply_theme();
   cat = -1;
   query[0] = 0;
@@ -2528,7 +2810,7 @@ static void draw_pick(void) {
       text(x + 66, y2 + 34, with_alpha(TEXT, a), 17, "Or use the vault from the PC app (optional)");
       text(x + 66, y2 + 58, with_alpha(DIM, a), 14, "Copy its folder (\"Image Vault data\", or data.temp for Untraceable) into  ux0:data/LewdVault/");
       text(x + 66, y2 + 80, with_alpha(DIM, a), 14, "with VitaShell (SELECT starts its FTP) or Content Manager, then press □ to look again.");
-      icon_sc("lock", x + 72, y2 + 104, 0.7f, with_alpha(FAINT, a));
+      icon("sec_lock", x + 72, y2 + 104, with_alpha(FAINT, a));
       text(x + 86, y2 + 109, with_alpha(FAINT, a), 13, "An Untraceable vault stays encrypted on the card and opens with its password.");
     }
     { // Google Drive: a glass capsule at the foot
@@ -2815,6 +3097,10 @@ static void icon_sc(const char *name, float cx, float cy, float sc, unsigned col
   float w = vita2d_texture_get_width(t) * sc, h = vita2d_texture_get_height(t) * sc;
   vita2d_texture_set_filters(t, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
   vita2d_draw_texture_tint_scale(t, cx - w / 2, cy - h / 2, sc, sc, col);
+}
+// (one that pops or beats: scaled only while it moves; at rest it's drawn at its own size, sharp)
+static void icon_pop(const char *name, float cx, float cy, float sc, unsigned col) {
+  if (fabsf(sc - 1) < 0.015f) icon(name, cx, cy, col); else icon_sc(name, cx, cy, sc, col);
 }
 
 // ---------- the tab bar: a pill floating over the bottom, as on iOS ----------
@@ -4606,13 +4892,6 @@ static void vctl_draw(const LvVideo *v, int a, float have) {
   sh = RGBA(0, 0, 0, 60 * a / 240);
   // (play and pause turn into each other: one shrinks and fades as the other grows in)
   static float pz = 1;
-  { // (played or paused just now: a soft ring goes out from the button)
-    static int was_p = -1; static unsigned tog_at; int p = lv_video_paused(v);
-    if (was_p >= 0 && p != was_p) tog_at = frame_no ? frame_no : 1;
-    was_p = p;
-    if (tog_at && frame_no - tog_at < 24) { float u = (frame_no - tog_at) / 24.0f, r = 40 + 50 * (1 - (1 - u) * (1 - u));
-      ring9(W / 2 - r, VC_BTN_Y - r, 2 * r, 2 * r, with_alpha(TEXT, (int)(120 * (1 - u) * a / 240))); }
-  }
   pz += ((lv_video_paused(v) ? 0.0f : 1.0f) - pz) * ease(0.3f);
   float tri_s = 34 * (0.55f + 0.45f * (1 - pz)), bar_h = 70 * (0.55f + 0.45f * pz);
   for (int o = 0; o < 3; o++) {
@@ -5726,7 +6005,7 @@ static void draw_settings(void) {
   static int set_init;
   if (!set_init) { set_init = 1; set_sel = ST_ECO; } // (the first row shown)
   static const char *const SECT[] = {"Appearance", "Playback", "Privacy", "Sync and sources", "Library", "Comics", "App data"};
-  static const char *const SECT_ICON[] = {"sliders", "play", "lock", "wifi", "photos", "book", "xmark"};
+  static const char *const SECT_ICON[] = {"sec_sliders", "sec_play", "sec_lock", "sec_wifi", "sec_photos", "sec_book", "sec_xmark"}; // (18 px, filled: drawn at their size)
   enum { NORD = sizeof ORDER / sizeof *ORDER };
   const int rh = 58, hh = 40, top = 112, room = H - BAR - top + 8, PCARD_H = 112;
   float ypos[NORD], total = PCARD_H; // (your card first, above the rows)
@@ -5799,7 +6078,7 @@ static void draw_settings(void) {
         circle(46, y + hh - 16 + 2, 15 * b, RGBA(0, 0, 0, 40));
         circle(46, y + hh - 16, 15 * b, mix_col(SURF2, ACC, 0.3f));
         circle(46, y + hh - 16 - 5, 9 * b, with_alpha(TEXT, 14));
-        icon_sc(SECT_ICON[sct], 46, y + hh - 16, 0.8f * b, ACC); }
+        icon(SECT_ICON[sct], 46, y + hh - 16, ACC); } // (the bubble breathes; the mark stays sharp)
       text(70, y + hh - 9, DIM, 15, SECT[sct]);
       vita2d_draw_rectangle(70 + text_w(15, SECT[sct]) + 12, y + hh - 15, 30 + RW - (82 + text_w(15, SECT[sct])), 1, with_alpha(FAINT, 90));
       continue;
@@ -5822,7 +6101,7 @@ static void draw_settings(void) {
     text_fit(54 + set_slide, y + 24, TEXT, 18, rows[r].name, RW - 48 - (vw ? 60 : 0));
     if (r == ST_ECO) { // (its leaf and battery; on, it sways a little, as in a breeze)
       float sw = cfg.eco ? sinf(frame_no * 0.06f) : 0;
-      icon_sc("eco", 54 + set_slide + text_w(18, rows[r].name) + 20 + sw * 1.5f, y + 18 - fabsf(sw), 1 + 0.06f * sw, cfg.eco ? ACC : DIM);
+      icon("eco", 54 + set_slide + text_w(18, rows[r].name) + 20 + sw * 1.5f, y + 18 - fabsf(sw), cfg.eco ? ACC : DIM); // (moved, never scaled: sharp)
     }
     text_fit(54 + set_slide, y + 45, FAINT, 14, rows[r].hint, RW - 48 - vw); // (cut short of the value)
     if (rows[r].value[0]) {
@@ -6150,7 +6429,7 @@ static void ob_bubble(const char *ic, float cx, float cy, float e, int k, int a)
   circle(cx, cy + bob + 3, r, RGBA(0, 0, 0, 40 * a / 255));
   circle(cx, cy + bob, r, with_alpha(mix_col(SURF2, ACC, 0.35f), 235 * a / 255));
   circle(cx, cy + bob - r * 0.35f, r * 0.62f, with_alpha(TEXT, 14 * a / 255));
-  icon_sc(ic, cx, cy + bob, s, with_alpha(ACC, a));
+  icon_pop(ic, cx, cy + bob, s, with_alpha(ACC, a)); // (sharp once it has landed)
 }
 // (the first start's switch: the knob on a spring, a little past and back)
 static void ob_switch(float x, float y, int on, float *kp, float *kv, int a) {
@@ -6203,10 +6482,10 @@ static void draw_onboarding(void) {
   if (!born) born = frame_no ? frame_no : 1;
   if (leave_at) { in.pressed = 0; in.tap = 0; in.touching = 0; } // (going: nothing more taken)
   static const struct { const char *kicker, *kic, *title; } CARDS[NP] = {
-    {"WELCOME", "heart_fill", "Your vault"},
-    {"HOW IT MOVES", "swipe", "Gestures"},
-    {"FROM ANYWHERE", "wifi", "Send from a phone or PC"},
-    {"SET UP", "sliders", "A few choices"},
+    {"WELCOME", "sec_heart", "Your vault"},
+    {"HOW IT MOVES", "sec_swipe", "Gestures"},
+    {"FROM ANYWHERE", "sec_wifi", "Send from a phone or PC"},
+    {"SET UP", "sec_sliders", "A few choices"},
   };
   static const struct { const char *icon, *text; } LINES[3][5] = {
     {{"photos", "Pictures, videos and comics, kept in a folder on the memory card"},
@@ -6279,7 +6558,7 @@ static void draw_onboarding(void) {
       rrect_round(tx, ky, kw, 30, 15, with_alpha(mix_col(SURF2, ACC, 0.3f), 220 * ka / 255));
       rrect_round(tx + 2, ky + 1, kw - 4, 12, 6, with_alpha(TEXT, 14 * ka / 255));
       float beat = powf(fmaxf(0, sinf(t * 2.6f + k)), 8);
-      icon_sc(CARDS[k].kic, tx + 18, ky + 15, 0.75f * (1 + 0.15f * beat) * (0.5f + 0.5f * ob_back(e0)), with_alpha(ACC, ka));
+      icon_pop(CARDS[k].kic, tx + 18, ky + 15, (1 + 0.15f * beat) * (0.5f + 0.5f * ob_back(e0)), with_alpha(ACC, ka));
       text(tx + 33, ky + 20, with_alpha(ACC, ka), 13, CARDS[k].kicker);
     }
     text(tx - (1 - e1) * 30, sy + 104, with_alpha(TEXT, (int)(a * e1)), 32, CARDS[k].title);
@@ -6997,6 +7276,7 @@ int main(void) {
     int today = (l.tm_year + 1900) * 372 + l.tm_mon * 31 + l.tm_mday; // (a day's number: only "the same" and "the next" matter)
     time_t y = time(NULL) - 86400; struct tm ly; lv_local_tm(y, &ly);
     int yesterday = (ly.tm_year + 1900) * 372 + ly.tm_mon * 31 + ly.tm_mday;
+    streak_was = cfg.streak_best;
     if (cfg.streak_day != today) {
       cfg.streak_n = cfg.streak_day == yesterday ? cfg.streak_n + 1 : 1;
       cfg.streak_day = today;
@@ -7071,6 +7351,8 @@ int main(void) {
     rear_apply(); // (the rear touchpad: what each half does)
     PT("read_input");
     if (frame_no < splash_until) { in.pressed = 0; in.tap = 0; in.touching = 0; } // (nothing happens under the loading screen)
+    cel_watch(); // (a milestone reached: its card, once ever; a tap puts it away)
+    undo_watch(); // (a delete's Undo: a tap on its pill, or △, puts the items back)
     batt_watch(); // (the battery low for the first time: a card saying so, once; a tap or a button puts it away)
     // (under the loading screen, a size a frame: the letters the screens use most drawn into the font's
     //  cache now, so the first time a screen shows text at that size it isn't drawing them then)
@@ -7123,7 +7405,7 @@ int main(void) {
       if (vid && !lv_video_paused(vid)) lv_video_pause(vid, 1);
       if (wv_vid && !lv_video_paused(wv_vid)) lv_video_pause(wv_vid, 1);
       slideshow = 0;
-      if (loaded_vault) { save_edits_now(); views_save_async(); resume_save(); tint_save(cache_dir, vault.has_key); saver_flush(); } // (on the card before the app can be closed from the LiveArea: queued wasn't enough)
+      if (loaded_vault) { undo_commit(); save_edits_now(); views_save_async(); resume_save(); tint_save(cache_dir, vault.has_key); saver_flush(); } // (on the card before the app can be closed from the LiveArea: queued wasn't enough)
       flush_settings();
       saver_flush();
       plain_wipe_ask(); plain_wipe_try();
@@ -7375,8 +7657,10 @@ int main(void) {
         message_until = frame_no + 60;
       }
     }
+    undo_draw();
     batt_draw();
-    if (frame_no < message_until && screen != S_COVER && screen != S_CALC) {
+    cel_draw();
+    if (frame_no < message_until && screen != S_COVER && screen != S_CALC && undo_t <= 0.01f) {
       // (an icon at its front, from what it says: done, a problem, something going, a heart, the battery saver)
       const char *mi = NULL;
       if (strstr(message, "Battery saver")) mi = "eco";
@@ -7399,7 +7683,7 @@ int main(void) {
       rrect_round(px + 1, py, pw - 2, ph, ph / 2, with_alpha(TEXT, a / 9));
       rrect_round(px + 2, py + 1, pw - 4, ph - 2, ph / 2 - 1, with_alpha(mix_col(SURF2, ACC, 0.2f), a * 235 / 255));
       rrect_round(px + 8, py + 2, pw - 16, ph * 0.37f, ph * 0.19f, with_alpha(TEXT, a / 16));
-      if (mi) { float ie = ob_back(fminf(1, (frame_no - (message_until - 150)) / 14.0f)); icon_sc(mi, px + 26, py + ph / 2, 0.8f * ie, with_alpha(mi[0] == 'i' ? ACC2 : ACC, a)); }
+      if (mi) { float ie = ob_back(fminf(1, (frame_no - (message_until - 150)) / 14.0f)); icon_pop(mi, px + 26, py + ph / 2, ie, with_alpha(mi[0] == 'i' ? ACC2 : ACC, a)); }
       text_center(W / 2 + (mi ? 14 : 0), (int)(py + ph / 2 + 6), with_alpha(TEXT, a), 16, message);
     }
     ev_watch();

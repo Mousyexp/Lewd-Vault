@@ -960,10 +960,9 @@ static void library_shrank(void);
 static void delete_picked(void) {
   // (the list closed up at once; the index and the files moved by the saving thread: hundreds picked
   //  never hold the screen up)
-  int ok = 1, n = picked ? vault_drop(picked, &ok) : 0;
+  int ok = 1; (void)(picked ? vault_drop_undo(picked, &ok) : 0); // (the pill that comes says how many, with its Undo)
   sfx(ok ? SFX_DELETE : SFX_ERROR);
-  char m[64]; snprintf(m, sizeof m, ok ? "%d deleted" : "The index couldn't be written", n);
-  say(m);
+  if (!ok) say("The index couldn't be written");
   selecting = 0;
   lsheet = LS_NONE;
   library_shrank();
@@ -992,7 +991,7 @@ static int delete_item(int i) {
   drop[i] = 1;
   // (index.csv, then the file into _trash, by the saving thread: the screen goes on)
   int ok = 1;
-  vault_drop(drop, &ok);
+  vault_drop_undo(drop, &ok); // (a few seconds with an Undo, first)
   free(drop);
   if (!ok) say("The change couldn't be written to the card");
   sfx(SFX_DELETE);

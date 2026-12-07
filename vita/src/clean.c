@@ -54,10 +54,8 @@ static void clean_next(int gone) {
 // the ones let go, into _trash (from the end, so the numbers of the rest don't move under it)
 static void clean_finish(void) {
   // (the list closed up at once; the index and the files by the saving thread)
-  int ok = 1, n = cl_gone ? vault_drop(cl_gone, &ok) : 0, r = ok ? 0 : -1;
-  char m[96];
-  snprintf(m, sizeof m, r == 0 ? "%d moved to the vault's _trash" : "The index couldn't be written", n);
-  say(m);
+  int ok = 1, n = cl_gone ? vault_drop_undo(cl_gone, &ok) : 0, r = ok ? 0 : -1; // (a pill says how many, with an Undo)
+  if (r != 0) say("The index couldn't be written");
   sfx(r == 0 ? SFX_DONE : SFX_ERROR);
   if (n) library_shrank();
   screen = S_LIBRARY;

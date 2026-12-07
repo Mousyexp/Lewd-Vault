@@ -27,7 +27,10 @@ Needs a Vita (or PS TV) with HENkaku/Ensō, and VitaShell.
    Drive instead.
 
 The app keeps its own settings and a thumbnail cache in `ux0:data/LWDV00001/` (the Title ID). An
-Untraceable vault's cached thumbnails are encrypted with its key, like everything else of it.
+Untraceable vault's cached thumbnails are encrypted with its key, like everything else of it. The
+cache keeps itself in bounds: a while after a vault opens, a low-priority thread adds it up, and past
+384 MB its oldest files go, oldest first, until it's under 300 MB (each vault's `tints.txt` stays; a
+thumbnail it took is made again when it's next wanted).
 
 ## Using it
 
@@ -123,8 +126,16 @@ The Manga reader does the same.
 smart albums (Never opened, Forgotten, Long videos, Most loved, 1 star, Continue watching), a
 collection, the card size, the tags panel (✕ adds a tag, □ excludes it) and saved filters. Hold a card
 for its quick actions: stars, the level dial, category, select (then △ for many at once) and delete
-(into the vault's `_trash`, as the PC does for an Untraceable vault). Edits go into `index.csv` a
+(into the vault's `_trash`, as the PC does for an Untraceable vault). A delete (one card, the ones
+chosen, or Clean up's) is held back for five seconds: a glass pill says "Moved to the trash" with an
+**Undo** (tap it, or △), and the items come back where they were. Only then are the index written and
+the files moved; if the app stops in between, nothing was deleted. Edits go into `index.csv` a
 moment after the last one, after the day's backup in `_app/backups`.
+
+**Milestones.** The first thing saved, the 10th and the 50th, and the achievements Your stats keeps
+(Collector at 100, Hoarder at 1,000, a week and a month in a row) each get a glass card the first
+time they're reached: the badge pops in, confetti thrown out of it once, gone after five seconds or a
+tap. Once ever (kept in the config); what a vault already had when it was opened isn't celebrated.
 
 **The slideshow** (the Slideshow tab, `src/show.c`) is the PC's: a session climbs the NSFW levels, the
 first stage up to a level, then one level at a time, each for some minutes, with slides from slow to
@@ -490,6 +501,11 @@ first start's last card; off unless chosen). The clocks go to the system's usual
 bus 222, GPU and crossbar 111 MHz), the decorations and the glow behind pictures are hidden,
 idle frames (every other beat) start after under a second instead of two, and nothing is fetched
 ahead. Turned off, it's all back at once.
+
+**Icons.** The small marks in glass bubbles (Settings' section headers, the first start's kickers)
+are their own 18 px filled glyphs with their details cut out, drawn at that size; icons that pop or
+beat are scaled only while they move, so at rest every one is sharp. No ring goes out from the video
+player's play/pause any more.
 
 ## On a real Vita
 
