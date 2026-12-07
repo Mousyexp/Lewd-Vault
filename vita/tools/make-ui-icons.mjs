@@ -59,7 +59,12 @@ const ICONS = {
   refresh: `<path d="M19.5 12 A7.5 7.5 0 1 1 16.8 6.2 M17.5 2.8 V6.8 H13.5" ${S}/>`,
   // the filter and order lists, the comic reader's options (22 px)
   flame: `<path d="M12 2.8 C13.2 6.4 17.8 8.6 17.8 14 A5.8 5.8 0 0 1 6.2 14 C6.2 11.2 7.8 9.6 9 8.4 C9.2 10.4 10.1 11.6 11.2 12 C10.6 8.8 11.2 5.4 12 2.8 Z" ${S}/>`,
-  star: `<path d="M12 3.2 L14.6 8.7 L20.6 9.4 L16.1 13.5 L17.3 19.5 L12 16.5 L6.7 19.5 L7.9 13.5 L3.4 9.4 L9.4 8.7 Z" ${S}/>`,
+  // the catalogue's row headings and Night owl: a crescent moon with a star; a calendar page; a crown
+  moon: `<path d="M15.6 3.6 A8.6 8.6 0 1 0 20.4 15.2 A7 7 0 0 1 15.6 3.6 Z" ${S}/><path d="M19.8 5.6 l0.5 1.1 l1.1 0.5 l-1.1 0.5 l-0.5 1.1 l-0.5 -1.1 l-1.1 -0.5 l1.1 -0.5 Z" ${F}/>`,
+  calendar: `<rect x="3.2" y="4.8" width="17.6" height="15.6" rx="3" ${S}/><path d="M3.2 9.6 H20.8 M8 3 v3.4 M16 3 v3.4" ${S}/><circle cx="8" cy="13.4" r="1.1" ${F}/><circle cx="12" cy="13.4" r="1.1" ${F}/><circle cx="16" cy="13.4" r="1.1" ${F}/><circle cx="8" cy="17" r="1.1" ${F}/><circle cx="12" cy="17" r="1.1" ${F}/>`,
+  crown: `<path d="M3.6 8 L7.6 12.2 L12 5.2 L16.4 12.2 L20.4 8 L18.8 17.6 H5.2 Z" ${S}/><path d="M5.6 20.2 H18.4" ${S}/><circle cx="3.6" cy="7.4" r="1.3" ${F}/><circle cx="12" cy="4.6" r="1.3" ${F}/><circle cx="20.4" cy="7.4" r="1.3" ${F}/>`,
+  star: `
+<path d="M12 3.2 L14.6 8.7 L20.6 9.4 L16.1 13.5 L17.3 19.5 L12 16.5 L6.7 19.5 L7.9 13.5 L3.4 9.4 L9.4 8.7 Z" ${S}/>`,
   album: `<rect x="3" y="6.5" width="18" height="13.5" rx="2.6" ${S}/><path d="M6 3.8 h12" ${S}/><path d="M7.5 15.5 l3 -3.2 l2.3 2.3 l1.6 -1.6 l2.6 2.6" ${S}/>`,
   stack: `<rect x="3" y="8.5" width="14" height="11.5" rx="2.4" ${S}/><path d="M6.5 5.5 h11 a2.5 2.5 0 0 1 2.5 2.5 v9" ${S}/>`,
   grid: `<rect x="3.5" y="3.5" width="7" height="7" rx="1.8" ${S}/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" ${S}/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" ${S}/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" ${S}/>`,

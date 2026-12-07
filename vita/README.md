@@ -132,10 +132,20 @@ chosen, or Clean up's) is held back for five seconds: a glass pill says "Moved t
 the files moved; if the app stops in between, nothing was deleted. Edits go into `index.csv` a
 moment after the last one, after the day's backup in `_app/backups`.
 
-**Milestones.** The first thing saved, the 10th and the 50th, and the achievements Your stats keeps
-(Collector at 100, Hoarder at 1,000, a week and a month in a row) each get a glass card the first
-time they're reached: the badge pops in, confetti thrown out of it once, gone after five seconds or a
-tap. Once ever (kept in the config); what a vault already had when it was opened isn't celebrated.
+**Milestones.** The first thing saved, the 10th and the 50th, and every achievement Your stats keeps
+(fifteen: Collector, Hoarder, a week and a month in a row, Regular, Big heart, Ten hours, Organised,
+Seen it all, Night owl, Curator (50 tags), Bookworm (10 comics), Explorer (saved from 5 sites) and
+Film buff (50 videos)) each get a glass card the first time they're reached, each with its own
+entrance: hearts rising from a beating badge, confetti, a drop with ripples, a hand of cards fanned,
+tiles piling up, seven days orbiting, fireworks, a blinking eye with rays, a burst of hearts, a coin
+flip with falling sand, tags flying in, a sweep of light, a night sky with a shooting star, a
+constellation drawing itself, pages riffled, a radar sweep, a film strip running. Gone after five
+seconds or a tap. Once ever (kept in the config); what a vault already had when it was opened isn't
+celebrated.
+
+**Sounds by screen.** The interface sounds take on each screen's flavour: softer and lower where
+something is being looked at (the viewer, the reader, the slideshow), quicker and brighter with
+shorter tails in the Browser (`src/sfx.c`, pitch, level and smoothing per voice).
 
 **The slideshow** (the Slideshow tab, `src/show.c`) is the PC's: a session climbs the NSFW levels, the
 first stage up to a level, then one level at a time, each for some minutes, with slides from slow to
@@ -231,7 +241,15 @@ already: most of what turns up are the video sources (AIBooru, Hypnohub, Safeboo
 tab says why it can't offer more: each reader site is a program of its own. **Videos**, the video sources, which
 open the **video browser**: a banner with what's trending, then rows (Trending, New, Top this month,
 Top of all time, Something random) of cards, as the TV apps have them; a video plays in the
-Browser's own full view. **Rule34Video** (its hentai, Genshin Impact and Blue Archive tags) is read as a
+Browser's own full view. Each row has its icon in its heading, and the chosen row a **See all ›**. The
+chosen card lifts (it grows, a shadow under it, its neighbours step aside); covers fade in as they
+come, asked for from the chosen card outward and for the rows either side before you scroll to them.
+The banner cross-fades from one to the next and, rested on, slowly drifts closer (not with Battery
+saver); scrolled, a frosted bar comes in behind the source. The last source's rows are kept while
+there's memory to spare, so going back to it is instant. Videos already in the vault have an **In
+vault** badge; one watched part way has a bar of how far, and the banner says **Resume m:ss**. Hold a
+card still (or △ on it) for its quick actions: Play, Details, Favourite, Save to vault, and **Hide**
+(never shown in the catalogue again: `ux0:data/LWDV00001/vb_hidden.txt`). **Rule34Video** (its hentai, Genshin Impact and Blue Archive tags) is read as a
 KVS site: its list pages as HTML, each video's MP4 (the 360p one, quickest to come) from its own page,
 whose tags are checked again. **Check sources** in the sites window asks every source of the tab and
 moves the ones that don't answer to the end, greyed. hanime.tv and MissAV are listed but locked: both only answer after a
@@ -280,7 +298,9 @@ kept, one removed on either side goes.
 
 **Picking up where you left off.** A Browser video closed more than 10 seconds in (and more than 10
 from its end) starts there next time (`ux0:data/LWDV00001/web_resume.tsv`, by the post's address, the
-last 200); while it's still downloading, once that far has come.
+last 200, each with the video's length for the catalogue's progress bars); while it's still
+downloading, once that far has come.
+
 
 **Offline copies are 480p.** The long-form sources' files are 480p already. A booru keeps only its
 original: when that's bigger and Settings › Video conversion is turned on (it starts off; with it

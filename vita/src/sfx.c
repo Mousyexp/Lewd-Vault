@@ -19,8 +19,16 @@ static const int GAP[SFX_COUNT] = {45, 60, 60, 60, 120, 120, 80, 200, 300, 300, 
 
 typedef struct { int16_t *pcm; int frames, channels; } Clip;
 static Clip clips[SFX_COUNT];
-typedef struct { int clip, pos; } Voice;
+// A voice: its clip, how far in (in 1/256ths of a frame), how fast it goes through it (256 as made:
+// more, higher and quicker; less, lower), how loud (percent), its tail cut short (a frame count, 0 not),
+// and how much it's smoothed (0 not; up to 255, duller), with the smoothing's last sample
+typedef struct { int clip, pos, step, gain, cut, soft, lp_l, lp_r; } Voice;
 static Voice voices[VOICES];
+// Each screen's own flavour of the sounds: as they are; softer and lower in what's looked at (the
+// viewer, the reader, the slideshow); quicker, brighter and shorter in the Browser
+static const struct { int step, gain, cut_pct, soft; } FLAVOR[3] = {{256, 100, 0, 0}, {238, 62, 0, 150}, {272, 100, 70, 0}};
+static volatile int flavor;
+void sfx_flavor(int f) { flavor = f < 0 || f > 2 ? 0 : f; }
 static SceKernelLwMutexWork mutex_work;
 static SceUID wake = -1; // (the mixer sleeps on it while nothing plays; a sound wakes it)
 static volatile int volume = 70;
@@ -76,13 +84,20 @@ static int mixer(SceSize args, void *argp) {
       Voice *vo = &voices[v];
       if (vo->clip < 0) continue;
       Clip *c = &clips[vo->clip];
-      int g = GAIN[vo->clip] * volume; // (out of 100 * 100)
-      for (int i = 0; i < GRAIN && vo->pos < c->frames; i++, vo->pos++) {
-        int l = c->pcm[vo->pos * c->channels], r = c->channels == 2 ? c->pcm[vo->pos * 2 + 1] : l;
-        acc[i * 2] += l * g / 10000;
-        acc[i * 2 + 1] += r * g / 10000;
+      int g = GAIN[vo->clip] * volume / 100 * vo->gain; // (out of 100 * 100)
+      int end = vo->cut > 0 && vo->cut < c->frames ? vo->cut : c->frames, fade = 960; // (cut short: its last 20 ms faded)
+      for (int i = 0; i < GRAIN && (vo->pos >> 8) < end; i++, vo->pos += vo->step) {
+        int f0 = vo->pos >> 8, f1 = f0 + 1 < c->frames ? f0 + 1 : f0, fr = vo->pos & 255;
+        int l0 = c->pcm[f0 * c->channels], l1 = c->pcm[f1 * c->channels];
+        int r0 = c->channels == 2 ? c->pcm[f0 * 2 + 1] : l0, r1 = c->channels == 2 ? c->pcm[f1 * 2 + 1] : l1;
+        int l = l0 + ((l1 - l0) * fr >> 8), r = r0 + ((r1 - r0) * fr >> 8); // (between two samples: in proportion)
+        if (vo->soft) { vo->lp_l += (l - vo->lp_l) * (256 - vo->soft) >> 8; vo->lp_r += (r - vo->lp_r) * (256 - vo->soft) >> 8; l = vo->lp_l; r = vo->lp_r; }
+        int gg = g;
+        if (end < c->frames && end - f0 < fade) gg = g * (end - f0) / fade;
+        acc[i * 2] += l * gg / 10000;
+        acc[i * 2 + 1] += r * gg / 10000;
       }
-      if (vo->pos >= c->frames) vo->clip = -1;
+      if ((vo->pos >> 8) >= end) vo->clip = -1;
       any = 1;
     }
     sceKernelUnlockLwMutex(&mutex_work, 1);
@@ -173,8 +188,13 @@ void sfx(int id) {
   for (; v < VOICES && voices[v].clip >= 0; v++)
     if (voices[v].pos > voices[oldest].pos) oldest = v;
   if (v == VOICES) v = oldest; // (all busy: the one furthest along gives way)
+  int fl = flavor;
   voices[v].clip = id;
   voices[v].pos = 0;
+  voices[v].step = FLAVOR[fl].step; voices[v].gain = FLAVOR[fl].gain; voices[v].soft = FLAVOR[fl].soft;
+  voices[v].cut = FLAVOR[fl].cut_pct ? clips[id].frames * FLAVOR[fl].cut_pct / 100 : 0;
+  voices[v].lp_l = voices[v].lp_r = 0;
+
   sceKernelUnlockLwMutex(&mutex_work, 1);
   if (wake >= 0) sceKernelSignalSema(wake, 1); // (at most 1: an extra signal while it's already awake is refused, harmlessly)
 }

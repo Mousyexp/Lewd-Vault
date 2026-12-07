@@ -1156,7 +1156,8 @@ static unsigned wchrome_until;
 // A line each, the most recent first: the seconds and the post's address. Noted when a video is
 // closed more than 10 s in and more than 10 s from its end (nearer the end: forgotten), and gone
 // back to once the same post's video opens again.
-typedef struct { int secs; char key[300]; } WResume;
+typedef struct { int secs, dur; char key[300]; } WResume; // (dur: the video's length, for a bar of how far; 0 not known)
+static int wres_ver = 1; // (changed when a place is noted: what shows them, worked out again)
 #define WRES_MAX 200
 static WResume *wres;
 static int nwres, wres_loaded;
@@ -1175,6 +1176,7 @@ static void wres_load(void) {
     if (!tab || !tab[1]) continue;
     *tab = 0;
     wres[nwres].secs = atoi(line);
+    { char *cm = strchr(line, ','); wres[nwres].dur = cm ? atoi(cm + 1) : 0; } // ("secs,length"; older lines just the seconds)
     snprintf(wres[nwres].key, sizeof wres[nwres].key, "%s", tab + 1);
     nwres++;
   }
@@ -1187,7 +1189,7 @@ static int wres_find(const char *key) {
 }
 static void wres_write(void) { // (a video closed: written by the saver thread)
   MemF f = {0};
-  for (int k = 0; k < nwres; k++) mf_printf(&f, "%d\t%s\n", wres[k].secs, wres[k].key);
+  for (int k = 0; k < nwres; k++) { if (wres[k].dur > 0) mf_printf(&f, "%d,%d\t%s\n", wres[k].secs, wres[k].dur, wres[k].key); else mf_printf(&f, "%d\t%s\n", wres[k].secs, wres[k].key); }
   file_save(DATA "/web_resume.tsv", &f);
 }
 // (the closing video's place: noted, or forgotten if it was at the start or the end)
@@ -1201,10 +1203,13 @@ static void wres_note(const char *key, uint64_t pos, uint64_t dur) {
     if (nwres >= WRES_MAX) nwres = WRES_MAX - 1;
     memmove(wres + 1, wres, nwres * sizeof *wres);
     wres[0].secs = (int)(pos / 1000);
+    wres[0].dur = (int)(dur / 1000);
     snprintf(wres[0].key, sizeof wres[0].key, "%s", key);
     nwres++;
   }
+  wres_ver++;
   wres_write();
+
 }
 // (a video just opened for post wv: where it was left, if anywhere)
 static void wres_arm(void) {

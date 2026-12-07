@@ -394,45 +394,37 @@ static void draw_stats(void) {
     if (in.pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) { ach_page = !ach_page; sfx(SFX_TAB); opened_at = frame_no; }
   }
   if (ach_page) {
-    // the milestones: a badge each, lit once reached, else a bar to it
-    struct { const char *ic, *name, *what; double have, goal; } A[] = {
-      {"save", "First save", "Put something in the vault", vault.n, 1},
-      {"photos", "Collector", "100 in the vault", vault.n, 100},
-      {"stack", "Hoarder", "1,000 in the vault", vault.n, 1000},
-      {"history", "A week in a row", "Opened 7 days running", cfg.streak_best, 7},
-      {"sparkle", "A month in a row", "Opened 30 days running", cfg.streak_best, 30},
-      {"eye", "Regular", "1,000 times opened", (double)views, 1000},
-      {"heart", "Big heart", "100 hearts given", (double)hearts, 100},
-      {"hourglass", "Ten hours", "10 hours spent looking", secs / 3600, 10},
-      {"tag", "Organised", "10 categories", vault.ncats, 10},
-      {"check", "Seen it all", "Everything opened at least once (50+ items)", vault.n >= 50 ? vault.n - never : 0, vault.n >= 50 ? vault.n : 50},
-    };
-    const int NA = (int)(sizeof A / sizeof A[0]), cols = 5, cw = 172, chh = 168, gx = 30, gy = 70;
+    // the achievements (main.c's list: those it shows here), a badge each, lit once reached, else a bar to it
+    if (fresh || frame_no - opened_at < 2) ach_compute();
+    int idx[32], NA = 0;
+    for (int k = 0; k < NACH && NA < 32; k++) if (ACH[k].page) idx[NA++] = k;
+    const int cols = 5, cw = 172, chh = 122, gx = 30, gy = 70;
     int got = 0;
-    for (int k = 0; k < NA; k++) if (A[k].have >= A[k].goal) got++;
+    for (int j = 0; j < NA; j++) if (ach_done(idx[j])) got++;
     snprintf(b, sizeof b, "%d of %d  \u00b7  streak %d day%s (best %d)", got, NA, cfg.streak_n, cfg.streak_n == 1 ? "" : "s", cfg.streak_best);
     text(30 + text_w(26, "Your stats") + 16, 44, FAINT, 13, b);
-    for (int k = 0; k < NA; k++) {
-      float e = fminf(1, fmaxf(0, ((int)(frame_no - opened_at) - k * 2) / 14.0f)); e = 1 - (1 - e) * (1 - e);
-      float x = gx + (k % cols) * (cw + 10), y = gy + (k / cols) * (chh + 12) + (1 - e) * 20;
-      int done = A[k].have >= A[k].goal;
-      float f = fminf(1, A[k].have / A[k].goal);
+    for (int j = 0; j < NA; j++) {
+      int k = idx[j];
+      float e = fminf(1, fmaxf(0, ((int)(frame_no - opened_at) - j * 2) / 14.0f)); e = 1 - (1 - e) * (1 - e);
+      float x = gx + (j % cols) * (cw + 10), y = gy + (j / cols) * (chh + 8) + (1 - e) * 20;
+      double have = ach_have(k), goal = ach_goal(k);
+      int done = have >= goal;
+      float f = (float)fmin(1, have / goal);
       rrect(x, y, cw, chh, 18, with_alpha(SURF, (int)(255 * e)));
-      if (done) rrect(x + 2, y + 1, cw - 4, chh * 0.4f, 16, with_alpha(ACC, (int)(30 * e)));
-      float bx = x + cw / 2, by = y + 50;
-      if (done) { float gl = 0.5f + 0.5f * sinf(frame_no * 0.05f + k); circle(bx, by, 36 + gl * 3, with_alpha(ACC, (int)(40 * e))); }
-      circle(bx, by + 2, 30, RGBA(0, 0, 0, (int)(90 * e)));
-      circle(bx, by, 30, done ? with_alpha(ACC, (int)(255 * e)) : with_alpha(SURF2, (int)(255 * e)));
-      circle(bx, by - 9, 18, RGBA(255, 255, 255, (int)((done ? 50 : 18) * e)));
-      icon(A[k].ic, bx, by, done ? RGBA(20, 12, 16, (int)(255 * e)) : with_alpha(FAINT, (int)(255 * e)));
-      text_center((int)bx, (int)(y + 104), with_alpha(done ? TEXT : DIM, (int)(255 * e)), 15, A[k].name);
-      text_fit((int)(x + 10), (int)(y + 124), with_alpha(FAINT, (int)(255 * e)), 11, A[k].what, cw - 20);
-      if (!done) {
-        rrect_round(x + 14, y + 140, cw - 28, 8, 4, with_alpha(TEXT, (int)(14 * e)));
-        rrect_round(x + 14, y + 140, fmaxf(8, (cw - 28) * f * grow), 8, 4, with_alpha(ACC, (int)(200 * e)));
-        snprintf(b, sizeof b, "%.0f / %.0f", A[k].have < A[k].goal ? A[k].have : A[k].goal, A[k].goal);
-        text_center((int)bx, (int)(y + 162), with_alpha(FAINT, (int)(255 * e)), 11, b);
-      } else text_center((int)bx, (int)(y + 156), with_alpha(ACC, (int)(255 * e)), 13, "\u2713 Done");
+      if (done) rrect(x + 2, y + 1, cw - 4, chh * 0.45f, 16, with_alpha(ACC, (int)(30 * e)));
+      // (the badge at the left, its name beside it; what it takes under, then a bar or Done)
+      float bx = x + 34, by = y + 36;
+      if (done) { float gl = 0.5f + 0.5f * sinf(frame_no * 0.05f + k); circle(bx, by, 27 + gl * 3, with_alpha(ACC, (int)(40 * e))); }
+      circle(bx, by + 2, 23, RGBA(0, 0, 0, (int)(90 * e)));
+      circle(bx, by, 23, done ? with_alpha(ACC, (int)(255 * e)) : with_alpha(SURF2, (int)(255 * e)));
+      circle(bx, by - 7, 14, RGBA(255, 255, 255, (int)((done ? 50 : 18) * e)));
+      icon(ACH[k].ic, bx, by, done ? RGBA(20, 12, 16, (int)(255 * e)) : with_alpha(FAINT, (int)(255 * e)));
+      text_fit((int)(x + 66), (int)(y + 34), with_alpha(done ? TEXT : DIM, (int)(255 * e)), 15, ACH[k].name, cw - 74);
+      if (done) text((int)(x + 66), (int)(y + 54), with_alpha(ACC, (int)(255 * e)), 12, "\u2713 Done");
+      else { snprintf(b, sizeof b, "%.0f / %.0f", have < goal ? have : goal, goal); text((int)(x + 66), (int)(y + 54), with_alpha(FAINT, (int)(255 * e)), 12, b); }
+      text_fit((int)(x + 12), (int)(y + 86), with_alpha(FAINT, (int)(255 * e)), 11, ACH[k].what, cw - 24);
+      rrect_round(x + 12, y + 100, cw - 24, 7, 3.5f, with_alpha(TEXT, (int)(14 * e)));
+      rrect_round(x + 12, y + 100, fmaxf(7, (cw - 24) * f * grow), 7, 3.5f, with_alpha(ACC, (int)((done ? 255 : 200) * e)));
     }
     if (in.pressed & SCE_CTRL_CIRCLE) { sfx(SFX_BACK); screen = stats_back; }
     draw_bar();

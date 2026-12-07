@@ -155,6 +155,9 @@ vita_create_vpk(${LV_VPK_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE ui/chev_l.png ui/chev_l.png
   FILE ui/eco.png ui/eco.png
   FILE ui/lock.png ui/lock.png
+  FILE ui/crown.png ui/crown.png
+  FILE ui/calendar.png ui/calendar.png
+  FILE ui/moon.png ui/moon.png
   FILE ui/trash.png ui/trash.png
   FILE ui/undo.png ui/undo.png
   FILE ui/sec_sliders.png ui/sec_sliders.png

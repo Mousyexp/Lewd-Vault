@@ -9,3 +9,5 @@ void sfx(int id);
 void sfx_volume(int percent);
 // The sound pack: "" the Vita's own (sounds/*.wav), else sounds/<pack>/*.wav.
 void sfx_pack(const char *pack);
+// The sounds' flavour for the screen shown: 0 as they are, 1 soft (looking at something), 2 snappy (the Browser)
+void sfx_flavor(int f);
