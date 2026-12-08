@@ -16,7 +16,6 @@ static int saved_head(void);
 static int frow_list(int mode, int *out, int max); // (favs.c)
 static vita2d_texture *frow_tex(int k, int w, int h);
 static int frow_state(int k), frow_is_video(int k), frow_len(int k);
-static const char *frow_title(int k);
 static void frow_open(int k), frow_manage(int k), frow_take(void);
 static unsigned frow_ver(void);
 static int frow[64], nfrow;

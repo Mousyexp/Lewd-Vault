@@ -516,7 +516,6 @@ static vita2d_texture *frow_tex(int k, int w, int h) {
 static int frow_state(int k) { return k >= 0 && k < nfavs ? fav_ts[k] : 3; }
 static int frow_is_video(int k) { return k >= 0 && k < nfavs && favs[k].kind == FAV_VIDEO; }
 static int frow_len(int k) { return k >= 0 && k < nfavs ? favs[k].length : 0; }
-static const char *frow_title(int k) { return k >= 0 && k < nfavs ? favs[k].title : ""; }
 static void frow_take(void) { fav_take(); }
 static void frow_open(int k) {
   if (k < 0 || k >= nfavs) return;

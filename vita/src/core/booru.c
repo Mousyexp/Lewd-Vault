@@ -1,4 +1,6 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE // (strcasestr)
+#endif
 #include "booru.h"
 #include "json.h"
 #include <ctype.h>

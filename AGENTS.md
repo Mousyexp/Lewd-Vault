@@ -8,7 +8,8 @@ Lewd Vault: a Tauri 2 app for collecting, tagging and viewing NSFW media, for Wi
 `.exe` or an MSI), iOS (a sideloaded IPA) and Android (an APK). One crate, one page. `docs/GUIDE.md`
 describes the features, the vault folder and the code layout; `mobile/README.md` covers the phones.
 `vita/` is a separate native viewer for the PS Vita (C, vita2d, a VPK) on the same vault format;
-`vita/README.md` covers it.
+`vita/README.md` covers it. Its `src/core` and `src/media` compile on their own; `src/main.c` `#include`s
+`src/app/*.c` and `src/screens/*.c` in a fixed order (one translation unit), so order matters there.
 
 ## Rules
 

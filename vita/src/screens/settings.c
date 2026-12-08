@@ -31,31 +31,6 @@ static int conv_any_key(void) {
   return 0;
 }
 // ----- the live theme preview: a small Library, in the colours chosen -----
-static void theme_preview(float x, float y) {
-  const float w = 236, h = 150;
-  rrect(x - 3, y - 3, w + 6, h + 6, 18, with_alpha(ACC, 110));
-  rrect(x, y, w, h, 16, BG);
-  rrect(x + 10, y + 10, 70, 16, 8, SURF2);   // the header's search pill
-  circle(x + w - 18, y + 18, 6, ACC);        // its online light (in the accent, here)
-  static const char *const M[] = {"All", "Pics", "Vids"};
-  for (int k = 0; k < 3; k++) {
-    float mx = x + 10 + k * 42;
-    rrect(mx, y + 32, 38, 14, 7, k == 0 ? ACC : SURF);
-    text_center(mx + 19, y + 43, k == 0 ? BG : DIM, 10, M[k]);
-  }
-  // six cards: the Library's own first thumbnails when they're loaded, else the theme's colours
-  for (int k = 0; k < 6; k++) {
-    float cx = x + 10 + (k % 3) * 73, cy = y + 52 + (k / 3) * 38, cw = 69, ch = 34;
-    vita2d_texture *t = k < nshown && shown ? thumb_of(shown[k]) : NULL;
-    if (t) draw_cover(t, cx, cy, cw, ch, RGBA(255, 255, 255, 255)); // (an atlas cell: draw_cover knows)
-    else rrect(cx, cy, cw, ch, 6, with_alpha(k & 1 ? ACC2 : ACC, 60 + 20 * (k % 3)));
-    if (k == 1) ring9(cx - 3, cy - 3, cw + 6, ch + 6 < 34 ? 34 : ch + 6, ACC);
-  }
-  rrect(x + w / 2 - 50, y + h - 22, 100, 16, 8, SURF2);   // the tab bar
-  circle(x + w / 2 - 30, y + h - 14, 4, ACC);
-  for (int k = 1; k < 4; k++) circle(x + w / 2 - 30 + k * 20, y + h - 14, 4, FAINT);
-  text(x + 10, y + h + 18, FAINT, 12, "Preview");
-}
 
 // ----- your own accent: a colour wheel (hue round, saturation out) and a brightness slider -----
 static int wheel_open;

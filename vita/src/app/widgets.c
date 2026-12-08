@@ -56,12 +56,6 @@ static void spinner(float cx, float cy, float r) {
     circle(cx + cosf(a) * r, cy + sinf(a) * r, r * 0.13f + k * r * 0.022f, with_alpha(ACC, 70 + k * 22));
   }
 }
-static int chip(int x, int y, const char *label, int on) {
-  int w = text_w(17, label) + 36;
-  rrect(x, y, w, 38, 19, on ? ACC : SURF2);
-  text(x + 18, y + 26, on ? RGBA(20, 12, 16, 255) : TEXT, 17, label);
-  return w;
-}
 // A header button: a capsule 36 high with an icon (or none) and a label; its width. x is its right edge.
 static const char *hpop_ic; static unsigned hpop_at; // (a header button just pressed: it pops, its name rolls in)
 static void head_pop(const char *ic) { hpop_ic = ic; hpop_at = frame_no ? frame_no : 1; }
@@ -117,10 +111,8 @@ static int online_now(void) {
 // The connection's speed, measured when a Wi-Fi button is tapped: about 2 MB from Cloudflare's speed
 // test (a thread), timed; the answer as a notice. Only while online, one at a time.
 static void ev_notice(const char *ic, unsigned col, const char *fmt, ...);
-static void otag_begin(const char *uid);
-static char otag_uid[16], otag_list[40][48], otag_pick[40], otag_title[120]; // (a video's: its own title, typed)
-static int otag_open, otag_n, otag_sel;
-static unsigned otag_at;
+static char otag_list[40][48], otag_pick[40]; // (your own tags, newest first, and which are picked for a save: screens/own_tags.c)
+static int otag_n;
 static void otag_load(void), otag_save(void), otag_add(const char *t);
 static volatile int speed_state; // 0 idle, 1 measuring, 2 done, 3 failed
 static volatile float speed_mbit;
@@ -191,10 +183,7 @@ static void wifi_mark_s(float cx, float cy, unsigned c, float sc) {
     for (int j = 0; j <= n; j++) { float an = -2.36f + 1.57f * j / n; circle(cx + cosf(an) * r, by + sinf(an) * r, thick, c); }
   }
 }
-// (the connection as a small pressed-in button: dark inside with its shadow at the top and a lit lip
-//  below, the wifi mark green online and red not; a tap says which)
 // a small bin: its lid and handle, its body narrowing to the foot, three grooves
-static void wifi_mark(float cx, float cy, unsigned c) { wifi_mark_s(cx, cy, c, 1); }
 static void bin_mark_s(float cx, float cy, unsigned c, float sc) {
   rrect(cx - 3 * sc, cy - 10 * sc, 6 * sc, 3 * sc, 1, c);              // (the handle)
   rrect(cx - 8 * sc, cy - 8 * sc, 16 * sc, 2.5f * sc, 1, c);          // (the lid)
@@ -203,7 +192,6 @@ static void bin_mark_s(float cx, float cy, unsigned c, float sc) {
   unsigned g = RGBA(20, 12, 16, 200);
   for (int k = -1; k <= 1; k++) vita2d_draw_rectangle(cx + k * 3.5f * sc - 0.5f, cy - 2 * sc, 1.2f * sc, 9 * sc, g);
 }
-static void bin_mark(float cx, float cy, unsigned c) { bin_mark_s(cx, cy, c, 1); }
 // (a small button pressed: it squeezes in, springs back a little past its size and settles, and a ring
 //  of its colour spreads out from it and fades)
 static unsigned pop_at[8];

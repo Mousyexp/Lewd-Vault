@@ -250,6 +250,8 @@ new_table(int key_size)
         table->entries = (Entry *) &table[1];
         for (key = 0; key < (1 << key_size); key++)
             table->entries[key] = (Entry) {1, 0xFFF, key};
+        /* (Lewd Vault: the clear and stop codes' entries too, so a broken GIF reads zeros, not garbage) */
+        table->entries[key] = table->entries[key + 1] = (Entry) {1, 0xFFF, 0};
     }
     return table;
 }
@@ -354,6 +356,12 @@ read_image_data(gd_GIF *gif, int interlace)
     clear = 1 << key_size;
     stop = clear + 1;
     table = new_table(key_size);
+    if (!table) return -1;
+    /* (Lewd Vault: a GIF from the web can be broken or hostile: everything below is checked so a bad
+     *  code stops the frame instead of reading or writing outside the table or the frame) */
+    table_is_full = 0;
+    str_len = 0;
+    entry = (Entry) {1, 0xFFF, 0};
     key_size++;
     init_key_size = key_size;
     sub_len = shift = 0;
@@ -380,17 +388,20 @@ read_image_data(gd_GIF *gif, int interlace)
         key = get_key(gif, key_size, &sub_len, &shift, &byte);
         if (key == clear) continue;
         if (key == stop || key == 0x1000) break;
-        if (ret == 1) key_size++;
+        if (key >= table->nentries) break;
+        if (ret == 1 && key_size < 12) key_size++;
         entry = table->entries[key];
         str_len = entry.length;
         for (i = 0; i < str_len; i++) {
             p = frm_off + entry.length - 1;
-            x = p % gif->fw;
-            y = p / gif->fw;
-            if (interlace)
-                y = interlaced_line_index((int) gif->fh, y);
-            gif->frame[(gif->fy + y) * gif->width + gif->fx + x] = entry.suffix;
-            if (entry.prefix == 0xFFF)
+            if (p < frm_size) {
+                x = p % gif->fw;
+                y = p / gif->fw;
+                if (interlace)
+                    y = interlaced_line_index((int) gif->fh, y);
+                gif->frame[(gif->fy + y) * gif->width + gif->fx + x] = entry.suffix;
+            }
+            if (entry.prefix == 0xFFF || entry.prefix >= table->nentries)
                 break;
             else
                 entry = table->entries[entry.prefix];

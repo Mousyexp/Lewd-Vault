@@ -20,7 +20,9 @@ static void scr_uncache(const vita2d_texture *v) {
 // or sooner when memory runs short, lets them go (its lists stay: what's on screen is asked for
 // again when it's back). So the parts don't add up: each is about what's on screen now.
 enum { A_NONE, A_LIB, A_VIEWER, A_WEB, A_WEBVIEW, A_VIDEOS, A_COMICS, A_FAVS, A_SETTINGS, A_N };
+#ifdef LV_DEBUG
 static const char *const A_NAME[A_N] = {"", "library", "viewer", "browser", "full view", "videos", "comics", "favourites", "settings"};
+#endif
 static int area_of(int s) {
   switch (s) {
     case S_LIBRARY: case S_SHOW: case S_STATS: case S_CLEAN: case S_HEALTH: case S_DUPES: return A_LIB;

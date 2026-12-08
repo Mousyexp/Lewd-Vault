@@ -225,8 +225,12 @@ int lv_jpeg_size(const uint8_t *d, size_t n, int *w, int *h) {
 int lv_image_size(const uint8_t *d, size_t n, int *w, int *h) {
   if (lv_jpeg_size(d, n, w, h)) return 1;
   if (n >= 24 && !memcmp(d, "\x89PNG", 4)) {
-    *w = d[16] << 24 | d[17] << 16 | d[18] << 8 | d[19];
-    *h = d[20] << 24 | d[21] << 16 | d[22] << 8 | d[23];
+    // (big-endian, unsigned: a broken header's top bit made a negative size; PNG allows up to 2^31 - 1,
+    //  nothing a Vita can show is near that, so a size past 1 << 20 is taken as not known)
+    uint32_t pw = (uint32_t)d[16] << 24 | (uint32_t)d[17] << 16 | (uint32_t)d[18] << 8 | d[19];
+    uint32_t ph = (uint32_t)d[20] << 24 | (uint32_t)d[21] << 16 | (uint32_t)d[22] << 8 | d[23];
+    if (!pw || !ph || pw > (1u << 20) || ph > (1u << 20)) return 0;
+    *w = (int)pw; *h = (int)ph;
     return 1;
   }
   if (n >= 12 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WEBP", 4)) return WebPGetInfo(d, n, w, h) ? 1 : 0;

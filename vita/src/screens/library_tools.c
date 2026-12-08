@@ -14,8 +14,6 @@ static int show_pool_on(int item) {
 // details (stars, the level dial, category, tags, delete). Edits are written to index.csv whole (after
 // the day's backup), a moment after the last one. Compiled inside main.c.
 
-static const char *KIND4[] = {"Everything", "Pictures", "GIFs", "Videos"};
-static const char *ALBUMS[] = {"All", "Never opened", "Forgotten", "Long videos", "Most loved", "1 star", "Continue watching"};
 #define NALBUMS 7
 static int resume_of(const LvItem *it); // (slideshow.c)
 static const char *SIZES[] = {"Small", "Medium", "Large"};
@@ -541,25 +539,6 @@ static int sheet_row(int k, int x, int y, int w, int rh, const char *name, const
   if (hit(x, y, w, rh)) { lsheet_sel = k; in.pressed |= SCE_CTRL_CROSS; return 1; }
   return 0;
 }
-// A row with its icon: a small tinted tile at the left, the name after it, the value at the right
-static int sheet_row_i(int k, int x, int y, int w, int rh, const char *ic, const char *name, const char *value) {
-  int on = k == lsheet_sel;
-  if (on) rrect(x + 6, y, w - 12, rh - 4, 12, SURF2);
-  int cy = y + (rh - 4) / 2;
-  rrect(x + 16, cy - 15, 30, 30, 9, with_alpha(ACC, on ? 255 : 45));
-  icon(ic, x + 31, cy, on ? RGBA(20, 12, 16, 255) : ACC);
-  text(x + 58, cy + 6, TEXT, 17, name);
-  if (value && value[0]) text_fit(x + w - 22 - (text_w(16, value) < w / 2 ? text_w(16, value) : w / 2), cy + 6, ACC, 16, value, w / 2);
-  if (on) focus_ring(x + 6, y, w - 12, rh - 4);
-  if (hit(x, y, w, rh)) { lsheet_sel = k; in.pressed |= SCE_CTRL_CROSS; return 1; }
-  return 0;
-}
-static int sheet_nav(int n) {
-  if (in.pressed & (SCE_CTRL_DOWN | SCE_CTRL_UP)) sfx(SFX_TICK);
-  if (in.pressed & SCE_CTRL_DOWN) lsheet_sel = (lsheet_sel + 1) % n;
-  if (in.pressed & SCE_CTRL_UP) lsheet_sel = (lsheet_sel + n - 1) % n;
-  return (in.pressed & SCE_CTRL_RIGHT) ? 1 : (in.pressed & SCE_CTRL_LEFT) ? -1 : (in.pressed & SCE_CTRL_CROSS) ? 1 : 0;
-}
 static void sheet_close(void) { sfx(SFX_CLOSE); lsheet = LS_NONE; save_edits_now(); }
 // The order: the same thin, tall, very rounded strip as the filters, two columns of big coloured
 // icons with their names under them in small type (no picture). The one in use has a green check; the
@@ -575,7 +554,8 @@ static void draw_sort_sheet(void) {
   const int cols = 2, cw = 116, ch = 82, pad = 12, rows = (NSORTS + cols - 1) / cols;
   const int w = cols * cw + 2 * pad, h = rows * ch + 2 * pad, x = W - w - 12 + sheet_off(), y = (H - h) / 2;
   static unsigned opened_at; static int was;
-  if (!was) opened_at = frame_no; was = 1;
+  if (!was) opened_at = frame_no;
+  was = 1;
   float op = fminf(1, (frame_no - opened_at) / 14.0f);
   backdrop_light = 1; popup_backdrop(110, 1); // (light: the Library stays in sight behind it)
   strip_frame(x, y, w, h);

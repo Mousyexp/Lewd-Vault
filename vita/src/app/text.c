@@ -129,8 +129,6 @@ static void text_fit(int x, int y, unsigned col, int size, const char *s, int ma
   text(x, y, col, size, b);
 }
 static void text_center(int cx, int y, unsigned col, int size, const char *s) { text(cx - text_w(size, s) / 2, y, col, size, s); }
-// the ○ button, as a hint: one ring (the font's own ○, nothing behind it)
-static void btn_hint_circle(int cx, int cy, unsigned col) { text_center(cx, cy + 5, col, 14, "\u25cb"); }
 
 // Circles and round corners from one small anti-aliased disc texture: a single quad each, where
 // vita2d's own filled circle is a fan of 100 triangles out of its per-frame vertex pool (a busy

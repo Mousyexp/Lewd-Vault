@@ -1,5 +1,7 @@
 // Finding more sites (discover.h).
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE // (strcasestr)
+#endif
 #include "discover.h"
 #include "booru.h"
 #include "json.h"

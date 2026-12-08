@@ -9,7 +9,11 @@ It is a separate program from the Tauri app: the Vita has no web engine an app c
 can't run there. `vita/src/core/vault.c` reads the vault the way `src-tauri/src/lib.rs` does, and
 `vita/src/core/lvcrypt.c` is the Untraceable format of `crypt.rs`, written again in C. Both are tested
 against `src-tauri/tests/fixtures` (`sh vita/tests/run.sh`). The same script also feeds the site and comic readers
-and the vault's files cut-short and scrambled copies (`tests/fuzz_test.c`): none may crash.
+and the vault's files cut-short and scrambled copies (`tests/fuzz_test.c`), and runs the GIF decoder
+(`tests/gif_test.c`) and the picture decoder (`tests/image_test.c`: JPEG, PNG, WebP) on saved files,
+checking their pixels, then on thousands of broken copies: none may crash (they're also run under
+AddressSanitizer). The picture test needs libpng, libjpeg-turbo and libwebp's headers; without them it's
+skipped and says so.
 
 ## Installing
 
@@ -677,13 +681,13 @@ uses what comes before it; the few things used earlier are declared ahead) and e
 | `screens/viewopt.c`, `screens/reader.c` | Viewing options (fit, fill, original, fit width, stretch; orientation); the comic reader |
 | `screens/slideshow.c` | The slideshow's sessions and plan; Continue watching |
 | `screens/settings.c`, `screens/cover.c`, `screens/rear.c` | Settings; the cover clock; the rear touchpad |
-| `screens/web.c`, `screens/own_tags.c` | The Browser's screens and threads; your own tags after a save |
+| `screens/web.c`, `screens/own_tags.c` | The Browser's screens and threads; your own tags (picked on the save page) |
 | `screens/vbrowse.c`, `screens/manga_ui.c`, `screens/favs.c` | The video browser; comics' covers, chapters and reader; Favourites |
 | `screens/pin.c`, `screens/privacy.c` | The PIN lock (and decoy PIN) and the stats page; the calculator disguise and touch lock |
 | `screens/clean.c`, `screens/dupes.c` | Clean up and the health check; duplicates |
 | `screens/wifi.c`, `screens/drive_ui.c`, `screens/livearea.c` | Wi-Fi transfer; the Google Drive screen; the LiveArea's frames |
 | `src/third_party/qrcodegen.*` | Project Nayuki's QR code generator (MIT, its notice in the file) |
-| `tests/` | `run.sh`: the core against the golden vaults, the site readers against saved answers (`tests/booru/`, `tests/manga/`, `tests/discover/`, `tests/conv/`), and a fuzz test |
+| `tests/` | `run.sh`: the core against the golden vaults, the site readers against saved answers (`tests/booru/`, `tests/manga/`, `tests/discover/`, `tests/conv/`), the GIF and picture decoders against saved files (`tests/gif/`, `tests/image/`), and broken copies of all of them |
 | `tests/drive_mock.py` | A stand-in for Google's sign-in and Drive, for trying the sync in Vita3K |
 | `tools/make-ui-icons.mjs`, `tools/make-site-icons.mjs` | The tab bar's and buttons' icons (`ui/`); the sites window's icons (`sites/`) |
 | `tools/make-livearea.py`, `tools/make-livearea.mjs` | The bubble, cover art and splash; the LiveArea page (Chromium via Playwright) |

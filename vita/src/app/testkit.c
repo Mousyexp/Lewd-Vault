@@ -502,7 +502,6 @@ static void tk_step(void) {
         tk_next();
         break;
       }
-      if (otag_open) otag_done(0);
       dl_tick();
       web_take_results();
       if (T.phase == 1) {

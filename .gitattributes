@@ -10,3 +10,6 @@ src-tauri/tests/fixtures/** -text
 *.ico binary
 *.icns binary
 *.woff2 binary
+# (the Vita's GIF and picture decoder tests: saved files and the pixels they decode to, byte for byte)
+vita/tests/gif/** binary
+vita/tests/image/** binary

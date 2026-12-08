@@ -42,7 +42,12 @@ static int gd_mclose(int fd) { if (fd >= 0 && fd < 4) { pthread_mutex_lock(&gd_m
 #define read(fd, b, n) gd_mread((fd), (b), (n))
 #define lseek(fd, o, w) gd_mseek((fd), (o), (w))
 #define close(fd) gd_mclose(fd)
+// (gifdec reads into locals without checking the count; gd_mread above always fills what's asked,
+//  zeros past the end, so GCC's "may be used uninitialized" there can't happen)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #include "../third_party/gifdec.c"
+#pragma GCC diagnostic pop
 #undef open
 #undef read
 #undef lseek

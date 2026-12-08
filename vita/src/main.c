@@ -397,7 +397,6 @@ int main(void) {
       if (r == 1 && ime_for == 14 && got[0]) add_site_start(got);
       if (r == 1 && ime_for == 20) snprintf(own_tags, sizeof own_tags, "%s", got);   // (your own source's tags)
       if (r == 1 && ime_for == 22 && got[0]) otag_add(got); // (a tag of your own, for a save)
-      if (r == 1 && ime_for == 23) snprintf(otag_title, sizeof otag_title, "%s", got); // (and a video's title)
       if (r == 1 && ime_for == 21) snprintf(own_title, sizeof own_title, "%s", got); // (and its name)
       if (r == 1 && ime_for == 24) snprintf(own_addr, sizeof own_addr, "%s", got); // (and its address)
       if (r == 1 && ime_for == 15) { snprintf(mg.query, sizeof mg.query, "%s", got); mg_search(); }
@@ -483,7 +482,6 @@ int main(void) {
     //  the frame drawn from it is done. A frame uses ~100 KB of the ~1.3 MB a third has.)
     if (frame_no % 3) vita2d_pool_malloc((frame_no % 3) * (POOL_SIZE / 3));
     vita2d_clear_screen();
-    Input otag_keep = in; if (otag_open) { memset(&in, 0, sizeof in); in.now = otag_keep.now; } // (the window over a save: the screen under it gets no input)
     int drawing = screen; // (the screen this frame draws: a new one fades in, below)
     switch (screen) {
       case S_PICK: if (!cfg.onboarded) draw_onboarding(); else draw_pick(); break;
@@ -529,7 +527,6 @@ int main(void) {
       }
       if (at && frame_no - at < 12 && screen == drawing) { float u = (frame_no - at) / 12.0f; vita2d_draw_rectangle(0, 0, W, H, with_alpha(BG, (int)(230 * (1 - u) * (1 - u)))); }
     }
-    if (otag_open) { in = otag_keep; draw_otag(); } // (your tags for a save: over everything, its input its own)
     fav_pop_draw(); // (a favourite just added: its hearts)
     // the loading screen at start, fading into whatever is behind it once the vault is open
     // (with a PIN the pad comes up as the loading screen ends: the heart fades into it, once)

@@ -141,7 +141,9 @@ static pthread_mutex_t strip_mx = PTHREAD_MUTEX_INITIALIZER;     // (the two abo
 static pthread_mutex_t strip_cut_mx = PTHREAD_MUTEX_INITIALIZER; // (one strip cut at a time: the most memory it takes)
 // (how the cutting has gone: the test kit's report)
 static struct { int cuts; float ms, ms_max; unsigned store_kb; } strip_stats;
+#ifdef LV_TESTKIT
 static void strip_stats_reset(void) { memset(&strip_stats, 0, sizeof strip_stats); }
+#endif
 static void strip_free(Strip *s) {
   for (int k = 0; k < s->nb && s->jpg; k++) free(s->jpg[k]);
   free(s->jpg); free(s->len);
@@ -1020,7 +1022,7 @@ static int prog_find(const char *src, const char *id) {
 }
 // (the reader's page: noted for its book, which goes to the front)
 static void prog_note(void) {
-  if (mg.book < 0 || mg.book >= mg.nbooks || !prog_loaded && (prog_load(), !prog)) return;
+  if (mg.book < 0 || mg.book >= mg.nbooks || (!prog_loaded && (prog_load(), !prog))) return;
   if (!prog) return;
   LvBook *b = &mg.books[mg.book];
   int k = prog_find(LV_MSRC[mg.src].name, b->id);
