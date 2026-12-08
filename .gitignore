@@ -6,5 +6,3 @@ dist/
 
 __pycache__/
 
-vita/build*/
-vita/deps/

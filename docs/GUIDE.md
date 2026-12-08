@@ -284,7 +284,8 @@ phone's filters and smart albums, the PC's level slideshow, Continue watching (t
 a second key in the same Google Cloud project, of the "TVs and Limited Input devices" type. Files can
 also come over Wi-Fi (an upload page the Vita serves while that screen is open), and the app can be
 locked with a PIN (a decoy PIN opens another vault).
-`vita/README.md` has the details; the VPK comes from Actions → Build PS Vita.
+It lives in its own repository, [Lewd-Vault-Vita](https://github.com/Mousyexp/Lewd-Vault-Vita): its README
+has the details, and the VPK comes from that repository's Actions → Build PS Vita.
 
 ## The vault folder
 
