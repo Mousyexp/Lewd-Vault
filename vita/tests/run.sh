@@ -1,20 +1,20 @@
 #!/bin/sh
-# The Vita app's portable parts on this PC: the vault core (src/vault.c, src/lvcrypt.c) against the
-# golden vaults, and the Browser's site readers (src/booru.c, src/json.c) against saved answers.
+# The Vita app's portable parts (src/core, and media/h264_sps.h) on this PC: the vault core against the
+# golden vaults, the sites' readers against saved answers, and both fed broken input (fuzz_test.c).
 set -e
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/lv-vita-test"
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o "$out-core" tests/core_test.c src/vault.c src/lvcrypt.c -lm
-"$out-core" ../src-tauri/tests/fixtures
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o "$out-booru" tests/booru_test.c src/booru.c src/json.c
-"$out-booru"
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o "$out-manga" tests/manga_test.c src/manga.c src/json.c
-"$out-manga"
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o "$out-discover" tests/discover_test.c src/discover.c src/json.c
-"$out-discover"
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o "$out-conv" tests/conv_test.c src/conv.c src/json.c
-"$out-conv"
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -o "$out-favmerge" tests/favmerge_test.c src/favmerge.c
-"$out-favmerge"
-${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o "$out-fuzz" tests/fuzz_test.c src/booru.c src/manga.c src/json.c src/vault.c src/lvcrypt.c -lm
-"$out-fuzz" ../src-tauri/tests/fixtures
+fixtures=../src-tauri/tests/fixtures
+# build NAME SOURCES...: tests/NAME_test.c with the sources named, into $out-NAME
+build() {
+  name=$1; shift
+  ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+    -o "$out-$name" "tests/${name}_test.c" "$@" -lm
+}
+build core src/core/vault.c src/core/lvcrypt.c && "$out-core" "$fixtures"
+build booru src/core/booru.c src/core/json.c && "$out-booru"
+build manga src/core/manga.c src/core/json.c && "$out-manga"
+build discover src/core/discover.c src/core/json.c && "$out-discover"
+build conv src/core/conv.c src/core/json.c && "$out-conv"
+build favmerge src/core/favmerge.c && "$out-favmerge"
+build fuzz src/core/booru.c src/core/manga.c src/core/json.c src/core/vault.c src/core/lvcrypt.c && "$out-fuzz" "$fixtures"

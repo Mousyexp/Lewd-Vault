@@ -6,8 +6,8 @@ views and hearts back into its `views.csv`, and saves what you find in the Brows
 for the Vita.
 
 It is a separate program from the Tauri app: the Vita has no web engine an app can use, so the page
-can't run there. `vita/src/vault.c` reads the vault the way `src-tauri/src/lib.rs` does, and
-`vita/src/lvcrypt.c` is the Untraceable format of `crypt.rs`, written again in C. Both are tested
+can't run there. `vita/src/core/vault.c` reads the vault the way `src-tauri/src/lib.rs` does, and
+`vita/src/core/lvcrypt.c` is the Untraceable format of `crypt.rs`, written again in C. Both are tested
 against `src-tauri/tests/fixtures` (`sh vita/tests/run.sh`). The same script also feeds the site and comic readers
 and the vault's files cut-short and scrambled copies (`tests/fuzz_test.c`): none may crash.
 
@@ -126,7 +126,7 @@ looked at; its pages run in order ("page 2" before "page 10"); ○ goes back to 
 and scroll down: drag, flick, the stick, or ↑↓ a screenful at a time (↓ at the foot: the next page).
 The Manga reader does the same.
 
-**The Library's tools** (`src/lib.c`), as on the phone: Filters (□) for the kind, NSFW up to, stars,
+**The Library's tools** (`src/screens/library_tools.c`), as on the phone: Filters (□) for the kind, NSFW up to, stars,
 smart albums (Never opened, Forgotten, Long videos, Most loved, 1 star, Continue watching), a
 collection, the card size, the tags panel (✕ adds a tag, □ excludes it) and saved filters. Hold a card
 for its quick actions: stars, the level dial, category, select (then △ for many at once) and delete
@@ -149,7 +149,7 @@ celebrated.
 
 **Sounds by screen.** The interface sounds take on each screen's flavour: softer and lower where
 something is being looked at (the viewer, the reader, the slideshow), quicker and brighter with
-shorter tails in the Browser (`src/sfx.c`, pitch, level and smoothing per voice).
+shorter tails in the Browser (`src/media/sfx.c`, pitch, level and smoothing per voice).
 
 **More sound.** Every voice can be pitched, delayed, glided and faded in. An on/off goes up a step
 when it turns on and down when it turns off; reaching the end of a list or grid gives a soft bump;
@@ -158,7 +158,7 @@ wrong one two low notes; holding a card or ✕ swells a rising tone until the lo
 achievement has its own little tune; saving several things in a row climbs a scale; and something
 that can't be done (the end of a page, nothing to fix) gives a soft "nope" instead of an error.
 
-**The slideshow** (the Slideshow tab, `src/show.c`) is the PC's: a session climbs the NSFW levels, the
+**The slideshow** (the Slideshow tab, `src/screens/slideshow.c`) is the PC's: a session climbs the NSFW levels, the
 first stage up to a level, then one level at a time, each for some minutes, with slides from slow to
 faster and faster (Gentle, Standard and Fast are the PC's presets), and what's above the level reached
 is locked in the Library until the session gets there. Only time with the app open counts; a session
@@ -168,7 +168,7 @@ screen: a card on the left (a few of the pictures, the kind as a four-way switch
 levels as a bar, Start), the settings as tiles on the right, two across, each value big with ‹ ›.
 ↑↓ go through them, ←→ change one (tap a tile's left or right half), ✕ or START starts.
 
-**Reading comics** (`src/reader.c`): a book from the Library and a chapter from the Comics tab are read
+**Reading comics** (`src/screens/reader.c`): a book from the Library and a chapter from the Comics tab are read
 the same way, as the reading options say. They're in Settings (Comics) and in the reader (△, or Options
 at the top): **Reading** pages one at a time, or a continuous strip scrolled down; **Two pages**
 (landscape, pages one at a time) two pages side by side, turned a spread at a time, optionally with the
@@ -178,7 +178,7 @@ slide, fade, zoom or none; **Direction** left to right, or right to left for man
 turn pages, anywhere turns to the next, or taps only show the controls; **Double tap** zoom or nothing;
 **Rear touchpad** a swipe turns pages, or nothing. In the Comics tab, □ saves the chapter.
 
-**Viewing pictures and videos** (`src/viewopt.c`): how the full views (the Library's and the Browser's)
+**Viewing pictures and videos** (`src/screens/viewopt.c`): how the full views (the Library's and the Browser's)
 show what's open, set apart for pictures and for videos. **Size**: fit to the screen, fill it (cropped),
 its original size (each of its pixels a screen pixel; the sharper copy is loaded), or fit the width;
 a video can also be stretched to fill. **Orientation**: landscape, or portrait with the Vita on its
@@ -191,7 +191,7 @@ The Filters and Order lists have an icon for each row.
 **Order** (△ or its button: a list): newest, oldest, most viewed, least viewed, recently viewed, most
 time spent, top rated (the stars), most appreciated (♥), shuffle, for you.
 
-**PIN lock** (Settings, `src/pin.c`): a PIN pad when the app starts, and, if chosen, when the Vita
+**PIN lock** (Settings, `src/screens/pin.c`): a PIN pad when the app starts, and, if chosen, when the Vita
 wakes. A decoy PIN opens another vault on the card instead, and changes nothing about the lock or which
 vault opens next time. Wrong tries are told after the next right one; after five it waits 30 s between
 tries. It locks the app; an Untraceable vault is what keeps the files themselves safe. **Your stats**
@@ -201,10 +201,10 @@ the Browser, and a swipe across it moves through the full view.
 **Hide it** (SELECT, anywhere): a plain clock, or (Settings) a calculator that really calculates;
 the PIN and = gets back in, or with no PIN, holding the display for a second. **Touch lock**: hold L
 and R for a second and touch and buttons do nothing (for the time chosen, or until L and R are held
-again) while a picture, video or slideshow carries on (`src/privacy.c`). **Clean up** (Settings) shows
+again) while a picture, video or slideshow carries on (`src/screens/privacy.c`). **Clean up** (Settings) shows
 the Library one at a time, the least looked-at first: swipe away (or ←) what you don't want, keep (→),
 undo (△); the ones let go go into the vault's `_trash` at the end, after asking. **Health check** finds
-items whose file is missing and counts for items that are gone, and puts them right (`src/clean.c`).
+items whose file is missing and counts for items that are gone, and puts them right (`src/screens/clean.c`).
 
 **Continue watching**: a video left part-way starts where it stopped. The places are kept in the
 vault's `_app/kv/resume.json`, the same file the PC's Videos tab keeps, so it carries on across the two.
@@ -215,26 +215,26 @@ Anime and hentai boorus: Danbooru, Yande.re, Konachan, Xbooru, Hypnohub, Safeboo
 Gelbooru, and Xbooru's and Danbooru's comics, read through their JSON APIs; and **image sites** that
 aren't boorus, marked IMAGE SITE in the sites window after the boorus: **E-Shuushuu** (anime art; its
 own API, a search word looked up as its tag number first) and **booru.io** (anime and hentai art, one
-page of 50 a search). Each is a kind of its own in `src/booru.c` (`BK_ESHUU`, `BK_BOORUIO`), with
-tests against saved answers (the same four kinds of site as the desktop's Discover: `src/booru.c`), so no web page
+page of 50 a search). Each is a kind of its own in `src/core/booru.c` (`BK_ESHUU`, `BK_BOORUIO`), with
+tests against saved answers (the same four kinds of site as the desktop's Discover: `src/core/booru.c`), so no web page
 loads. The grid is the Library's; the site button is the tab bar (L/R step through it), Filter picks
 the ratings (General, Sensitive, Questionable, Explicit), the search and which category saves go into,
 and the sort is Latest, Hot (where the site has it), Top or Random. More results load as you scroll.
 The site button opens the sites window (`tools/make-site-icons.mjs` draws its icons). It has three
 tabs (L / R), each in pages of eighteen tiles (the arrows and dots at the top, or a swipe sideways): **Comics** (MangaDex, E-Hentai and the sources below: covers, a book's chapters, and a reader that turns
-pages with ←/→, a tap at either side or a swipe, L / R for the chapters, ✕ to zoom; `src/manga.c`,
-`src/manga_ui.c`; △ or **Save chapter** puts the chapter, or the whole E-Hentai gallery, into the
+pages with ←/→, a tap at either side or a swipe, L / R for the chapters, ✕ to zoom; `src/core/manga.c`,
+`src/screens/manga_ui.c`; △ or **Save chapter** puts the chapter, or the whole E-Hentai gallery, into the
 vault as a comic: its pages as they are, the category Comics, the book's tags and `comic`, one
 collection, so it's a book in the Library's Comics mode). Each comic source's tile says what it has:
 **MANGA** (MangaDex: manga of all kinds), **H MANGA** (E-Hentai, HentaiFox, AsmHentai, HentaiEra,
 nhentai.xxx, HentaiZap, HentaiEnvy, 3Hentai, HentaiHand, HentaiRox, Pururin, HentaiManga: doujinshi and hentai manga, one gallery a
 book), **H WEBTOON** (Manhwa18, HentaiWebtoon, MangaDistrict, Manga18fx, ManhwaDen: adult webtoons, a series with its chapters, read as one continuous strip) or **SHORT
 COMICS** (Multporn, FreeAdultComix: short adult comics on one page). They're read from the sites'
-own pages as a browser would get them (`LV_MSRC` in `src/manga.c`), with the app's own User-Agent; a
+own pages as a browser would get them (`LV_MSRC` in `src/core/manga.c`), with the app's own User-Agent; a
 gallery tagged as something never shown isn't opened (its own tags, not its "related" ones). A webtoon's chapter can come as a few strips, each 700 x 20,000 pixels or more: it's never decoded whole.
 Where the page gives a strip's size, it's read as bands of about a page's shape (`#lvband=` in its
 address): the strip is downloaded once and cut top to bottom in one pass (`lv_decode_bands` in
-`src/image.c`), each band kept as a small JPEG for the last two strips, and the reader asks for one band
+`src/media/image.c`), each band kept as a small JPEG for the last two strips, and the reader asks for one band
 at a time; Save keeps the bands as the chapter's pages. Comics are always 18+ (there's no switch). Where each book was left (its chapter and page) is kept
 (`comic_progress.tsv`): a book shows **Continue** (or R), and the top of a source's list has a
 **Continue reading** row of the books left part way, from any source: their covers, with a ring for
@@ -246,7 +246,7 @@ chapter to read there, its chapters in every language are listed instead. Sites 
 check (nhentai.net, IMHentai, Hentai2Read, Toonily, ...), ones that are only a JavaScript app, and ones
 of AI-made comics aren't offered. **Pictures**, the sites, and **Videos**. Each
 tab ends in **+**, the **source finder**: it reads the lists other booru tools keep (gallery-dl's
-supported sites, the `booru` library's sites.json, Grabber's site lists: `src/discover.c`), keeps the
+supported sites, the `booru` library's sites.json, Grabber's site lists: `src/core/discover.c`), keeps the
 sites of the kinds the Browser reads, leaves out what's never offered (sites for minors, furry,
 pony and real-people boorus), then asks each one as the Browser would: does it answer, and how many of
 its latest 40 are videos. One press adds a site, or a video source (□ in the switcher removes one
@@ -293,8 +293,8 @@ their whole chain, Mozilla's intermediates (`intermediates.pem`, from CCADB, as 
 both made by `tools/make-certs.py` into `certs.bin`, each certificate's bytes and its subject's hash.
 A real Vita gives a process only so many locks, and OpenSSL takes one per certificate it holds, so
 the list is never loaded whole: each connection's store asks for an issuer by name and gets just that
-one, made then (`src/net.c`). The test kit's Diagnostics say how it went. The app has its
-own `inet_pton` (`src/net.c`): the Vita C library's answers -1 for a host name, which libcurl takes
+one, made then (`src/core/net.c`). The test kit's Diagnostics say how it went. The app has its
+own `inet_pton` (`src/core/net.c`): the Vita C library's answers -1 for a host name, which libcurl takes
 for "an IP address" and then sends no server name (SNI) in its TLS hello, which most sites refuse.
 
 **Favourites and long videos.** A long video (8 minutes or more, or from a source of whole episodes:
@@ -305,11 +305,11 @@ search of 10 minutes and longer), R34V Longest (Rule34Video's longest)) gets two
 only its link (□), **↓ Offline** downloads it into the vault (START; asked while it's still coming, the
 save page opens once it's all here). A comic's page has the same two (□ and △). The **Favourites**
 screen (the ♥ in the Library's Videos and Comics modes) lists them, a tab each: Play or Read, Make
-available offline, Remove (`src/favs.c`, `ux0:data/LWDV00001/favorites.tsv`). Signed in to Google
+available offline, Remove (`src/screens/favs.c`, `ux0:data/LWDV00001/favorites.tsv`). Signed in to Google
 Drive, the list is **shared both ways** by every Vita on the same Google account: when the screen
 opens, with its ↻ button or SELECT, and after each vault sync. It's kept as `favorites.tsv` in a
 **Lewd Vault (Vita)** folder of its own in Drive (not in the vault's folder: the vault's format doesn't
-change), merged with the list both last agreed on (`src/favmerge.c`): one added on either side is
+change), merged with the list both last agreed on (`src/core/favmerge.c`): one added on either side is
 kept, one removed on either side goes.
 
 **Picking up where you left off.** A Browser video closed more than 10 seconds in (and more than 10
@@ -322,14 +322,14 @@ downloading, once that far has come.
 original: when that's bigger and Settings › Video conversion is turned on (it starts off; with it
 off, such a video stays a favourite), the Vita (which can't re-encode video) hands its address to a
 **conversion service** with your own API key, CloudConvert, FreeConvert or Rendi, tried in that order,
-which makes an 854 x 480 H.264/AAC MP4 the Vita then downloads into the vault (`src/conv.c`). Add keys
+which makes an 854 x 480 H.264/AAC MP4 the Vita then downloads into the vault (`src/core/conv.c`). Add keys
 in Settings › Video conversion, or paste them on the Wi-Fi transfer page (they're long); they're kept
 in `ux0:data/LWDV00001/convert_keys.txt` only, and the service sees the video's address. With no key,
 such a video stays a favourite.
 
 **Videos play as they download.** The MP4 goes straight to the card and the system player starts as
 soon as the first 768 KB are there, its reads waiting for the bytes still coming (`lv_video_open_growing`
-in `src/video.c`, `lv_http_stream_file` in `src/net.c`); a thin line under the controls shows how much
+in `src/media/video.c`, `lv_http_stream_file` in `src/core/net.c`); a thin line under the controls shows how much
 has come. (An MP4 whose index is at its end waits for the end.) It starts with a head start (2 MB, or
 2% of the file), pauses with "Buffering" if it catches up with the download, and seeks (a tap on the
 bar, the left stick, ↑ ↓ ten seconds) only as far as has come. Leaving the video stops its download;
@@ -343,7 +343,7 @@ Settings → Wi-Fi transfer: while that screen is open, the Vita serves a small 
 from a phone or PC on the same Wi-Fi; each goes onto the card and into the vault (the Browser's save
 category, or "Wi-Fi"), with a card-sized thumbnail for pictures, encrypted in an Untraceable vault.
 Only that page is served: nothing in the vault can be read from outside, and the server stops when
-you leave the screen (`src/wifi.c`).
+you leave the screen (`src/screens/wifi.c`).
 
 ## The LiveArea
 
@@ -360,7 +360,7 @@ real Vita never passed their links on to the app, so they're gone.)
 
 Settings → Google Drive keeps the vault in step with the **Lewd Vault** folder the PC syncs to Google
 Drive (Settings → Storage → Google Drive over the web): both ways, with `src-tauri/src/gdrive.rs`'s
-rules (`src/drive.c`). Changes go to the other side; a file is only deleted on one side when the other
+rules (`src/core/drive.c`). Changes go to the other side; a file is only deleted on one side when the other
 deleted it and it hadn't changed since, never on a first sync, and a sync that would delete more than
 half of a side stops. When both sides changed a file, the Vita's copy wins and Drive's is kept beside
 it; for `index.csv` and `views.csv` that copy is folded in straight after (new rows, the larger counts),
@@ -448,7 +448,7 @@ Untraceable vault), and the picture fades up from it.
 **Memory, with a margin.** Never right up to a limit: the C heap is 128 MB (measured in use: a few MB,
 ~30 MB while a big picture is decoded) and a big decode that would take it past 95% is made at the
 screen's size instead; textures keep 8 MB of video memory and 16 MB of main memory free, going to main
-memory when video memory is short, and not made at all rather than crash (`tex_new` in `src/main.c`).
+memory when video memory is short, and not made at all rather than crash (`tex_new` in `src/app/base.c`).
 
 The highlight ring that follows the buttons hides once the screen is touched, and comes back with the
 next button press or push of the stick.
@@ -461,7 +461,7 @@ high and every touch target has a few pixels of slack.
 that order), Short clips (GIFs and videos of 30 s or less) and New this week, kept up to date as the
 vault changes. **Find duplicates** (Settings, Library): each thumbnail made into a fingerprint (a
 difference hash), the ones that all but match grouped; the sharpest is kept, ✕ sends the rest to the
-vault's trash (`src/dupes.c`). **Choosing many** (hold a card): a sideways drag paints the choice over
+vault's trash (`src/screens/dupes.c`). **Choosing many** (hold a card): a sideways drag paints the choice over
 the cards it crosses; △ gives stars, the level, a category, a tag, a heart, a collection, a slideshow
 of just them, all or none, or the trash. The Slideshow page keeps **your own** settings under a name
 (+ Save or R; a tap or L to use one, held to let it go).
@@ -471,7 +471,7 @@ the video browser, Comics, Favourites, Settings) each hold what they show: textu
 three, connections. Held and not drawn, that costs no time, so a part that's been left keeps it, and
 coming back is instant; but they mustn't add up to too little room for what comes next. So when
 memory gets short (checked six times a second), every part not on screen gives its memory back at
-once (`janitor` and `release_hidden` in `src/main.c`), the Library's own thumbnails too: off screen for
+once (`janitor` and `release_hidden` in `src/app/memory.c`), the Library's own thumbnails too: off screen for
 three frames or more, the GPU is done with their textures, so they're freed there and then. Before
 something big is made (a video's player, a picture at twice the screen) the room is made first
 (`make_room`), and a texture that finds no room gets the others let go and is tried once more. If
@@ -497,7 +497,7 @@ put in a few at a time, none once a frame has spent 5 ms (`frame_busy`), the res
 **Webtoon strips in a small budget.** A strip (700 x 23,000 pixels) is cut into page-sized bands
 without ever being decoded whole: a JPEG a row at a time (a progressive one's coefficients, which
 libjpeg keeps for the whole picture, are held compressed in RAM by our own backing store, ~7 MB
-instead of ~50), a WebP a few bands per pass, a PNG in one pass (`lv_decode_bands` in `src/image.c`).
+instead of ~50), a WebP a few bands per pass, a PNG in one pass (`lv_decode_bands` in `src/media/image.c`).
 
 The drawing thread has the first CPU core to itself (every worker is pinned to the other two), the
 clocks are set at launch to the highest a game is given (CPU 444, bus 222, GPU 222, GPU crossbar
@@ -519,7 +519,7 @@ Tuned for the Cortex-A9 (and checked against the optimisation guide the port was
 16-byte record per item instead of its strings; the index's strings live in a few large blocks, not
 thousands of small allocations; thumbnails decode on a worker thread at card size and are cached
 as small JPEGs; circles and round corners are one textured quad each instead of 100-triangle fans; no
-per-frame work grows with the size of the vault; `web.c` is compiled inside `main.c` (one unit, so
+per-frame work grows with the size of the vault; `app/` and `screens/` are compiled inside `main.c` (one unit, so
 the compiler inlines across them); textures are only freed after the frame that may still draw them.
 
 **Light on the battery.** Nothing runs in the background that the app doesn't need: no logs, trails
@@ -603,7 +603,7 @@ or by hand:
 cmake -S vita -B vita/build-test -DLV_TESTKIT=ON -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake && cmake --build vita/build-test
 ```
 
-It opens on a menu (`src/test.c`): **Open the app normally** (the app as usual, a line of live
+It opens on a menu (`src/app/testkit.c`): **Open the app normally** (the app as usual, a line of live
 numbers at the top: frames a second, each frame's work, the heap, free main and video memory; every
 button press and tap logged), **Run every test**, or one of them: the Library scrolling, the full view
 going through pictures (how long each takes to be sharp), the Browser (first page, first previews,
@@ -638,40 +638,57 @@ system's own dumps in `ux0:data`, the last 200 lines of its log), and sent if th
 
 ## Files
 
-| File | What it is |
+The code is in four folders under `src/`. `core/` and `media/` are compiled on their own. `main.c`, with
+`app/` and `screens/`, is one translation unit: `main.c` `#include`s their files in a fixed order (a file
+uses what comes before it; the few things used earlier are declared ahead) and ends with `main()`.
+
+| Where | What it is |
 |---|---|
-| `src/main.c` | The screens: picker, password, library, full view, settings, cover |
-| `src/lib.c` | The Library's modes (All, Pictures, Videos, Comics: books), filters, tags panel, saved filters, quick actions, selecting many, editing |
-| `src/show.c` | The slideshow's sessions and plan; Continue watching |
-| `src/pin.c` | The PIN lock (and decoy PIN), and the stats page |
-| `src/wifi.c` | Wi-Fi transfer: the upload page and its server |
-| `src/privacy.c`, `src/clean.c` | The calculator disguise and touch lock; clean up and the health check |
-| `src/livearea.c` | The LiveArea's frames (which vault they open) and its numbers |
-| `src/vbrowse.c` | The video browser |
-| `src/test.c` | The test kit (`-DLV_TESTKIT=ON`): its menu, the tests that drive the app, reports, crash reports |
-| `src/viewopt.c` | Viewing: the full views' size (fit, fill, original, fit width, stretch) and orientation, and their panel |
-| `src/manga.c`, `src/manga_ui.c` | Comics: MangaDex, E-Hentai and the other sources (`LV_MSRC`), the covers, chapters and the reader, saving a chapter as a comic |
-| `src/discover.c`, `tests/discover/` | The source finder's readers of the booru lists, and saved copies of those lists |
-| `tools/make-ui-icons.mjs` | The tab bar's and buttons' icons (`ui/`) |
-| `src/drive.c`, `src/drive_ui.c` | Google Drive: the sign-in, the sync, its screen |
-| `src/favmerge.c` | Two-way Favourites: two lists and the last agreed one made one (tested on the PC) |
+| `src/main.c` | The system headers, the order of the parts below, and `main()`: start-up and the frame loop |
+| **`src/core/`** | **No drawing; tested on a PC (`tests/run.sh`)** |
+| `core/vault.c` | `index.csv` / `views.csv`, finding files, thumbnails (packs too) |
+| `core/lvcrypt.c` | The Untraceable format: SHA-256, PBKDF2, ChaCha20, "LVX1" files |
+| `core/booru.c`, `core/json.c` | The sites' searches and answers; a small JSON reader |
+| `core/manga.c` | Comics: MangaDex, E-Hentai and the other sources (`LV_MSRC`) |
+| `core/discover.c` | The source finder's readers of the booru lists |
+| `core/conv.c` | Conversions (Settings › Convert) |
+| `core/net.c` | libcurl over the Vita's network |
+| `core/drive.c`, `core/favmerge.c` | Google Drive: the sign-in and the sync; two-way Favourites (two lists and the last agreed one made one) |
+| **`src/media/`** | **Pictures, videos, sounds** |
+| `media/image.c` | WebP/JPEG/PNG to pixels at the size they're shown |
+| `media/video.c`, `media/h264_sps.h` | sceAvPlayer for MP4; FFmpeg + libvpx for WebM/MKV; the H.264 header reader |
+| `media/sfx.c` | The sound engine and its packs |
+| **`src/app/`** | **The app's shared parts, in the order they're included** |
+| `app/base.c` | The debug log, memory and textures (`tex_new`), worker threads, the layout constants |
+| `app/theme.c`, `app/text.c`, `app/grid.c` | Colours; text; the justified grid |
+| `app/config.c`, `app/vault_state.c` | The app's settings (`config.txt`); the vault open and what the Library shows |
+| `app/pictures.c`, `app/pools.c`, `app/thumb_cache.c` | Pictures decoded off the drawing thread; texture atlases and screen buffers; the thumbnail cache |
+| `app/input.c`, `app/screens.c` | Buttons, stick, touch, the keyboard; the screens and notices |
+| `app/writer.c`, `app/undo.c` | Files written off the drawing thread; a delete held back for Undo |
+| `app/achievements.c` | Milestones and achievements |
+| `app/icons.c`, `app/tabbar.c`, `app/widgets.c`, `app/decor.c` | Icons, the tab bar, shared widgets, the anime girls |
+| `app/lifecycle.c`, `app/accent.c`, `app/memory.c` | Suspend and resume; the accent from a picture; memory given back by parts left |
+| `app/gifplay.c`, `src/third_party/gifdec.c` | Animated GIFs in the Browser (gifdec: public domain) |
+| `app/debug.c`, `app/testkit.c` | Debug builds' freeze detector; the test kit (`-DLV_TESTKIT=ON`): its menu, tests, reports, crash reports |
+| **`src/screens/`** | **One file (or a few) per screen** |
+| `screens/picker.c`, `screens/unlock.c`, `screens/onboarding.c` | The vault picker and look chooser; the password and loading screen; the welcome cards |
+| `screens/library.c`, `screens/library_tools.c` | The Library: its rows and grid; its modes, filters, tags panel, saved filters, quick actions, selecting many, editing |
+| `screens/viewer.c`, `viewer_nav.c`, `viewer_draw.c`, `video_controls.c` | The full view: opening, the hero card, drawing and input, the video controls and scrub strip |
+| `screens/viewopt.c`, `screens/reader.c` | Viewing options (fit, fill, original, fit width, stretch; orientation); the comic reader |
+| `screens/slideshow.c` | The slideshow's sessions and plan; Continue watching |
+| `screens/settings.c`, `screens/cover.c`, `screens/rear.c` | Settings; the cover clock; the rear touchpad |
+| `screens/web.c`, `screens/own_tags.c` | The Browser's screens and threads; your own tags after a save |
+| `screens/vbrowse.c`, `screens/manga_ui.c`, `screens/favs.c` | The video browser; comics' covers, chapters and reader; Favourites |
+| `screens/pin.c`, `screens/privacy.c` | The PIN lock (and decoy PIN) and the stats page; the calculator disguise and touch lock |
+| `screens/clean.c`, `screens/dupes.c` | Clean up and the health check; duplicates |
+| `screens/wifi.c`, `screens/drive_ui.c`, `screens/livearea.c` | Wi-Fi transfer; the Google Drive screen; the LiveArea's frames |
 | `src/third_party/qrcodegen.*` | Project Nayuki's QR code generator (MIT, its notice in the file) |
-| `src/vault.c` | `index.csv` / `views.csv`, finding files, thumbnails (packs too) |
-| `src/lvcrypt.c` | The Untraceable format: SHA-256, PBKDF2, ChaCha20, "LVX1" files |
-| `src/image.c` | WebP/JPEG/PNG to pixels at the size they're shown |
-| `src/video.c` | sceAvPlayer for MP4; FFmpeg + libvpx for WebM/MKV |
-| `src/web.c` | The Browser's screens and threads (compiled inside `main.c`) |
-| `src/booru.c`, `src/json.c` | The sites' searches and answers; a small JSON reader |
-| `src/net.c` | libcurl over the Vita's network |
-| `tests/manga_test.c`, `tests/manga/` | The manga readers against saved answers (all-ages ones) |
+| `tests/` | `run.sh`: the core against the golden vaults, the site readers against saved answers (`tests/booru/`, `tests/manga/`, `tests/discover/`, `tests/conv/`), and a fuzz test |
 | `tests/drive_mock.py` | A stand-in for Google's sign-in and Drive, for trying the sync in Vita3K |
-| `tests/` | The core against the golden vaults and the site readers against saved answers (`tests/booru/`, from the sites' all-ages halves), on a PC |
+| `tools/make-ui-icons.mjs`, `tools/make-site-icons.mjs` | The tab bar's and buttons' icons (`ui/`); the sites window's icons (`sites/`) |
 | `tools/make-livearea.py`, `tools/make-livearea.mjs` | The bubble, cover art and splash; the LiveArea page (Chromium via Playwright) |
-| `tools/make-site-icons.mjs` | The sites window's icons (`sites/`) |
 | `font.ttf` | DejaVu Sans (see `FONT-LICENSE.txt`); the Vita's own font is used for Japanese |
 | `cacert.pem`, `intermediates.pem`, `certs.bin` | Mozilla's roots and intermediates (MPL-2.0); `certs.bin` made from them by `tools/make-certs.py` |
-| `src/gifplay.c`, `src/third_party/gifdec.c` | Animated GIFs in the Browser (gifdec: public domain) |
-| `src/rear.c` | The rear touchpad: each half's job, its sign, its window |
 
 The Title ID `LWDV00001` is where the Vita keeps the app and its data: don't change it.
 
@@ -681,7 +698,7 @@ The Title ID `LWDV00001` is where the Vita keeps the app and its data: don't cha
   how the system video player's memory is handed out (zeroed, the frames' too), and the way it plays
   videos: the app's own FFmpeg build (`tools/build-ffmpeg.sh`, after its `tools/build-ffmpeg-vita-hw.sh`)
   reading MP4s, the picture decoded by the Vita's H.264 hardware and shown frame by frame on the
-  app's own clock instead of through the system player (`src/video.c`).
+  app's own clock instead of through the system player (`src/media/video.c`).
 
 ## Building FFmpeg
 

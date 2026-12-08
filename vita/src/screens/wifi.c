@@ -3,7 +3,7 @@
 // there); the page sends each file chosen (or dropped on it) as the body of a POST, the Vita writes it
 // to the card, makes a card-sized thumbnail for a picture, and adds it to the vault as a Browser save
 // is added (its row appended; encrypted in an Untraceable vault). Nothing is served but that page:
-// no file of the vault can be read from outside. Compiled inside main.c (#include "wifi.c").
+// no file of the vault can be read from outside. Compiled inside main.c.
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <unistd.h>

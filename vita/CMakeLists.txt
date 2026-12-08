@@ -12,7 +12,7 @@ set(VITA_APP_NAME "Lewd Vault")
 # (the Title ID is where the Vita keeps the app and its data: never change it, or a new install
 # loses its settings and thumbnail cache)
 set(VITA_TITLEID "LWDV00001")
-# The test kit (src/test.c): a separate app beside this one, "Lewd Vault Test" (LWDT00001), the same
+# The test kit (src/app/testkit.c): a separate app beside this one, "Lewd Vault Test" (LWDT00001), the same
 # vault and data folder, a menu of tests first, everything logged, reports in ux0:data/LWDV00001/reports.
 #   cmake -S vita -B vita/build-test -DLV_TESTKIT=ON ... && cmake --build vita/build-test   (LewdVaultTest.vpk)
 option(LV_TESTKIT "Build the test kit (LewdVaultTest.vpk) instead of the app" OFF)
@@ -34,9 +34,14 @@ set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--defsym=__sce_headroo
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O3 -mcpu=cortex-a9 -mtune=cortex-a9 -mfpu=neon -ffunction-sections -fdata-sections -Wall -Wno-unused-parameter -D_GNU_SOURCE")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--gc-sections -Wl,--allow-multiple-definition")
 
-# (src/web.c, lib.c, show.c and drive_ui.c are compiled as part of main.c)
-add_executable(${PROJECT_NAME} src/main.c src/vault.c src/lvcrypt.c src/image.c src/video.c src/booru.c src/json.c src/net.c src/sfx.c
-  src/drive.c src/favmerge.c src/manga.c src/discover.c src/conv.c src/third_party/qrcodegen.c)
+# The sources (vita/README.md, "The code"): src/main.c is the app, one translation unit that #includes
+# src/app/*.c and src/screens/*.c in order; src/core (the vault, the network, the sites' readers: no
+# drawing, tested on the PC by tests/run.sh) and src/media (pictures, videos, sounds) compile on their own.
+add_executable(${PROJECT_NAME} src/main.c
+  src/core/vault.c src/core/lvcrypt.c src/core/json.c src/core/net.c src/core/booru.c src/core/manga.c
+  src/core/discover.c src/core/conv.c src/core/favmerge.c src/core/drive.c
+  src/media/image.c src/media/video.c src/media/sfx.c
+  src/third_party/qrcodegen.c)
 # Google Drive: a build can carry a "TVs and Limited Input devices" key of the PC's Google Cloud project
 # (CI secrets; never in the repository). Without one, it's typed in once on the Vita.
 if(NOT "$ENV{LEWD_VAULT_GOOGLE_TV_CLIENT_ID}" STREQUAL "" AND NOT "$ENV{LEWD_VAULT_GOOGLE_TV_CLIENT_SECRET}" STREQUAL "")

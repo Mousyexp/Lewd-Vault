@@ -51,7 +51,7 @@ static char DEVICE_URL[200] = "https://oauth2.googleapis.com/device/code", TOKEN
 
 #ifdef LV_DEBUG
 #include <psp2/io/fcntl.h>
-// (main.c's log queue: written by a thread of its own, never waiting here for the memory card; the
+// (app/base.c's log queue: written by a thread of its own, never waiting here for the memory card; the
 //  Test kit's frame times were the worse for each line written in place)
 void lv_log_line(const char *b, int n);
 #define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); lv_log_line(lb_, ln_); } while (0)

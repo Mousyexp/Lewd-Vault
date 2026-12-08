@@ -1,7 +1,7 @@
 // The LiveArea page (sce_sys/livearea/contents/template.xml) is the picture and the gate. Its two
 // frames that opened a vault straight away are gone (a real Vita never passed their links on); what
 // reads a start's param and the LiveArea's app events stays, harmless, for a link that does. Compiled
-// inside main.c (#include "livearea.c").
+// inside main.c.
 //
 // A frame's target is psgm:play?titleid=LWDV00001&param=drive (or local): the system starts the app
 // with that param (sceAppMgrGetAppParam), or, when it's already running, sends it an app event.
@@ -9,7 +9,7 @@
 // else one that has been synced with Drive; "the vault on the card" is the last one opened that isn't.
 #include <psp2/appmgr.h>
 
-static void close_viewer(void); // (main.c)
+static void close_viewer(void); // (screens/viewer_nav.c)
 static int launch_to; // 0 as usual, 1 the Drive vault, 2 the vault on the card
 static int la_from_frame; // (started by a frame: the test kit then skips its menu)
 static int la_events;      // (app events from the LiveArea, and the last one's text: the test kit's diagnostics)

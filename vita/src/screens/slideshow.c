@@ -1,4 +1,8 @@
-// The slideshow as the PC runs it, and Continue watching. Compiled inside main.c (#include "show.c").
+// (defined further on, used here)
+static void vc_tri(float cx, float cy, float s, unsigned c);
+static void round_tri(float cx, float cy, float s, unsigned c);
+static int text_wrap(int x, int y, unsigned c, int size, const char *s, int w, int lh);
+// The slideshow as the PC runs it, and Continue watching. Compiled inside main.c.
 //
 // A session climbs the NSFW levels: the first stage holds the levels from the start up to "first
 // stage up to", then one level at a time to the last, each for some minutes; slides go from slow to

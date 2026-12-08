@@ -148,7 +148,7 @@ static void rear_sign_draw(void) {
 }
 
 // ----- the window: the Vita's back, each half chosen -----
-static int rw_half, rw_sel; // (rw_open: main.c)
+static int rw_half, rw_sel; // (rw_open: screens/settings.c)
 static void rear_window_open(void) { rw_open = 1; rw_half = 0; rw_sel = rear_of(0) - 1; sfx(SFX_OPEN); }
 static void draw_rear_window(void) {
   vita2d_draw_rectangle(0, 0, W, H, RGBA(0, 0, 0, 170));

@@ -1,6 +1,6 @@
 // The conversion services' requests and the readers of their answers (src/conv.c).
-#include "../src/conv.h"
-#include "../src/json.h"
+#include "../src/core/conv.h"
+#include "../src/core/json.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

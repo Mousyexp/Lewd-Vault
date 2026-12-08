@@ -1,9 +1,9 @@
 // The site and comic readers, and the vault's own files, fed cut short and scrambled copies of the
 // saved answers and the golden vault: none may crash or read past the end. A quick pass here; the
 // same with -fsanitize=address,undefined finds what a crash alone wouldn't.
-#include "../src/booru.h"
-#include "../src/manga.h"
-#include "../src/vault.h"
+#include "../src/core/booru.h"
+#include "../src/core/manga.h"
+#include "../src/core/vault.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

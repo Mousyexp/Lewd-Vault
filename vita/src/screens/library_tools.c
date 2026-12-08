@@ -1,13 +1,23 @@
+// ----- the library -----
+static void open_viewer(int k, int slideshow);
+static int show_pool; // (the slideshow's own list is the one shown: library_tools.c, mode_pass)
+// The slideshow's list made the one shown; returns where item (an item number) is in it, else 0
+static int show_pool_on(int item) {
+  show_pool = 1;
+  refilter();
+  for (int k = 0; k < nshown; k++) if (shown[k] == item) return k;
+  return 0;
+}
 // The Library's own tools, as the phone has them: filters (type, NSFW up to, stars, smart albums,
 // collections, card size), saved filters, the tags panel, a fast-scroll handle with the month, quick
 // actions on a card (hold ✕ or press and hold), selecting many, and editing in the full view's
 // details (stars, the level dial, category, tags, delete). Edits are written to index.csv whole (after
-// the day's backup), a moment after the last one. Compiled inside main.c (#include "lib.c").
+// the day's backup), a moment after the last one. Compiled inside main.c.
 
 static const char *KIND4[] = {"Everything", "Pictures", "GIFs", "Videos"};
 static const char *ALBUMS[] = {"All", "Never opened", "Forgotten", "Long videos", "Most loved", "1 star", "Continue watching"};
 #define NALBUMS 7
-static int resume_of(const LvItem *it); // (show.c)
+static int resume_of(const LvItem *it); // (slideshow.c)
 static const char *SIZES[] = {"Small", "Medium", "Large"};
 static const int SIZE_H[] = {120, 168, 220};
 static struct { int nsfw_max, stars_min, album, size; char coll[64]; } lf = {0, 0, 0, 1, ""};
@@ -1221,7 +1231,7 @@ static int lib_cross(void) {
   if (cross_down_at && !down) { cross_down_at = 0; charge_end(); return 1; }
   return 0;
 }
-static int peek_k = -1; static unsigned peek_at; // (a card held: its quick peek, lib.c)
+static int peek_k = -1; static unsigned peek_at; // (a card held: its quick peek, library_tools.c)
 static int lib_long_press_card(int k) {
   // a finger held still on a card for half a second: its peek (big, over the grid; up opens it, down
   // its actions, let go closes it)

@@ -1,5 +1,5 @@
 // The comic reader: one engine for the Library's books and the Comics tab's chapters (compiled inside
-// main.c, after show.c). Each gives it its pages (ComicSrc); it draws them and takes the buttons and
+// main.c, after slideshow.c). Each gives it its pages (ComicSrc); it draws them and takes the buttons and
 // touch, as the reading options say (cfg.c*):
 //   Reading      pages, one at a time / a continuous strip, scrolled
 //   Orientation  landscape / portrait (the Vita held on its side: its right edge up)

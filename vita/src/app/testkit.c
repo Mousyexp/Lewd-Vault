@@ -95,7 +95,7 @@ static void meas_end(void) {
   rpf("  %-26s work avg %.2f ms, p95 %.2f, max %.2f | heap %.1f -> max %.1f MB | main memory free min %.1f MB, video %.1f MB\n", "",
       sw / n, pct(ms.work, n, 0.95f), ms.work[n - 1], ms.heap0 / 1048576.0, ms.heap_max / 1048576.0, ms.fu_min / 1048576.0, ms.fc_min / 1048576.0);
 }
-// (each frame, at its end: main.c)
+// (each frame, at its end: main())
 static void meas_frame(float work_ms, float len_ms) {
   if (!ms.on) return;
   if (ms.n < TK_SAMPLES) { ms.work[ms.n] = work_ms; ms.len[ms.n] = len_ms; }
@@ -969,7 +969,7 @@ static void tk_put_away(void) {
   tk_mark("put away (the PS button) during: %s", tk_before_away);
   tk_away = 1;
 }
-// ---------- each frame: main.c calls these ----------
+// ---------- each frame: main() calls these ----------
 // (after the input is read: the menu first, a test's step, the input logged)
 static void tk_frame_input(void) {
   if (!tk_auto_checked && frame_no > 2) {

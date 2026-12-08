@@ -1,6 +1,6 @@
 #include <ctype.h>
 // The Browser: boorus (booru.c) in the same grid as the Library, a full view, and saving into the
-// vault. Compiled as part of main.c (#include "web.c": one translation unit, so it shares the
+// vault. Compiled as part of main.c (one translation unit, so it shares the
 // screens' helpers and the compiler can inline across both).
 //
 // Light on the card and the network: the grid loads the sites' small previews (150-360 px), the full
@@ -11,11 +11,11 @@
 // Threads: one reads result pages, two fetch previews, one fetches the full view's sample (and
 // prepares saves). Everything they hand back carries the search's generation: a new search makes
 // whatever is still on its way from the old one go to waste instead of into the new grid.
-#include "booru.h"
+#include "../core/booru.h"
 #include <psp2/io/devctl.h>
-#include "net.h"
+#include "../core/net.h"
 
-#define WSLOTS 72 // (atlas cells 72-143, the Browser's four atlases: main.c. It was 120, past the end of them)
+#define WSLOTS 72 // (atlas cells 72-143, the Browser's four atlases: app/pools.c. It was 120, past the end of them)
 #define MAX_POSTS 2000
 #define BOX_LONG 1920
 #define BOX_SHORT 1088
@@ -1062,7 +1062,7 @@ static void web_clear_textures(void) {
   for (int k = 0; k < WSLOTS; k++) { wslots[k].tex = NULL; wslots[k].post = -1; wslots[k].used = 0; }
 }
 static int wq_hidden; // (the search the video browser put there for a row: not shown, gone when the source changes)
-// (memory short: the picture fetched ahead and the one kept behind let go; main.c's shed_here)
+// (memory short: the picture fetched ahead and the one kept behind let go; app/memory.c's shed_here)
 static void web_shed(void) {
   pthread_mutex_lock(&wmx);
   free(pf_raw); pf_raw = NULL; pf_post = -1; pf_want = -1; if (pf_busy >= 0) pf_cancel = 1;
@@ -1657,7 +1657,7 @@ static void wv_save(void) {
   say("Saving…");
 }
 
-static void library_grew(int before); // (main.c: the Library's per-item arrays follow the vault)
+static void library_grew(int before); // (app/lifecycle.c: the Library's per-item arrays follow the vault)
 static void lib_locate(const char *page);
 static void draw_bar(void);
 
@@ -4138,7 +4138,7 @@ static int wv_episode_card(const LvPost *p) {
   }
   return in.tap && in.tap_x >= x && in.tap_x < x + w && in.tap_y >= y && in.tap_y < y + h; // (a tap on the card: its own)
 }
-// "Similar to this": a search for what this post is most about (similar_tags, main.c), on its site
+// "Similar to this": a search for what this post is most about (similar_tags, screens/viewer.c), on its site
 static int wv_similar(const LvPost *p) {
   char q[160];
   similar_tags(p->tags, NULL, q, sizeof q);

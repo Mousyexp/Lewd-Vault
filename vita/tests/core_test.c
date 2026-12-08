@@ -1,8 +1,8 @@
 // The Vita's vault core against the golden vaults the PC and phone tests use
 // (src-tauri/tests/fixtures): run by tests/run.sh with the PC's C compiler.
-#include "../src/h264_sps.h"
-#include "../src/lvcrypt.h"
-#include "../src/vault.h"
+#include "../src/media/h264_sps.h"
+#include "../src/core/lvcrypt.h"
+#include "../src/core/vault.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

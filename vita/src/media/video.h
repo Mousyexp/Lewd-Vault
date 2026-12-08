@@ -11,7 +11,7 @@ LvVideo *lv_video_open(const char *path, const uint8_t *key, int loop);
 typedef struct { volatile int64_t have, total; volatile int done, failed; } LvGrow;
 LvVideo *lv_video_open_growing(const char *path, const LvGrow *g);
 int lv_video_buffering(const LvVideo *v);
-extern volatile int64_t lv_video_vsync_us; // (main.c: when the last vertical blank was waited for; frames are timed by it, not by when drawing got to them) // (1: playing as it downloads, and waiting on the download)
+extern volatile int64_t lv_video_vsync_us; // (main(): when the last vertical blank was waited for; frames are timed by it, not by when drawing got to them) // (1: playing as it downloads, and waiting on the download)
 // The newest frame (call once a frame; the texture is the player's own buffer), or NULL so far.
 vita2d_texture *lv_video_frame(LvVideo *v);
 int lv_video_width(const LvVideo *v);

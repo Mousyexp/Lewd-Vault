@@ -3,7 +3,7 @@
 // downloaded bytes from memory (its read/lseek/open/close mapped onto them here: a Vita file read per
 // byte would be a system call each), frames decoded on a thread of their own, at the GIF's own pace,
 // looping. Three textures in turn: the thread writes the one the GPU finished with two frames ago, then
-// shows it. Compiled inside main.c (after the texture helpers, before web.c).
+// shows it. Compiled inside main.c (after the texture helpers, before screens/web.c).
 #include <fcntl.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -42,7 +42,7 @@ static int gd_mclose(int fd) { if (fd >= 0 && fd < 4) { pthread_mutex_lock(&gd_m
 #define read(fd, b, n) gd_mread((fd), (b), (n))
 #define lseek(fd, o, w) gd_mseek((fd), (o), (w))
 #define close(fd) gd_mclose(fd)
-#include "third_party/gifdec.c"
+#include "../third_party/gifdec.c"
 #undef open
 #undef read
 #undef lseek

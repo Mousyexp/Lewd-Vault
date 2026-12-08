@@ -3,7 +3,7 @@
 // worker thread (lists, covers, chapters, pages), newest wish first; the screen shows a spinner
 // meanwhile. Covers are decoded to exactly a card's size, pages to exactly the screen's (twice that
 // only when zoomed in). Compiled inside main.c, after vbrowse.c.
-#include "manga.h"
+#include "../core/manga.h"
 
 #define MG_CW 148
 #define MG_CH 210
@@ -1038,7 +1038,7 @@ static void prog_note(void) {
   prog[0] = g;
   prog_dirty_at = frame_no ? frame_no : 1;
 }
-// (a second after the last change, or at once when the app is put away: main.c's flush_settings)
+// (a second after the last change, or at once when the app is put away: app/lifecycle.c's flush_settings)
 static void prog_flush(int now) { if (prog_dirty_at && (now || frame_no - prog_dirty_at > 60)) prog_write(); }
 // A book picked up from the Continue row: its source opened, the book put first in its list and opened
 static void prog_open(int k) {

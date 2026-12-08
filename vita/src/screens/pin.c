@@ -1,4 +1,4 @@
-// The phone's PIN lock and its stats page, on the Vita. Compiled inside main.c (#include "pin.c").
+// The phone's PIN lock and its stats page, on the Vita. Compiled inside main.c.
 //
 // PIN lock: a PIN pad when the app starts and (by choice) when the Vita wakes. A decoy PIN opens
 // another vault instead (a harmless one, chosen in Settings), and nothing on the screen tells the two
@@ -399,7 +399,7 @@ static void draw_stats(void) {
     if (in.pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) { ach_page = !ach_page; sfx(SFX_TAB); opened_at = frame_no; }
   }
   if (ach_page) {
-    // the achievements (main.c's list: those it shows here), a badge each, lit once reached, else a bar to it
+    // the achievements (app/achievements.c's list: those it shows here), a badge each, lit once reached, else a bar to it
     if (fresh || frame_no - opened_at < 2) ach_compute();
     int idx[32], NA = 0;
     for (int k = 0; k < NACH && NA < 32; k++) if (ACH[k].page) idx[NA++] = k;

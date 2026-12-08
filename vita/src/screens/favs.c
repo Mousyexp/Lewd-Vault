@@ -494,7 +494,7 @@ static void draw_favs(void) {
   draw_bar();
 }
 
-// ---- the Library's "Favorited" row (main.c) ----
+// ---- the Library's "Favorited" row (screens/library.c) ----
 static unsigned frow_ver(void) { if (!favs_loaded) favs_load(); return favs_ver; }
 // (mode: the Library's, 0 everything (videos, then comics), 2 videos, 3 comics; 1 pictures: none)
 static int frow_list(int mode, int *out, int max) {

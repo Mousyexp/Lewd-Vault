@@ -26,7 +26,7 @@
 // are decrypted as they play and never written out plain.
 #include "video.h"
 vita2d_texture *tex_new(unsigned w, unsigned h);
-#include "lvcrypt.h"
+#include "../core/lvcrypt.h"
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/opt.h>
@@ -56,7 +56,7 @@ int sceAvPlayerEnableStream(SceAvPlayerHandle h, uint32_t stream);
 #define SCE_AVPLAYER_STATE_READY 2
 
 #ifdef LV_DEBUG
-// (main.c's log queue: written by a thread of its own, never waiting here for the memory card; the
+// (app/base.c's log queue: written by a thread of its own, never waiting here for the memory card; the
 //  Test kit's frame times were the worse for each line written in place)
 void lv_log_line(const char *b, int n);
 #define LOG(...) do { char lb_[256]; int ln_ = snprintf(lb_, sizeof lb_, __VA_ARGS__); lv_log_line(lb_, ln_); } while (0)
@@ -995,7 +995,7 @@ static vita2d_texture *sw_frame(LvVideo *v) {
     vita2d_texture **tex = &v->rgb2[t];
     if (!*tex || (int)vita2d_texture_get_width(*tex) != v->pix_w || (int)vita2d_texture_get_height(*tex) != v->pix_h) {
       if (*tex) lv_video_release_texture(*tex);
-      *tex = tex_new(v->pix_w, v->pix_h); // (main.c: video memory, else main memory)
+      *tex = tex_new(v->pix_w, v->pix_h); // (app/base.c: video memory, else main memory)
       if (*tex) vita2d_texture_set_filters(*tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
     }
     if (*tex) {

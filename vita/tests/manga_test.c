@@ -1,6 +1,6 @@
 // The manga readers (src/manga.c) against answers saved from MangaDex and E-Hentai (tests/manga/:
 // MangaDex's all-ages titles, an E-Hentai Non-H gallery), and the never-shown check.
-#include "../src/manga.h"
+#include "../src/core/manga.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

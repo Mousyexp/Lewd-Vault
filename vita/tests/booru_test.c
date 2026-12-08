@@ -1,7 +1,7 @@
 // The Browser's site readers against answers saved from the real sites (tests/booru/*.json, from
 // each kind's all-ages site), and the JSON reader on its own.
-#include "../src/booru.h"
-#include "../src/json.h"
+#include "../src/core/booru.h"
+#include "../src/core/json.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,6 +1,6 @@
 // The Google Drive screen (drive.c does the work): the key, signing in with a QR code, a sync with its
 // progress, and a vault fetched from Drive onto a Vita that has none. Compiled inside main.c.
-#include "third_party/qrcodegen.h"
+#include "../third_party/qrcodegen.h"
 
 static int drive_return;      // (the screen to go back to)
 static int drive_sel;

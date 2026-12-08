@@ -69,7 +69,7 @@ jobs:
           path: Lewd.Vault.Vita.vpk
           if-no-files-found: error
       # the test kit: a separate app (LWDT00001) beside the real one, a menu of tests and reports
-      # (vita/src/test.c); for testing only, never attached to a release
+      # (vita/src/app/testkit.c); for testing only, never attached to a release
       - name: Build the test kit VPK
         run: |
           docker run --rm -v "$PWD":/w -w /w -u "$(id -u):$(id -g)" vitasdk/vitasdk:latest \

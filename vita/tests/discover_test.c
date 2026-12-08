@@ -1,6 +1,6 @@
 // The site finder's readers (src/discover.c) against saved copies of the lists it reads.
-#include "../src/discover.h"
-#include "../src/booru.h"
+#include "../src/core/discover.h"
+#include "../src/core/booru.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
