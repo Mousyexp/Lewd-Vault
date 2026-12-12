@@ -58,37 +58,6 @@ You need WebView2, which Windows 10 and 11 already have. 👍
 🛡️ **"Windows protected your PC"?** The app isn't code-signed (certificates cost money), so
 SmartScreen warns the first time you run it. Click **More info → Run anyway**.
 
-## 📱 On iPhone / iPad (sideloaded)
-
-The same app, redesigned for a phone like Photos: an edge-to-edge grid, a floating tab bar, bottom
-sheets, a long-press preview with tap strips, and a full-screen viewer you swipe through. There is no App Store build (the content would
-never pass review), so it is an **IPA** you sideload. It needs **iOS 26**.
-
-![Lewd Vault on iPhone: the Library, the long-press preview, the viewer, More, and the two Hide-now decoys (a lock screen and a calculator)](docs/screenshots/iphone.webp)
-
-1. On GitHub: **Actions → Build iOS → Run workflow**. When it finishes, download the
-   **LewdVault-ipa** artifact.
-2. Install it with **AltStore** or **SideStore** (a free Apple ID; AltStore runs from your Windows
-   PC, and re-signs the app every 7 days). With a paid Apple Developer account the workflow can
-   build a signed IPA that installs directly; see [mobile/README.md](mobile/README.md).
-
-Your vault is the *same folder* as on Windows: open the app's **Documents** folder in the Files app
-and drop a vault in. Untraceable mode's encryption works the same on both. The emergency key is
-**Hide now** (or a three-finger tap): the app turns into a lock screen or a working calculator that
-only opens with your PIN, and it covers itself in the app switcher. A few PC-only things are left
-out (cloud folders, Drive sign-in, in-app updates); the list is in [mobile/README.md](mobile/README.md).
-
-## 🤖 On Android
-
-The same phone app, as an APK for 64-bit (arm64) Android phones, with the back button doing what
-you'd expect. Download **Lewd.Vault.Android.apk** from the latest release (or run **Actions → Build
-Android** and take the **LewdVault-apk** artifact), open it, and allow installing from your browser
-or file manager when Android asks.
-
-The vault lives in the app's private storage. To bring your PC's vault over, use **Google Drive over
-the web** (Settings → Storage) on both: it works on Android. Hide now, the calculator and the lock
-screen work as on iPhone.
-
 ## 🧑‍💻 Build it yourself
 
 ```bash

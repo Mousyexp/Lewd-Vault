@@ -90,7 +90,7 @@ jobs:
           files: |
             Lewd Vault.msi
             Lewd Vault Portable.zip
-          # (the same short notes as every release; Build iOS / Build Android add their files to it)
+          # (the same short notes as every release)
           body_path: .github/release-notes.md
       # the 1.0 release replaces the earlier test release (one time only)
       - name: Remove the earlier releases and tags
