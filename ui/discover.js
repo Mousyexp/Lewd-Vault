@@ -823,6 +823,7 @@
         t.onclick = () => { close(); openChoice(id); };
         return t;
       }));
+      menu.append(make('span', 'decor br-peace')); // (the Vita's girl with the peace sign, her animation playing)
       const r = navBtn.getBoundingClientRect();
       Object.assign(menu.style, { left: r.right + 12 + 'px', top: Math.max(8, Math.min(r.top, innerHeight - 220)) + 'px' });
       document.body.append(menu);

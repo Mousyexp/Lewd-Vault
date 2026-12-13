@@ -37,6 +37,8 @@
     const back = make('div', 'bs-back');
     const card = make('div', 'bs-card');
     back.append(card);
+    const girl = make('img', 'decor decor-side bs-girl'); girl.src = '/decor/devil.webp'; girl.alt = ''; girl.draggable = false;
+    back.prepend(girl);
     document.body.append(back);
     requestAnimationFrame(() => back.classList.add('in'));
 

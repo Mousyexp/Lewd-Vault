@@ -3607,3 +3607,92 @@ html.lv-decoy .em-browser, html.lv-decoy nav :is([data-tab="discover"], [data-ta
 #tab-chat .ch-plus:hover { color: var(--ch-a); }
 #tab-chat .ch-send { width: 40px; height: 40px; }
 #tab-chat .ch-replybar { margin: 0; border-radius: 0; background: color-mix(in srgb, var(--panel) 92%, transparent); }
+
+/* =====================================================================================
+   Liquid glass: the floating parts (menus, popups, the toast, the Browser's bar) are see-through
+   frosted glass with a bright top edge, like the Vita's
+   ===================================================================================== */
+html.desktop { --glass: linear-gradient(135deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .02) 42%, rgba(255, 255, 255, .06));
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 0 0 1px rgba(255, 255, 255, .07), 0 22px 44px -20px rgba(0, 0, 0, .65); }
+html.desktop :is(#toast, .br-menu, .bs-card, .lf-pop, .ch-pop, .dc-sugg) {
+  background: var(--glass), color-mix(in srgb, var(--panel) 84%, transparent) !important; border: 1px solid rgba(255, 255, 255, .14) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7); box-shadow: var(--glass-edge) !important; }
+html.desktop #toast { border-radius: 99px; padding: 10px 20px; font-weight: 600; }
+html.desktop #toast:not(.hidden) { animation: glass-up .38s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes glass-up { from { opacity: 0; transform: translate(-50%, 18px) scale(.94); } }
+html.desktop :is(.br-menu, .lf-pop:not(.hidden), .ch-pop) { animation: glass-pop .3s cubic-bezier(.2, 1.3, .4, 1) both; transform-origin: 30% 0; }
+html.desktop .bs-card { animation: glass-pop .4s cubic-bezier(.2, 1.3, .4, 1) both; transform-origin: 50% 40%; }
+@keyframes glass-pop { from { opacity: 0; transform: scale(.92) translateY(-6px); } }
+/* a sheen runs across a glass panel once as it opens */
+html.desktop :is(.br-menu, .bs-card)::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 3;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .16) 50%, transparent 65%) -150% 0 / 250% 100% no-repeat; animation: glass-sheen 1.1s .15s ease-out both; }
+@keyframes glass-sheen { to { background-position: 150% 0; } }
+html.desktop .bs-card { position: relative; }
+/* the Browser's bar turns to glass once the page scrolls under it */
+html.desktop .dc-head.stuck { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); }
+html.desktop .dc-head.stuck::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .18), transparent); }
+/* the top bar's pill and the chat bars */
+html.desktop .tb-cluster { background: var(--glass), color-mix(in srgb, var(--panel) 60%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+html.desktop #tab-chat :is(.ch-c-head, .ch-composer) { background: var(--glass), color-mix(in srgb, var(--panel) 70%, transparent); }
+/* the side tiles get the glass edge too */
+html.desktop nav [data-tab] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 10px 24px -16px rgba(0, 0, 0, .7); }
+
+/* ---------- more motion ---------- */
+/* side tiles lift and their icon wiggles on hover */
+html.desktop nav [data-tab] { transition: transform .2s cubic-bezier(.2, 1.4, .4, 1), filter .2s; }
+html.desktop nav [data-tab]:hover { transform: translateY(-2px); filter: brightness(1.08); }
+html.desktop nav [data-tab]:hover svg { animation: tile-wiggle .5s ease; }
+@keyframes tile-wiggle { 25% { rotate: -8deg; } 60% { rotate: 6deg; } }
+/* Library cards come in one after another when the page opens */
+html.desktop #tab-library:not(.hidden) #grid > .card:nth-child(-n+24) { animation: tile-in .45s cubic-bezier(.2, 1.2, .4, 1) backwards; }
+html.desktop #tab-library #grid > .card:nth-child(-n+24) { animation-delay: calc(var(--n, 0) * 25ms); }
+html.desktop #grid > .card:nth-child(2) { --n: 1; } html.desktop #grid > .card:nth-child(3) { --n: 2; } html.desktop #grid > .card:nth-child(4) { --n: 3; }
+html.desktop #grid > .card:nth-child(5) { --n: 4; } html.desktop #grid > .card:nth-child(6) { --n: 5; } html.desktop #grid > .card:nth-child(7) { --n: 6; }
+html.desktop #grid > .card:nth-child(8) { --n: 7; } html.desktop #grid > .card:nth-child(n+9) { --n: 8; }
+/* the Browser's tiles have a small gap and round corners (drawn inside each tile, so the rows keep their widths) */
+html.desktop #tab-discover .dc-tile { clip-path: inset(2px round 10px); border-radius: 0; }
+html.desktop #tab-discover .dc-tile:hover { clip-path: inset(0 round 10px); }
+html.desktop #tab-discover .dc-tile { transition: clip-path .18s ease; }
+
+/* ---------- the Browser, compact: search and the toolbar share one row on a wide window ---------- */
+html.desktop #tab-discover .dc-src { min-height: 36px; padding: 6px 14px; font-size: 13.5px; }
+html.desktop #tab-discover .dc-sources { padding-top: 4px; }
+html.desktop #tab-discover .dc-bar { padding: 6px 12px 0; }
+html.desktop #tab-discover .dc-hbtn { width: 30px; height: 30px; font-size: 17px; }
+html.desktop #tab-discover .dc-manage { padding: 5px 12px; font-size: 12.5px; }
+html.desktop #tab-discover .dc-searchrow { padding: 8px 10px; gap: 8px; }
+html.desktop #tab-discover .dc-search { min-width: 220px; height: 38px; }
+html.desktop #tab-discover .dc-icon { width: 36px; height: 36px; }
+html.desktop #tab-discover .dc-lens { padding: 0 10px 8px; gap: 8px; }
+html.desktop #tab-discover .dc-lens :is(.dc-sortbtn, .dc-size) { height: 36px; min-height: 36px; padding-top: 0; padding-bottom: 0; }
+html.desktop #tab-discover .dc-lens .dc-size input[type=range] { width: 110px; }
+html.desktop #tab-discover .dc-rate { padding: 8px 12px; font-size: 12.5px; }
+html.desktop #tab-discover .dc-rail { padding: 6px 14px 2px; gap: 6px; }
+html.desktop #tab-discover .dc-rail .dc-chip { min-height: 30px; padding: 3px 12px; font-size: 13px; border-width: 1px; border-bottom-width: 3px; }
+html.desktop #tab-discover .dc-status { padding: 2px 16px 6px; font-size: 12px; }
+@media (min-width: 1280px) {
+  html.desktop #tab-discover .dc-head { display: grid; grid-template-columns: minmax(230px, 1fr) auto; align-items: stretch; }
+  html.desktop #tab-discover .dc-head > * { grid-column: 1 / -1; }
+  html.desktop #tab-discover .dc-head > .dc-searchrow { grid-column: 1; margin-right: 0; border-radius: 0 0 0 var(--r-l, 18px); flex-wrap: nowrap; min-width: 0; }
+  html.desktop #tab-discover .dc-head > .dc-searchrow .dc-search { min-width: 150px; }
+  html.desktop #tab-discover .dc-head > .dc-lens { grid-column: 2; margin: 0 14px 0 0; padding: 8px 10px; display: flex; align-items: center; border-radius: 0 var(--r-l, 18px) var(--r-l, 18px) 0; }
+  html.desktop #tab-discover.dc-mast-open .dc-head > .dc-lens { border-radius: 0 0 var(--r-l, 18px) 0; }
+  html.desktop #tab-discover .dc-head.compact > .dc-lens { max-height: none; opacity: 1; padding: 8px 10px; overflow: visible; }
+  html.desktop #tab-discover .dc-head.compact > .dc-searchrow { border-radius: 0 0 0 var(--r-l, 18px); }
+}
+
+/* ---------- the Vita's girls: in Chat, beside the Browser setup, in the Browser menu ---------- */
+#tab-chat .ch-pick-girl { height: 190px; margin-bottom: 6px; animation: girl-breathe 4s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes girl-breathe { 50% { transform: translateY(-4px) scale(1.01); } }
+.bs-card { z-index: 1; }
+.bs-girl { position: fixed; justify-self: end; align-self: start; left: auto; right: calc(50% + min(260px, 50vw - 20px) - 34px); top: calc(50% - 170px); height: 300px; z-index: 0; pointer-events: auto; cursor: pointer; filter: var(--decor-tint, none) drop-shadow(0 12px 24px rgba(0, 0, 0, .4)); animation: girl-in .6s .2s cubic-bezier(.2, 1.2, .4, 1) both; }
+@keyframes girl-in { from { opacity: 0; transform: translateX(40px); } }
+@media (max-width: 900px) { .bs-girl { display: none; } }
+.br-menu { position: fixed; overflow: visible; }
+.br-peace { position: absolute; right: -10px; top: -74px; width: 84px; height: 80px; pointer-events: none; z-index: 4; filter: var(--decor-tint, none);
+  background: url(/decor/peace.webp) 0 0 / 500% 500% no-repeat; animation: peace-x .35s steps(5) infinite, peace-y 1.75s steps(5) infinite; }
+@keyframes peace-x { from { background-position-x: 0%; } to { background-position-x: 125%; } }
+@keyframes peace-y { from { background-position-y: 0%; } to { background-position-y: 125%; } }
+html.desktop #tab-discover .dc-head > .dc-lens .dc-size { gap: 6px; padding: 0 10px; }
+@media (min-width: 1280px) { html.desktop #tab-discover .dc-head > .dc-lens .dc-size input[type=range] { width: 80px; } }
+@media (min-width: 1280px) { html.desktop #tab-discover .dc-head > .dc-lens :is(.dc-size .dc-tool-h, .dc-size-ico.s) { display: none; } }

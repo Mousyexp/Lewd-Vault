@@ -866,8 +866,8 @@
     $(tab).classList.add('has-rail');
   };
   column('tab-add', ['bikini', 'croptop', 'corset']);
-  column('tab-stats', ['yoruichi', 'bikini', 'tearju']);
-  column('tab-settings', ['tearju', 'sonico', 'yoruichi']);
+  column('tab-stats', ['yoruichi', 'shorts', 'tearju']);
+  column('tab-settings', ['tearju', 'gym', 'yoruichi']);
   $('tab-slideshow').append(decor('sonico', 'decor-under-plan'));
   peek($('tagger'), 'croptop', { at: 60, tilt: -4 }); // over the tagging form (which scrolls, so not inside it)
   peek(document.querySelector('.show-summary'), 'corset', { at: 30 });
@@ -876,7 +876,7 @@
   panel.addEventListener('drawn', () => peek(panel.querySelector('.panel-head'), 'yoruichi', { at: 8, flip: true }));
   // click one and she bounces (with a little heart)
   document.addEventListener('click', e => {
-    const im = e.target.closest('.decor-rail .decor, .decor-under-plan, .peek img, .decor-empty, .decor-drop');
+    const im = e.target.closest('.decor-rail .decor, .decor-under-plan, .peek img, .decor-empty, .decor-drop, .decor-side');
     if (!im) return;
     im.animate([{ translate: '0 0', scale: '1 1' }, { translate: '0 -16px', scale: '.97 1.04', offset: .3 }, { translate: '0 0', scale: '1.04 .95', offset: .55 },
       { translate: '0 -5px', scale: '1 1', offset: .75 }, { translate: '0 0', scale: '1 1' }], { duration: 620, easing: 'ease-out' });
@@ -887,7 +887,7 @@
   });
   // every picture decoded up front (the loading screen waits for this, at most 2 s)
   const decorReady = Promise.race([
-    Promise.all(['bikini', 'corset', 'croptop', 'sonico', 'suit', 'tearju', 'yoruichi'].map(n => {
+    Promise.all(['bikini', 'corset', 'croptop', 'sonico', 'suit', 'tearju', 'yoruichi', 'shorts', 'gym'].map(n => {
       const im = new Image(); im.src = `/decor/${n}.webp`; return im.decode().catch(() => {});
     })),
     sleep(2000)

@@ -67,7 +67,7 @@ const POSTS = DEMO.map((d, k) => ({
 // thumbnails from these sites are blurred in the screenshots
 const BLUR = /hentaicity|ehgt\.org|e-hentai|hath\.network|rule34video/;
 
-const out = path.join(root, 'docs', 'screenshots');
+const out = process.env.LV_SHOTS_OUT || path.join(root, 'docs', 'screenshots'); // LV_SHOTS_OUT: somewhere else, for a look first
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-shots-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PORT = 8790 + Math.floor(Math.random() * 100), WEB = PORT + 200;
@@ -187,7 +187,8 @@ await page.waitForFunction(() => typeof library !== 'undefined' && library !== n
 await sleep(1500);
 
 // each screen on its own: one that fails is told and the rest go on
-const step = async (name, run) => { try { await run(); } catch (e) { console.warn(`${name} not taken: ${e.message.split('\n')[0]}`); } };
+const only = (process.env.LV_ONLY || '').split(',').filter(Boolean); // LV_ONLY=browser,videos: just those steps
+const step = async (name, run) => { if (only.length && name !== 'video' && !only.includes(name)) return; try { await run(); } catch (e) { console.warn(`${name} not taken: ${e.message.split('\n')[0]}`); } };
 const press = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
 const closeAll = () => page.evaluate(() => document.querySelectorAll('.br-menu, .bs-back, .lf-pop:not(.hidden)').forEach(e => e.classList.contains('lf-pop') ? e.classList.add('hidden') : e.remove()));
 
@@ -415,5 +416,6 @@ await step('password', async () => {
 await browser.close();
 site.close();
 backend.kill();
+if (process.env.LV_KEEP_VAULT) fs.cpSync(path.join(work, 'vault'), process.env.LV_KEEP_VAULT, { recursive: true }); // (a copy of the demo vault, for tools/perf)
 fs.rmSync(work, { recursive: true, force: true });
 console.log('done: docs/screenshots');

@@ -131,7 +131,7 @@
           <div class="ch-net"></div>
           <button class="ch-new" type="button"><b>＋</b> New chat</button>
         </div>
-        <div class="ch-conv"><div class="ch-pick"><span class="ch-pick-art"></span><b>Your chats</b><span>Pick one, or start a new one.</span></div></div>
+        <div class="ch-conv"><div class="ch-pick"><img class="decor decor-empty ch-pick-girl" src="/decor/wink.webp" alt="" draggable="false"><b>Your chats</b><span>Pick one, or start a new one.</span></div></div>
       </div>`;
     const q = s => tab.querySelector(s);
     F = { app: q('.ch-app'), rings: q('.ch-rings'), chips: q('.ch-chips'), rows: q('.ch-rows'), net: q('.ch-net'), conv: q('.ch-conv'), search: q('.ch-search input') };
@@ -540,7 +540,7 @@
     if (S && F) drawList(); // (the draft shows in the list at once)
     if (F) {
       F.app.classList.remove('in-chat');
-      F.conv.innerHTML = '<div class="ch-pick"><span class="ch-pick-art"></span><b>Your chats</b><span>Pick one, or start a new one.</span></div>';
+      F.conv.innerHTML = '<div class="ch-pick"><img class="decor decor-empty ch-pick-girl" src="/decor/wink.webp" alt="" draggable="false"><b>Your chats</b><span>Pick one, or start a new one.</span></div>';
     }
     html.classList.remove('ch-chat-open');
     refresh();
