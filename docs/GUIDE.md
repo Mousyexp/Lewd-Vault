@@ -91,14 +91,20 @@ ones in the chosen category.
 Browse boorus, Reddit, and video and audio sites in tabs inside the app, and save with one click:
 the post's tags and source come along. **Sources** adds sites (most Danbooru-, Gelbooru-, Moebooru-,
 e621-, Philomena- and Shimmie-style sites work) and holds the keys some of them need. A filter list
-that can't be turned off keeps out content involving minors on every source.
+that can't be turned off keeps out content involving minors on every source. The first time the
+Browser opens, a small window asks, in four steps, for the site to start with for pictures, videos and
+comics, and the order pictures come in (Latest, Hot, Top or Random).
 
-## Slideshow, Videos and Audio
+## Slideshow, Videos, Comics and Audio
 
 - **Slideshow**: timed stages that climb through your NSFW levels (how long each lasts, how fast the
   slides go, what happens at the end), with motion effects, sound and true full screen.
 - **Videos**: long videos get their own section, with Continue watching, your own sites and
-  Watch later. The player has A–B loop, speed, frame stepping and keyboard shortcuts.
+  Watch later. The player has A–B loop, speed, frame stepping and keyboard shortcuts. Sites include
+  Eporner, Rule34Video, HentaiCity (full episodes), Hypnotube and Pornhub.
+- **Comics**: your books (collections in a comic category) with the page you were on, and E-Hentai
+  and MangaDex to browse. The reader shows one page at a time or one long column; **Save to the
+  vault** adds a whole book as one collection.
 - **Audio**: your own files and audio sites (JOI, hypno, ASMR, stories), with a queue.
 
 ## Privacy
@@ -106,7 +112,9 @@ that can't be turned off keeps out content involving minors on every source.
 - **Discreet names** (Settings → Storage): every file in one neutral folder, `Media`, named by number
   only. Categories, scores and dates stay inside the app.
 - **PIN lock**: covers the app on start, after you've been away, and on Ctrl+L. It is a screen, not
-  encryption.
+  encryption. It can look like a PIN pad, a lock screen with a big clock, or a calculator that really
+  calculates (the PIN, then =, opens it). A **decoy PIN** opens the app onto an empty Library, with
+  the Browser, Chat, Slideshow and Stats out of sight, until the real PIN is typed.
 - **The emergency key** (Ctrl+Shift+Space by default, works from any app): everything pauses and the
   app becomes a screensaver (a clock on soft colours), a cat video (or a video you pick), or
   disappears from the screen and taskbar. Press it again to come back.
@@ -257,8 +265,9 @@ real page and the real backend (an opt-in test, `screenshot_server`, serves the 
   | --- | --- |
   | `desktop.js`, `desktop.css` | tags, search, the sidebar, the welcome screen, the desktop look |
   | `library.js`, `extras.js` | the Library: layouts, menus, editor, duplicates, selection, PIN, maintenance |
-  | `discover.js`, `sites.js` | the Browser and its sources |
-  | `player.js`, `videos.js`, `audio.js`, `slideshow.js` | playing things |
+  | `disguise.js` | the PIN lock's clock and calculator looks, the decoy PIN |
+  | `discover.js`, `sites.js`, `browsersetup.js` | the Browser, its sources, its first-run setup |
+  | `player.js`, `videos.js`, `comics.js`, `audio.js`, `slideshow.js` | playing and reading things |
   | `profile.js`, `lust.js`, `coach.js`, `share.js` | You, levels, the coach, share packs |
   | `privacy.js`, `drivesync.js`, `look.js` | discreet names, the emergency key, Drive sync, themes |
   | `chat.js`, `fun.js` | Chat's screens; the fun features |
