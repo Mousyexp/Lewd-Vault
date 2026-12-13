@@ -3532,3 +3532,26 @@ html.cm-reading { overflow: hidden; }
 .dg-key.op { background: #ff9f0a; }
 /* the decoy PIN: an empty Library, the rest out of sight */
 html.lv-decoy .em-browser, html.lv-decoy nav :is([data-tab="discover"], [data-tab="chat"], [data-tab="slideshow"], [data-tab="stats"], [data-tab="videos"], [data-tab="comics"], [data-tab="audio"]) { display: none !important; }
+
+/* ---------- the Browser's first-run setup (browsersetup.js): a small window of pills, in steps ---------- */
+.bs-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .2s; }
+.bs-back.in { opacity: 1; }
+.bs-card { display: grid; gap: 16px; width: min(520px, calc(100vw - 40px)); padding: 20px; border-radius: 18px; background: var(--panel); border: 2px solid var(--line);
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .85); animation: br-pop .16s ease-out; }
+.bs-head { display: flex; align-items: center; gap: 14px; }
+.bs-num { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border-radius: 14px; color: #fff; font-size: 28px; font-weight: 800;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, #3a1a4a), color-mix(in srgb, var(--accent) 40%, #1a1022)); }
+.bs-titles { display: grid; gap: 2px; }
+.bs-titles b { font-size: 20px; font-weight: 800; }
+.bs-titles span { color: var(--dim); font-size: 13px; }
+.bs-pills { display: flex; flex-wrap: wrap; gap: 8px; max-height: 260px; overflow: auto; }
+.bs-pill { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--line); background: var(--bg);
+  color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: border-color .12s, background .12s, transform .12s; }
+.bs-pill:hover { border-color: var(--accent); transform: translateY(-1px); }
+.bs-pill.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.bs-pill img { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; }
+.bs-acts { display: flex; align-items: center; gap: 8px; }
+.bs-dots { display: flex; gap: 6px; margin-right: auto; }
+.bs-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: width .15s, background .15s; }
+.bs-dots i.on { width: 22px; border-radius: 4px; background: var(--accent); }
+.bs-dots i.done { background: color-mix(in srgb, var(--accent) 55%, var(--line)); }

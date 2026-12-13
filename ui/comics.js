@@ -332,5 +332,6 @@
     toast(`${files.length} pages ready: give them their details once (all at once), and they're saved as one book`, 'ok');
   };
 
-  window.vaultComics = { SOURCES, isComic: i => COMIC.test(`${i.category} ${i.collection} ${i.tags}`) };
+  const setSource = id => { if (!SOURCES[id]) return; source = id; page = 0; try { localStorage.setItem('imageVault.comicSource', id); } catch (e) {} if (!tab.classList.contains('hidden')) draw(); };
+  window.vaultComics = { SOURCES, isComic: i => COMIC.test(`${i.category} ${i.collection} ${i.tags}`), source: () => source, setSource };
 })();

@@ -382,6 +382,8 @@
     reddit: [['hot', 'Hot'], ['new', 'New'], ['rising', 'Rising'], ['top', 'Top', ['day', 'week', 'month', 'year', 'all']]],
     bing: []
   };
+  // the order chosen in the Browser's first-run setup, in each kind of site's own words
+  const VIEW_LIKE = { latest: ['latest', 'new', ''], hot: ['hot', 'trending', 'popular'], top: ['top'], random: ['random'] };
   const SPAN_LABEL = { day: 'Today', week: 'This week', month: 'This month', year: 'This year', all: 'All time' };
   // Categories: groups of chips, [label, the search it adds]. A group's `key` keeps one choice of its own
   // (so a theme and a resolution can be on together); chips in one group replace each other.
@@ -820,6 +822,7 @@
       function close() { menu.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', key, true); }
       addEventListener('pointerdown', away, true); addEventListener('keydown', key, true);
     }
+    window.vaultBrowserMenu = browserMenu; // (browsersetup.js opens it once the setup is done)
     // a click on the tile opens the menu (the page itself opens only through it, or on start-up)
     navBtn.addEventListener('click', e => {
       if (direct || !e.isTrusted) return;
@@ -907,7 +910,8 @@
     let levels = (kept.levels || []).filter(q => all.some(l => l.q === q));
     if (!levels.length) levels = src.kind === 'bing' ? ['off'] : all.filter(l => !l.r || cfg.ratings.includes(l.r)).map(l => l.q);
     if (!levels.length) levels = all.map(l => l.q);
-    const view = views.some(v => v.id === kept.view) ? kept.view : views.length ? views[0].id : '';
+    const liked = (VIEW_LIKE[cfg.defaultView] || []).find(id => views.some(v => v.id === id));
+    const view = views.some(v => v.id === kept.view) ? kept.view : liked !== undefined ? liked : views.length ? views[0].id : '';
     const v = views.find(x => x.id === view);
     const span = !v || !v.spans ? '' : v.spans.includes(kept.span) ? kept.span : v.spans.includes('week') ? 'week' : v.spans[0];
     return { levels, view, span, picks: {}, sub: src.kind === 'reddit' ? (cfg.redditLast !== undefined ? cfg.redditLast : src.sub || 'nsfw') : undefined };
@@ -2373,6 +2377,23 @@
     findSource, NEVER, NEVER_TEXT, proxy, ask, imported, spinTick, rgApi, downloadBlob,
     config: async () => { if (!cfg) await loadConfig(); return cfg; },
     saveConfig: () => saveConfig(),
+    // the Browser's first-run setup: its picks, kept with the sources; the order goes to every source
+    sourceList: async () => { if (!cfg) await loadConfig(); return enabled().filter(ready).map(s => ({ id: s.id, name: s.name, icon: s.icon })); },
+    setupDone: async () => { if (!cfg) await loadConfig(); return !!cfg.browserSetup; },
+    applySetup: async ({ source, view }) => {
+      if (!cfg) await loadConfig();
+      if (sourceById(source)) cfg.active = source;
+      if (VIEW_LIKE[view]) {
+        cfg.defaultView = view;
+        for (const s of cfg.sources) {
+          const id = VIEW_LIKE[view].find(x => viewsOf(s).some(v => v.id === x));
+          if (id !== undefined) cfg.lens[s.id] = { ...(cfg.lens[s.id] || {}), view: id };
+        }
+      }
+      cfg.browserSetup = true;
+      await saveConfig();
+      if (started && sourceById(cfg.active)) go({ source: cfg.active, query: '' }, false);
+    },
     redditReady: async () => true, // (the public feeds need nothing)
     redditFeed: async (sub, words, opts) => {
       // Reddit posts as {title, author, page, sub, html (the post's text, as HTML), url}, from the public

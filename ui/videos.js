@@ -751,5 +751,7 @@
     const r = await SITES[site].resolve({ url, tags: [] });
     return { file: r.file, name: `${site}-${(url.match(/(\d{5,}|video-([\w-]+))/) || [])[0] || Date.now()}.mp4`.replace(/[^\w.-]+/g, '-') };
   }
-  window.vaultVideos = { openTheater, draw, resolveUrl };
+  const sites = () => Object.entries(SITES).map(([id, s]) => ({ id, name: s.name, icon: s.icon }));
+  const setSite = id => { if (!SITES[id]) return; site = id; try { localStorage.setItem('imageVault.videoSite', id); } catch (e) {} if (!tab.classList.contains('hidden')) draw(); };
+  window.vaultVideos = { openTheater, draw, resolveUrl, sites, site: () => site, setSite };
 })();
