@@ -1,0 +1,21 @@
+{
+  "mainBinaryName": "Lewd Vault",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Mousyexp",
+    "shortDescription": "Lewd Vault",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "startMenuFolder": "Lewd Vault",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      }
+    }
+  }
+}

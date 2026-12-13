@@ -12,7 +12,7 @@
     "build": "node sync-ui.mjs && tauri build --no-bundle",
     "icon": "node tools/make-icon.mjs",
     "dist": "npm run build && node tools/dist.mjs",
-    "installer": "node sync-ui.mjs && tauri build --config src-tauri/tauri.msi.json",
+    "installer": "node sync-ui.mjs && tauri build --config src-tauri/tauri.installer.json",
     "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/shortcut.ps1",
     "decor": "node tools/make-decor.mjs"
   },

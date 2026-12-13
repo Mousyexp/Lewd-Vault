@@ -1,6 +1,7 @@
 # Checks every push, and for every version tag (v1.0.0, v1.1.0 …) builds the Windows app and publishes
 # a GitHub Release named "Lewd Vault <version>" with two downloads:
-#   Lewd Vault.msi            the installer (Program Files, Start menu, uninstall from Settings)
+#   Lewd Vault Setup.exe      the installer (for this Windows user, no admin: Start menu, a desktop
+#                             shortcut if wanted, uninstall from Settings)
 #   Lewd Vault Portable.zip   the app in a folder, to run from anywhere (a USB stick works too)
 # (GitHub writes spaces in file names as dots.) The app's own "Check for updates" reads that release.
 #
@@ -19,6 +20,10 @@ on:
     inputs:
       tag:
         description: 'Release tag to build (e.g. v1.1.0); empty = only the checks'
+        required: false
+        default: ''
+      ref:
+        description: 'Code to build, if not the tag''s (e.g. main)'
         required: false
         default: ''
 
@@ -54,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || inputs.tag || github.ref }}
       - uses: actions/setup-node@v5
         with:
           node-version: 20
@@ -74,8 +79,8 @@ jobs:
         id: pack
         shell: pwsh
         run: |
-          $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1
-          Copy-Item $msi.FullName 'Lewd Vault.msi'
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName 'Lewd Vault Setup.exe'
           New-Item -ItemType Directory 'Lewd Vault Portable' | Out-Null
           Copy-Item 'src-tauri/target/release/Lewd Vault.exe' 'Lewd Vault Portable/Lewd Vault.exe'
           Compress-Archive -Path 'Lewd Vault Portable' -DestinationPath 'Lewd Vault Portable.zip'
@@ -88,16 +93,7 @@ jobs:
           tag_name: ${{ env.TAG }}
           name: ${{ steps.pack.outputs.name }}
           files: |
-            Lewd Vault.msi
+            Lewd Vault Setup.exe
             Lewd Vault Portable.zip
           # (the same short notes as every release)
           body_path: .github/release-notes.md
-      # the 1.0 release replaces the earlier test release (one time only)
-      - name: Remove the earlier releases and tags
-        if: github.ref_name == 'v1.0.0'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release delete v0.2.0 --yes --cleanup-tag --repo ${{ github.repository }}
-          if ($LASTEXITCODE -ne 0) { Write-Host 'v0.2.0 was already gone'; $global:LASTEXITCODE = 0 }

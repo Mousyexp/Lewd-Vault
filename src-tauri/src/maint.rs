@@ -163,13 +163,17 @@ pub fn health_fix(vault: &Vault, what: &str) -> Res<Value> {
 // ---------- updates ----------
 const RELEASES: &str = "https://api.github.com/repos/Mousyexp/Lewd-Vault/releases/latest";
 // the release's files (GitHub writes spaces in file names as dots): the portable app as a zip, and the
-// installer. A portable copy updates from the zip (its exe swapped in); an installed one (it can't write
-// next to itself) runs the new installer.
+// installer (Lewd.Vault.Setup.exe; the releases before it had an .msi). A portable copy updates from the
+// zip (its exe swapped in); an installed one runs the new installer.
 fn pick_asset(rel: &Value, installed: bool) -> String {
     let assets = rel["assets"].as_array().cloned().unwrap_or_default();
-    let want = |name: &str| if installed { name.ends_with(".msi") } else { name.contains("Portable") && name.ends_with(".zip") };
-    assets.iter().find(|a| a["name"].as_str().map(want).unwrap_or(false))
-        .and_then(|a| a["browser_download_url"].as_str()).unwrap_or("").to_string()
+    let find = |want: &dyn Fn(&str) -> bool| assets.iter().find(|a| a["name"].as_str().map(want).unwrap_or(false))
+        .and_then(|a| a["browser_download_url"].as_str()).map(str::to_string);
+    if installed {
+        find(&|n: &str| n.ends_with("Setup.exe")).or_else(|| find(&|n: &str| n.ends_with(".msi"))).unwrap_or_default()
+    } else {
+        find(&|n: &str| n.contains("Portable") && n.ends_with(".zip")).unwrap_or_default()
+    }
 }
 
 fn version_parts(v: &str) -> Vec<u64> {
@@ -205,6 +209,9 @@ fn new_exe() -> PathBuf {
 fn new_msi() -> PathBuf {
     std::env::temp_dir().join("Lewd Vault update.msi")
 }
+fn new_setup() -> PathBuf {
+    std::env::temp_dir().join("Lewd Vault update setup.exe")
+}
 
 /// The app out of the portable zip: its one .exe.
 pub(crate) fn exe_from_zip(zip_path: &Path, to: &Path) -> Res<()> {
@@ -233,7 +240,8 @@ pub fn update_download(url: &str) -> Res<Value> {
             let total = r.header("content-length").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
             update_state().lock().unwrap()["total"] = json!(total);
             let is_msi = url.ends_with(".msi");
-            let part = if is_msi { new_msi().with_extension("part") } else { new_exe().with_extension("part") };
+            let is_setup = url.ends_with("Setup.exe");
+            let part = if is_msi { new_msi().with_extension("part") } else if is_setup { new_setup().with_extension("part") } else { new_exe().with_extension("part") };
             let mut out = fs::File::create(&part).map_err(err)?;
             let mut reader = r.into_reader();
             let mut buf = vec![0u8; 256 * 1024];
@@ -262,6 +270,16 @@ pub fn update_download(url: &str) -> Res<Value> {
                 }
                 let _ = fs::remove_file(new_msi());
                 fs::rename(&part, new_msi()).map_err(err)?;
+            } else if is_setup {
+                // the installer is a Windows program: it starts with "MZ"
+                let mut head = [0u8; 2];
+                std::io::Read::read_exact(&mut fs::File::open(&part).map_err(err)?, &mut head).map_err(err)?;
+                if &head != b"MZ" {
+                    let _ = fs::remove_file(&part);
+                    return Err("The download wasn't the installer.".into());
+                }
+                let _ = fs::remove_file(new_setup());
+                fs::rename(&part, new_setup()).map_err(err)?;
             } else {
                 // the zip's app; a Windows program starts with "MZ"
                 let exe = new_exe();
@@ -298,7 +316,10 @@ pub fn install_update(app: tauri::AppHandle) -> Res<()> {
     let exe = std::env::current_exe().map_err(err)?;
     let pid = std::process::id();
     let wait = format!(":wait\r\ntasklist /FI \"PID eq {pid}\" | find \"{pid}\" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n");
-    let body = if new_msi().exists() {
+    let body = if new_setup().exists() {
+        // installed by Setup.exe: the new one runs quietly over it (no questions), then the app starts again
+        format!("start \"\" /wait \"{}\" /S\r\ndel \"{}\"\r\nstart \"\" \"{}\"\r\n", new_setup().display(), new_setup().display(), exe.display())
+    } else if new_msi().exists() {
         // installed: the new installer runs (it asks Windows for permission), then the app starts again
         format!("start \"\" /wait msiexec /i \"{}\" /passive /norestart\r\ndel \"{}\"\r\nstart \"\" \"{}\"\r\n", new_msi().display(), new_msi().display(), exe.display())
     } else if new_exe().exists() {

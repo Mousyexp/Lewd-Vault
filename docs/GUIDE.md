@@ -248,7 +248,7 @@ You need Node.js, Rust and the [Tauri prerequisites](https://tauri.app/start/pre
 npm install
 npm run dev          # run it with live reload
 npm run dist         # build, into dist/Image Vault/Lewd Vault.exe
-npm run installer    # build the .msi
+npm run installer    # build the installer (Lewd Vault Setup.exe)
 npm test             # checks the page builds and hangs together
 cd src-tauri && cargo test    # the backend's tests
 ```
@@ -257,6 +257,13 @@ A release is a version tag: bump the version in `package.json`, `src-tauri/Cargo
 `src-tauri/tauri.conf.json`, then push a tag such as `v1.2.0` (or create the release on GitHub and
 run **Actions → Build → Run workflow** with the tag). The workflow builds the installer and the
 portable zip and attaches them.
+
+The installer (`src-tauri/tauri.installer.json`, NSIS) installs for the current Windows user, with no admin
+prompt, into `%LOCALAPPDATA%\Lewd Vault`, with a Start menu entry, an optional desktop shortcut and an
+uninstaller in Settings → Apps. Its pictures are `src-tauri/installer/header.bmp` (150 × 57) and
+`sidebar.bmp` (164 × 314). An installed copy is told apart from the portable one by the `uninstall.exe`
+beside it, so its vault and settings stay in Documents and AppData, never in the folder an uninstall
+removes. Settings → Updates runs the new `Setup.exe` quietly over it.
 
 `node tools/screenshots.mjs <folder with the demo pictures> [video]` retakes the README's screenshots from the
 real page and the real backend (an opt-in test, `screenshot_server`, serves the backend locally).

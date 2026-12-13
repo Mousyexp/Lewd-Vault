@@ -138,8 +138,10 @@ pub(crate) fn phone_support() -> PathBuf {
     return phone_home().join("app_support");
 }
 
-/// Can this app write next to itself? Not when installed (Program Files): then the vault and the
-/// setting live in the user's own folders instead.
+/// Can this app write next to itself? Not when installed: then the vault and the setting live in the
+/// user's own folders instead. The installer puts the app in the user's own (writable) AppData, so an
+/// installed copy is also told by the installer's uninstall.exe beside it (the portable zip has none):
+/// the vault must never go into the folder an uninstall removes.
 pub(crate) fn exe_dir_writable() -> bool {
     // iOS: never (there is no writable folder next to the app)
     #[cfg(mobile)]
@@ -148,11 +150,19 @@ pub(crate) fn exe_dir_writable() -> bool {
     }
     #[cfg(not(mobile))]
     {
+        if installed_by_setup() {
+            return false;
+        }
         let probe = exe_dir().join(format!(".lewd-vault-probe-{}", std::process::id()));
         let ok = fs::write(&probe, b"").is_ok();
         let _ = fs::remove_file(&probe);
         ok
     }
+}
+/// Installed by Lewd Vault Setup.exe (its uninstaller is beside the app).
+#[cfg_attr(mobile, allow(dead_code))]
+pub(crate) fn installed_by_setup() -> bool {
+    exe_dir().join("uninstall.exe").is_file()
 }
 /// Where "This PC" keeps the vault: next to the app (portable), else Documents\Image Vault data.
 fn local_home() -> PathBuf {

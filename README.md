@@ -122,7 +122,7 @@
 
 <h2><img src="docs/anim/h-install.png" alt="📦 Install" height="44"></h2>
 
-1. Download `Lewd.Vault.msi` (installer) or `Lewd.Vault.Portable.zip` from [Releases](https://github.com/Mousyexp/Lewd-Vault/releases/latest).
+1. Download `Lewd.Vault.Setup.exe` (installer, no admin needed) or `Lewd.Vault.Portable.zip` from [Releases](https://github.com/Mousyexp/Lewd-Vault/releases/latest).
 2. On "Windows protected your PC", choose **More info → Run anyway** (the app is not code-signed).
 3. Choose where the vault lives on first start.
 
