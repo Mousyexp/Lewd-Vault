@@ -60,6 +60,11 @@ Drop files on **Add** (or paste links, one per line). Each one gets a category, 
 (1–10), a rating (1–3 stars), and as many tags as you like. Pictures are stored as WebP; videos keep
 their codec when it plays everywhere, and get a short preview clip.
 
+**PS Vita** (beside the drop area): on the Vita, open Settings → Wi-Fi Transfer and type the address
+and pair code it shows. The card lists what the Vita has that this vault hasn't, and the other way
+round, and copies either way with each item's category, levels, tags and collection. An item that is
+on both (added at the same time, under the same name) is never copied twice (`src-tauri/src/vita.rs`).
+
 Tags are booru-style: `blue_hair`, and typed ones with a prefix, `artist:`, `character:`,
 `series:`, `meta:` (or `a:`, `c:`, `s:`, `m:`). The app suggests tags you used before and the popular
 ones in the chosen category.
@@ -268,6 +273,7 @@ real page and the real backend (an opt-in test, `screenshot_server`, serves the 
   | --- | --- |
   | `lib.rs` | the calls, the file server, the window, the emergency key |
   | `vaultsync.rs` | folding another device's changes in: deletions, edits, numbers given twice |
+  | `vita.rs` | sending and receiving with a PS Vita on the local network (Add → PS Vita) |
   | `storage.rs` | where the vault lives |
   | `crypt.rs` | Untraceable: encryption and the password |
   | `gdrive.rs` | Google Drive in your browser |

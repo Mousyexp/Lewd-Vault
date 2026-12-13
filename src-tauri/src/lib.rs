@@ -47,6 +47,7 @@ mod phone;
 mod recycle;
 mod storage;
 mod vaultsync;
+mod vita;
 mod web;
 
 const INDEX_NAME: &str = "index.csv";
@@ -1378,6 +1379,9 @@ fn api_call(vault: &Arc<Vault>, name: String, args: Vec<Value>) -> Res<Value> {
         // the audio list, your profile... They travel with the library, like settings.json.
         // how much space the vault takes on disk (everything in its folder: items, previews, thumbnails)
         "mergeConflicts" => vault.merge_conflicts(),
+        "vitaList" => vault.vita_list(&str_of(&a(0)), &str_of(&a(1))),
+        "vitaGet" => vault.vita_get(&str_of(&a(0)), &str_of(&a(1)), &a(2)),
+        "vitaSend" => vault.vita_send(&str_of(&a(0)), &str_of(&a(1)), &str_of(&a(2))),
         "fastLane" => Ok(fastlane::info()),
         "compactPacks" => vault.compact_packs(),
         "vaultSize" => {
