@@ -81,7 +81,7 @@
   const q = s => tab.querySelector(s);
   const body = q('.vd-body');
   let mode = 'yours', site = 'eporner';
-  try { site = localStorage.getItem('imageVault.videoSite') || 'eporner'; } catch (e) {}
+  try { site = localStorage.getItem('imageVault.videoSite') || 'hentaicity'; } catch (e) {}
   // (RedGifs' short clips moved to Discover)
 
   navBtn.onclick = async () => {
@@ -381,6 +381,15 @@
     vcfg.videos = vcfg.videos || { order: [], hidden: [], look: {} };
     for (const id of Object.keys(SITES)) if (SITES[id].custom) delete SITES[id];
     for (const r of (vcfg.sites || []).filter(x => x.section === 'videos')) SITES[r.id] = recipeSite(r);
+    // anime and cartoon sites first, once for everyone (and opened first, unless a site was picked in
+    // the Browser's first-run setup)
+    if (!vcfg.videos.animeFirst) {
+      vcfg.videos.animeFirst = true;
+      const first = ['hentaicity', 'rule34video'];
+      vcfg.videos.order = [...first, ...vcfg.videos.order.filter(id => !first.includes(id))];
+      if (!vcfg.browserSetup) { site = 'hentaicity'; try { localStorage.setItem('imageVault.videoSite', site); } catch (e) {} }
+      window.vaultDiscover.saveConfig();
+    }
     if (!SITES[site]) site = BUILT_IN[0];
   }
   const lookOf = id => (vcfg && vcfg.videos.look[id]) || {};

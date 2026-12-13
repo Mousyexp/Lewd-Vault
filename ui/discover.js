@@ -757,6 +757,15 @@
       if (!cfg.sources.some(s => s.id === 'redgifs')) cfg.sources.push({ ...CATALOG.find(x => x.id === 'redgifs'), user: '', key: '', enabled: true });
       saveConfig();
     }
+    // anime and cartoon sources first, once for everyone (and the one opened first, unless one was
+    // picked in the Browser's first-run setup)
+    if (!cfg.animeFirst) {
+      cfg.animeFirst = true;
+      const rank = s => ({ anime: 0, hentai: 1, art: 2 })[s.cat] ?? 3;
+      cfg.sources = cfg.sources.map((s, k) => [s, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => s);
+      if (!cfg.browserSetup) { const a = cfg.sources.find(s => s.enabled && s.cat === 'anime' && (!s.needsKey || (s.user && s.key))); if (a) cfg.active = a.id; }
+      saveConfig();
+    }
     if (!cfg.redditTab) {
       cfg.redditTab = true; // (once: remove it in Sources if you don't want it)
       if (!cfg.sources.some(s => s.kind === 'reddit')) cfg.sources.push({ ...CATALOG.find(x => x.id === 'reddit'), user: '', key: '', enabled: true });
