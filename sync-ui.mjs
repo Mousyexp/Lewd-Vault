@@ -296,6 +296,7 @@ patch(`</body>`, `<script src="/desktop.js"></script>
 <script src="/library.js"></script>
 <script src="/player.js"></script>
 <script src="/videos.js"></script>
+<script src="/comics.js"></script>
 <script src="/audio.js"></script>
 <script src="/slideshow.js"></script>
 <script src="/profile.js"></script>
@@ -339,6 +340,7 @@ copy(new URL('ui/look.js', here), new URL('look.js', out));
 copy(new URL('ui/library.js', here), new URL('library.js', out));
 copy(new URL('ui/player.js', here), new URL('player.js', out));
 copy(new URL('ui/videos.js', here), new URL('videos.js', out));
+copy(new URL('ui/comics.js', here), new URL('comics.js', out));
 copy(new URL('ui/audio.js', here), new URL('audio.js', out));
 copy(new URL('ui/slideshow.js', here), new URL('slideshow.js', out));
 copy(new URL('ui/profile.js', here), new URL('profile.js', out));

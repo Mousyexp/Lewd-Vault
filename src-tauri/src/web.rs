@@ -53,14 +53,32 @@ pub struct Web {
 // networks, and a connection would wait on it until Windows gives up
 fn agent() -> ureq::Agent {
     use std::net::ToSocketAddrs;
-    ureq::AgentBuilder::new()
+    let b = ureq::AgentBuilder::new()
         .resolver(|addr: &str| {
             let mut v: Vec<std::net::SocketAddr> = addr.to_socket_addrs()?.collect();
             v.sort_by_key(|a| !a.is_ipv4());
             Ok(v)
         })
-        .timeout_connect(Duration::from_secs(10))
-        .build()
+        .timeout_connect(Duration::from_secs(10));
+    #[cfg(test)]
+    let b = test_ca(b);
+    b.build()
+}
+// Tests only (the screenshot server): an extra certificate authority when LV_TEST_CA names one (a
+// network that inspects TLS, as in a sandbox); the app never does.
+#[cfg(test)]
+fn test_ca(b: ureq::AgentBuilder) -> ureq::AgentBuilder {
+    use rustls_pki_types::pem::PemObject;
+    let Ok(path) = std::env::var("LV_TEST_CA") else { return b };
+    let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    for c in rustls_pki_types::CertificateDer::pem_file_iter(&path).into_iter().flatten().flatten() {
+        let _ = roots.add(c);
+    }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    match rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions() {
+        Ok(c) => b.tls_config(std::sync::Arc::new(c.with_root_certificates(roots).with_no_client_auth())),
+        Err(_) => b,
+    }
 }
 
 // (%LOCALAPPDATA%\Image Vault; in Untraceable mode inside the app's hidden folder, see storage.rs, and

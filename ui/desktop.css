@@ -2424,7 +2424,7 @@ html.desktop #tab-discover .dc-src.locked::after { content: " \1F511"; position:
    Sidebar: Browser (Images, Videos, Audio) as one big tile under the Library; Videos' and Audio's
    own tiles are hidden (the Browser menu opens them)
    ===================================================================================== */
-html.desktop nav [data-tab="videos"], html.desktop nav [data-tab="audio"] { display: none !important; }
+html.desktop nav [data-tab="videos"], html.desktop nav [data-tab="comics"], html.desktop nav [data-tab="audio"] { display: none !important; }
 html.desktop nav [data-tab="library"] { order: -2; }
 html.desktop nav [data-tab="discover"] { order: -1; grid-column: span 2; }
 html.desktop nav [data-tab="discover"] .nt-title { font-size: 21px; }
@@ -2447,6 +2447,7 @@ html.desktop.side-compact nav [data-tab] { grid-column: auto; }
 .br-ico svg { width: 100%; height: 100%; }
 .br-images { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, #3a1a4a), color-mix(in srgb, var(--accent) 40%, #1a1022)); }
 .br-videos { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 60%, #4a1a2a), color-mix(in srgb, var(--accent) 28%, #1a1016)); }
+.br-comics { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, #3a1a38), color-mix(in srgb, var(--accent) 24%, #160e1c)); }
 .br-audio { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, #2a1a4a), color-mix(in srgb, var(--accent) 20%, #120e22)); }
 
 /* the Library's tiles: square corners in every layout */
@@ -2660,15 +2661,16 @@ html.pin-locked .bg-motion { display: none; }
 .perf-hud.hidden { display: none; }
 .perf-hud b { font-size: 16px; color: #fff; }
 
-/* the Browser menu: Images is the big square; Videos and Audio share the slot beside it, half each */
-.br-menu { grid-template-columns: 210px 160px; grid-template-rows: 100px 100px; }
+/* the Browser menu: Images is the big square; Videos and Comics side by side beside it, Audio below them */
+.br-menu { grid-template-columns: 210px 160px 160px; grid-template-rows: 100px 100px; }
+.br-tile.br-audio { grid-column: span 2; }
 .br-tile.br-images { grid-row: span 2; height: auto; }
 .br-tile.br-images b { font-size: 23px; }
 .br-tile.br-images .br-ico { width: 48px; height: 48px; }
-.br-tile:is(.br-videos, .br-audio) { height: 100px; padding: 10px 12px; gap: 2px; }
-.br-tile:is(.br-videos, .br-audio) .br-ico { width: 26px; height: 26px; }
-.br-tile:is(.br-videos, .br-audio) b { font-size: 16px; }
-.br-tile:is(.br-videos, .br-audio) span:not(.br-ico) { font-size: 11px; }
+.br-tile:is(.br-videos, .br-comics, .br-audio) { height: 100px; padding: 10px 12px; gap: 2px; }
+.br-tile:is(.br-videos, .br-comics, .br-audio) .br-ico { width: 26px; height: 26px; }
+.br-tile:is(.br-videos, .br-comics, .br-audio) b { font-size: 16px; }
+.br-tile:is(.br-videos, .br-comics, .br-audio) span:not(.br-ico) { font-size: 11px; }
 
 /* =====================================================================================
    Streamlining (streamline.js): big tiles for what you do every day, icons for the occasional
@@ -3478,3 +3480,30 @@ html.desktop[data-theme="noir"] .titlebar { background: color-mix(in srgb, #000 
 /* Cyber's tiles are bright (yellow, cyan): dark writing on them */
 html.desktop[data-theme="cyber"] nav button, html.desktop[data-theme="cyber"] nav button:hover, html.desktop[data-theme="cyber"] nav button.on { color: #0a0a10; }
 html.desktop[data-theme="cyber"] nav :is([data-tab="cleanup"], [data-tab="settings"]) { color: #f3f3ff; }
+
+/* ---------- Comics (ui/comics.js): covers in a grid, the reader over everything ---------- */
+.cm-body { padding: 4px 22px 40px; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 20px 16px; }
+.cm-card { display: grid; gap: 6px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cm-cover { position: relative; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 22px rgba(0, 0, 0, .25); transition: transform .18s, box-shadow .18s; }
+.cm-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cm-card:hover .cm-cover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0, 0, 0, .35); }
+.cm-progress { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
+.cm-title { font-weight: 700; font-size: 13.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cm-sub { font-size: 12px; color: var(--dim); }
+.cm-pager { display: flex; justify-content: center; gap: 10px; margin-top: 26px; }
+.cm-chapters { display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.cm-chapter { text-align: left; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+.cm-chapter:hover { border-color: var(--accent); }
+.cm-chapter.seen { color: var(--dim); }
+.cm-reader { position: fixed; inset: 0; z-index: 900; display: grid; grid-template-rows: auto 1fr; background: rgba(8, 4, 8, .97); }
+.cm-reader.hidden { display: none; }
+.cm-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, .08); color: #fff; }
+.cm-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cm-count { color: rgba(255, 255, 255, .6); font-variant-numeric: tabular-nums; font-size: 13px; }
+.cm-pages { overflow: auto; display: grid; place-items: center; cursor: pointer; }
+.cm-pages > img { max-width: 100%; max-height: calc(100vh - 64px); object-fit: contain; }
+.cm-pages.column { display: block; cursor: default; }
+.cm-pages.column > img { display: block; width: min(100%, 900px); max-height: none; min-height: 300px; margin: 0 auto; }
+.cm-pages > img.bad { min-height: 60px; }
+html.cm-reading { overflow: hidden; }
