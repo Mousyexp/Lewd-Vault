@@ -15,8 +15,8 @@ Windows app rewrites the index with its fixed columns, so a column only one app 
 | `_app/state.json` | both | `nextUid` (the next item number), `formatVersion` (2) |
 | `_app/settings.json` | both | The settings; the Vita reads `theme` |
 | `_app/kv/<name>.json` | both | Small documents; `storage.json` `discreet`, `resume.json` `{id: {t, at}}` |
-| `_app/deleted.csv` | Windows (the Vita: next update) | `id,uid,deleted_at`: items deleted, kept 365 days |
-| `_app/edits.csv` | Windows (the Vita: next update) | `id,column,value,at`: the latest change to each detail of each item |
+| `_app/deleted.csv` | both | `id,uid,deleted_at`: items deleted, kept 365 days |
+| `_app/edits.csv` | both | `id,column,value,at`: the latest change to each detail of each item |
 | `_app/key.check` | both | Untraceable: the password check |
 | `_app/thumbs/`, `clips/`, `streams/`, `audio/` | both (Vita: `thumbs/`) | Thumbnails (`thumbs-<base64url name>`, or `<pack id>:<offset>:<length>`), preview clips, seek tables, audio |
 | `_app/backups/` | both | Daily copies of the lists and the settings; `conflicts/` holds folded conflict copies. Never synced |
