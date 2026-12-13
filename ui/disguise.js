@@ -86,11 +86,12 @@
 
   // each time it locks, the chosen look covers the PIN pad
   // (the lock at start can come before this file runs, or before the saved look is read: both redraw)
-  let wasLocked = false;
+  // (and a lock straight after an unlock, too quick for a change of class to be seen, still shows the look)
+  let wasLocked = false, shownLook = '';
   const apply = force => {
     const now = html.classList.contains('pin-locked');
-    if (now === wasLocked && !force) return;
-    wasLocked = now;
+    if (now === wasLocked && !force && (!now || shownLook === S('pinLook'))) return;
+    wasLocked = now; shownLook = now ? S('pinLook') : '';
     clearInterval(ticker);
     clock.classList.add('hidden'); calc.classList.add('hidden');
     lockScreen.classList.remove('dg-on');
@@ -100,6 +101,8 @@
     else if (look === 'calc') { expr = ''; shown = '0'; draw(); calc.classList.remove('hidden'); lockScreen.classList.add('dg-on'); }
   };
   new MutationObserver(() => apply(false)).observe(html, { attributes: true, attributeFilter: ['class'] });
+  const lockNow = window.vaultPin.lock;
+  window.vaultPin.lock = () => { lockNow(); apply(true); };
   apply(false);
   clock.tabIndex = 0;
 
