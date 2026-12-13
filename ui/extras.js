@@ -1,7 +1,7 @@
 // Lewd Vault desktop: the idea-board batch (November 2026). Each part stands on its own:
 //   1. Library toolbar in one row: Sort, a Filters button (Type, NSFW, Rating, Layout), active filters as chips
 //   2. Top bar: streak, coach, stopwatch and profile as one cluster
-//   3. Settings you can search, with an index of its sections; a live preview of the themes
+//   3. Settings you can search, with an index of its sections
 //   4. Friendly empty Library screen
 //   5. Full view: a filmstrip of the neighbours; ? shows every keyboard shortcut
 //   6. Library: select many (Ctrl/Shift+click) and change them all at once
@@ -82,7 +82,7 @@
   }
 
   // =====================================================================================
-  // 3. Settings: search, an index of the sections, and a live preview of the themes
+  // 3. Settings: search, and an index of the sections
   // =====================================================================================
   const settingsTab = $('tab-settings');
   const search = make('div', 'st-search');
@@ -110,7 +110,38 @@
   try { opened = new Set(JSON.parse(localStorage.getItem(ACC_KEY))); } catch (e) {}
   if (!opened || !localStorage.getItem(ACC_KEY)) opened = new Set(['Theme']);
   const keepOpened = () => { try { localStorage.setItem(ACC_KEY, JSON.stringify([...opened])); } catch (e) {} };
-  const headName = h => h.textContent.trim();
+  const headName = h => (h.dataset.name || h.textContent).trim();
+  // each section's icon, from words in its heading (line icons, 24 x 24)
+  const ST_ICONS = [
+    [/theme/i, '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.3"/><circle cx="12" cy="7.5" r="1.3"/><circle cx="16" cy="10" r="1.3"/><path d="M12 21c-1.5 0-2-1-2-2s1-2 2-2h1.5a3.5 3.5 0 0 0 3.5-3.5"/>'],
+    [/look|decor/i, '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'],
+    [/loading|start/i, '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'],
+    [/level|lust|rank/i, '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>'],
+    [/show|view/i, '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'],
+    [/upload|add/i, '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'],
+    [/playback|slideshow|video/i, '<path d="M7 4.5v15l12-7.5z"/>'],
+    [/pace|minute|hour|session|time/i, '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>'],
+    [/library|tag/i, '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>'],
+    [/clean|trash|dupl/i, '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'],
+    [/pin|lock|disguise/i, '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'],
+    [/privacy|untrace|emergency/i, '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'],
+    [/backup|health/i, '<path d="M3 12h4l2-5 4 10 2-5h6"/>'],
+    [/update/i, '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>'],
+    [/drive|cloud|sync/i, '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 18z"/>'],
+    [/browser|discover|site|source/i, '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'],
+    [/vita|wi-?fi/i, '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/>'],
+    [/chat|share/i, '<path d="M4 5h16v11H9l-5 4z"/>'],
+    [/key|account|plan/i, '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>'],
+    [/storage|folder|vault/i, '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
+    [/audio|sound/i, '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>']
+  ];
+  const GEAR = '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>';
+  const stIcon = name => `<svg class="st-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(ST_ICONS.find(([re]) => re.test(name)) || [0, GEAR])[1]}</svg>`;
+  const iconize = h => {
+    if (h.querySelector(':scope > .st-ico')) return;
+    h.dataset.name = h.textContent.trim();
+    h.insertAdjacentHTML('afterbegin', stIcon(h.dataset.name));
+  };
   function applyFind() {
     const q = findInput.value.trim().toLowerCase();
     let head = null, headText = '', shownInSection = 0, open = true;
@@ -118,6 +149,7 @@
     const finish = () => { if (head) head.classList.toggle('st-hide', !!q && !shownInSection); };
     for (const n of blocks()) {
       if (n.tagName === 'H3') {
+        iconize(n);
         finish(); head = n; headText = n.textContent.toLowerCase(); shownInSection = 0; heads.push(n);
         open = opened.has(headName(n));
         n.classList.add('st-acc'); n.classList.toggle('st-closed', !open && !q);
@@ -136,32 +168,16 @@
     }
     finish();
     index.replaceChildren(...heads.filter(h => !h.classList.contains('st-hide')).map(h => {
-      const b = make('button', 'st-jump', h.textContent); b.type = 'button';
+      const b = make('button', 'st-jump'); b.type = 'button';
+      b.innerHTML = stIcon(headName(h)); b.append(headName(h));
       b.onclick = () => { opened.add(headName(h)); keepOpened(); applyFind(); h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       return b;
     }));
   }
   findInput.addEventListener('input', applyFind);
   findInput.addEventListener('keydown', e => { if (e.key === 'Escape') { findInput.value = ''; applyFind(); } });
-  function themePreview() {
-    const sw = document.querySelector('#settingsForm .swatches');
-    if (!sw || sw.nextElementSibling && sw.nextElementSibling.classList.contains('theme-preview')) return;
-    const pv = make('div', 'theme-preview');
-    pv.innerHTML = `<div class="tp-side"><b>Library</b><span>124 items</span></div>
-      <div class="tp-main"><div class="tp-row"><span class="tp-chip on">Newest</span><span class="tp-chip">Filters</span></div>
-      <div class="tp-cards"><span class="tp-card a"><i>★★★</i></span><span class="tp-card b"></span><span class="tp-card c"><i>▶ 0:20</i></span></div>
-      <div class="tp-row"><span class="tp-btn">Save</span><span class="tp-tag">blue hair</span><span class="tp-dim">How it looks</span></div></div>`;
-    const show = key => { pv.dataset.theme = key; };
-    show(S('theme'));
-    sw.after(pv);
-    for (const b of sw.querySelectorAll('.swatch')) {
-      b.addEventListener('mouseenter', () => show(b.dataset.theme));
-      b.addEventListener('focus', () => show(b.dataset.theme));
-      b.addEventListener('mouseleave', () => show(S('theme')));
-    }
-  }
-  wrapGlobal('renderSettings', () => { themePreview(); applyFind(); });
-  themePreview(); applyFind();
+  wrapGlobal('renderSettings', () => applyFind());
+  applyFind();
 
   // =====================================================================================
   // 4. A friendly empty Library
@@ -436,10 +452,18 @@
     const panel = make('div', 'dl-panel hidden');
     document.body.append(fab, panel);
     const active = () => list.filter(d => d.state === 'running');
+    // (moving parts: the button pops in, its badge bumps when the count changes, the panel springs open,
+    // new rows slide in, bars grow from where they were, a finished row flashes once)
+    const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+    let lastBadge = '';
     function draw() {
       const run = active().length, bad = list.filter(d => d.state === 'failed').length;
+      if (fab.classList.contains('hidden') && list.length) replay(fab, 'pop');
       fab.classList.toggle('hidden', !list.length);
+      const badge = run ? String(run) : bad ? '!' : '';
       fab.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${run ? `<b>${run}</b>` : bad ? '<b class="bad">!</b>' : ''}`;
+      if (badge && badge !== lastBadge) fab.querySelector('b').classList.add('bump');
+      lastBadge = badge;
       fab.classList.toggle('busy', !!run);
       if (panel.classList.contains('hidden')) return;
       const head = make('div', 'dl-head');
@@ -447,12 +471,15 @@
         button('', 'Clear finished', () => { for (let k = list.length - 1; k >= 0; k--) if (list[k].state !== 'running') list.splice(k, 1); draw(); }));
       const rows = list.slice().reverse().map(d => {
         const r = make('div', 'dl-row ' + d.state);
+        if (!d.seen) { d.seen = true; r.classList.add('in'); }
+        if (d.state !== 'running' && d.flashed !== d.state) { d.flashed = d.state; r.classList.add('flash'); }
         const im = make('img'); im.alt = ''; if (d.thumb) im.src = d.thumb;
         const mid = make('div', 'dl-mid');
         mid.append(make('b', '', d.title || 'Untitled'), make('span', 'dl-from', d.from + (d.text ? ' · ' + d.text : '')));
         const bar = make('div', 'dl-bar'); const fill = make('i');
-        if (d.state === 'running') { if (d.frac == null) bar.classList.add('busy'); else fill.style.width = Math.round(d.frac * 100) + '%'; }
-        else fill.style.width = '100%';
+        const to = d.state !== 'running' ? 100 : d.frac == null ? null : Math.round(d.frac * 100);
+        if (to == null) bar.classList.add('busy');
+        else { fill.style.width = (d.shown || 0) + '%'; requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = to + '%'; })); d.shown = to; }
         bar.append(fill); mid.append(bar);
         const acts = make('div', 'dl-acts');
         if (d.state === 'failed' && d.retry) acts.append(button('primary', 'Retry', () => { list.splice(list.indexOf(d), 1); draw(); d.retry(); }));
@@ -462,8 +489,13 @@
       });
       panel.replaceChildren(head, ...(rows.length ? rows : [make('p', 'dl-empty', 'Nothing being saved.')]));
     }
-    fab.onclick = () => { panel.classList.toggle('hidden'); draw(); };
-    addEventListener('pointerdown', e => { if (!panel.contains(e.target) && !fab.contains(e.target)) panel.classList.add('hidden'); }, true);
+    const closePanel = () => {
+      if (panel.classList.contains('hidden') || panel.classList.contains('out')) return;
+      panel.classList.add('out');
+      setTimeout(() => { panel.classList.add('hidden'); panel.classList.remove('out'); }, 170);
+    };
+    fab.onclick = () => { if (!panel.classList.contains('hidden')) return closePanel(); panel.classList.remove('hidden'); replay(panel, 'open'); draw(); };
+    addEventListener('pointerdown', e => { if (!panel.contains(e.target) && !fab.contains(e.target)) closePanel(); }, true);
     window.vaultDownloads = {
       add({ title, thumb, from, retry }) {
         const d = { title, thumb, from, retry, state: 'running', frac: null, text: 'Starting' };
@@ -758,4 +790,140 @@
       if (on) { frames = 0; t0 = performance.now(); requestAnimationFrame(count); timer = setInterval(draw, 1000); }
     });
   }
+
+  // =====================================================================================
+  // Click feedback: a ripple from where you clicked on buttons, tabs, chips and tiles, and a short
+  // bounce on the one you picked (Settings → Look → Animations off turns it off with the rest)
+  // =====================================================================================
+  {
+    const TAPPABLE = 'button, .btn, [role="button"], .card, .dc-tile, .vd-card, .cm-card, .ch-row, .ch-tile, .br-tile, nav [data-tab], label.chip, .swatch';
+    addEventListener('pointerdown', e => {
+      if (e.button !== 0 || html.classList.contains('motion-off')) return;
+      const el = e.target.closest(TAPPABLE);
+      if (!el || el.disabled || el.closest('.vp-ui, input, textarea, select')) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 18 || r.height < 14) return;
+      const host = el.matches('.card, .vd-card, .cm-card') ? (el.querySelector('.vd-pic, .cm-cover') || el) : el;
+      const hr = host.getBoundingClientRect();
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      const size = Math.max(hr.width, hr.height) * 2.2;
+      const ink = document.createElement('span');
+      ink.className = 'tap-ink';
+      ink.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - hr.left - size / 2}px;top:${e.clientY - hr.top - size / 2}px`;
+      const clip = document.createElement('span'); clip.className = 'tap-clip';
+      clip.append(ink); host.append(clip);
+      setTimeout(() => clip.remove(), 650);
+      el.classList.remove('tap-pop'); void el.offsetWidth; el.classList.add('tap-pop');
+      setTimeout(() => el.classList.remove('tap-pop'), 400);
+    }, { passive: true });
+  }
+
+  // =====================================================================================
+  // Pickers: the NSFW level (a heat dial: drag, click, scroll or ← →) and the stars (1 to 3),
+  // each answering with a little show. Used by Add and by Comics' save window.
+  // =====================================================================================
+  const LEVEL_WORDS = ['', 'Cute', 'Flirty', 'Sexy', 'Spicy', 'Lewd', 'Steamy', 'Explicit', 'Filthy', 'Depraved', 'Hardcore'];
+  function nsfwDial(value, onChange) {
+    const box = make('div', 'nd');
+    box.tabIndex = 0;
+    box.setAttribute('role', 'slider'); box.setAttribute('aria-valuemin', '1'); box.setAttribute('aria-valuemax', '10');
+    const track = make('div', 'nd-track'), fill = make('div', 'nd-fill'), knob = make('div', 'nd-knob'), num = make('b'), word = make('div', 'nd-word');
+    for (let n = 1; n <= 10; n++) { const t = make('i', 'nd-tick'); t.dataset.n = n; t.style.left = `${(n - 1) / 9 * 100}%`; track.append(t); }
+    knob.append(num);
+    track.append(fill, knob);
+    box.append(track, word);
+    let v = 0;
+    const paint = (n, quiet) => {
+      const was = v;
+      v = n;
+      box.style.setProperty('--p', n ? (n - 1) / 9 : 0);
+      box.style.setProperty('--heat', n ? n / 10 : 0);
+      box.classList.toggle('empty', !n);
+      num.textContent = n || '?';
+      word.textContent = n ? `${n} · ${LEVEL_WORDS[n]}` : 'Drag, click or scroll to set the level';
+      box.setAttribute('aria-valuenow', n || 0);
+      track.querySelectorAll('.nd-tick').forEach(t => t.classList.toggle('on', +t.dataset.n <= n));
+      if (!quiet && n !== was) {
+        knob.classList.remove('pop'); void knob.offsetWidth; knob.classList.add('pop');
+        if (n >= 9 && was < 9 && window.vaultUI && window.vaultUI.burst) window.vaultUI.burst(knob, 10);
+        onChange && onChange(n);
+      }
+    };
+    const at = x => { const r = track.getBoundingClientRect(); return Math.max(1, Math.min(10, Math.round((x - r.left) / r.width * 9) + 1)); };
+    track.addEventListener('pointerdown', e => {
+      e.preventDefault(); box.focus(); track.setPointerCapture(e.pointerId); box.classList.add('drag'); paint(at(e.clientX));
+      const move = ev => paint(at(ev.clientX));
+      const up = () => { box.classList.remove('drag'); track.removeEventListener('pointermove', move); track.removeEventListener('pointerup', up); track.removeEventListener('pointercancel', up); };
+      track.addEventListener('pointermove', move); track.addEventListener('pointerup', up); track.addEventListener('pointercancel', up);
+    });
+    box.addEventListener('wheel', e => { e.preventDefault(); paint(Math.max(1, Math.min(10, (v || 5) + (e.deltaY < 0 ? 1 : -1)))); }, { passive: false });
+    box.addEventListener('keydown', e => {
+      const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (d) { e.preventDefault(); e.stopPropagation(); paint(Math.max(1, Math.min(10, (v || 5) + (v ? d : 0)))); }
+      else if (/^[0-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); paint(e.key === '0' ? 10 : +e.key); }
+    });
+    paint(value || 0, true);
+    box.set = n => paint(n || 0, true);
+    box.get = () => v;
+    return box;
+  }
+  function starPicker(value, onChange) {
+    const box = make('div', 'sp3');
+    const WORDS = ['', 'Okay', 'Good', 'A favourite'];
+    const word = make('div', 'sp3-word');
+    const row = make('div', 'sp3-row');
+    let v = 0;
+    const paint = (n, quiet) => {
+      v = n;
+      row.querySelectorAll('button').forEach((b, k) => {
+        b.classList.toggle('on', k < n);
+        if (!quiet && k < n) { b.classList.remove('hop'); void b.offsetWidth; b.style.animationDelay = `${k * 70}ms`; b.classList.add('hop'); }
+      });
+      box.classList.toggle('max', n === 3);
+      word.textContent = n ? WORDS[n] : 'How good is it?';
+      if (!quiet) {
+        if (n === 3 && window.vaultUI && window.vaultUI.burst) setTimeout(() => window.vaultUI.burst(row.children[2], 14), 140);
+        onChange && onChange(n);
+      }
+    };
+    for (let k = 1; k <= 3; k++) {
+      const b = make('button', 'sp3-star', '★');
+      b.type = 'button';
+      b.title = WORDS[k];
+      b.onclick = () => paint(k);
+      row.append(b);
+    }
+    box.append(row, word);
+    paint(value || 0, true);
+    box.set = n => paint(n || 0, true);
+    box.get = () => v;
+    return box;
+  }
+  window.vaultPickers = { nsfwDial, starPicker, LEVEL_WORDS };
+
+  // Add: the dial instead of typing the level, and the stars with their show (the form's own fields
+  // stay, hidden, and are what it saves)
+  (() => {
+    const input = $('nsfw'), scale = $('nsfwScale'), stars = $('quality');
+    if (!input || !scale || !stars) return;
+    input.classList.add('nd-hidden'); input.tabIndex = -1;
+    scale.classList.add('nd-host');
+    const dial = nsfwDial(+input.value || 0, n => { input.value = n; input.dispatchEvent(new Event('input', { bubbles: true })); });
+    scale.replaceChildren(dial);
+    input.addEventListener('input', () => { if (+input.value !== dial.get()) dial.set(+input.value || 0); });
+    const lbl = document.querySelector('label[for="nsfw"]');
+    if (lbl) lbl.textContent = 'NSFW level';
+    // (the form is cleared for the next file by setting .value: the dial follows)
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(input, 'value', { get() { return desc.get.call(this); }, set(x) { desc.set.call(this, x); if (dial.get() !== (+x || 0)) dial.set(+x || 0); } });
+    // the old focus on the number goes to the dial
+    input.focus = () => dial.focus();
+    stars.classList.add('sp3-host');
+    stars.addEventListener('click', e => {
+      const b = e.target.closest('button[data-q]');
+      if (!b) return;
+      stars.querySelectorAll('button[data-q]').forEach(x => { if (+x.dataset.q <= +b.dataset.q) { x.classList.remove('hop'); void x.offsetWidth; x.style.animationDelay = `${(+x.dataset.q - 1) * 70}ms`; x.classList.add('hop'); } });
+      if (b.dataset.q === '3' && window.vaultUI && window.vaultUI.burst) setTimeout(() => window.vaultUI.burst(b, 14), 140);
+    });
+  })();
 })();

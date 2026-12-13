@@ -669,9 +669,7 @@ impl Chat {
     /// A message's file: m-<id>.<ext> (the extension gives its type to the file server; the first
     /// pictures had none: .bin)
     fn media_path(&self, mid: &str) -> PathBuf {
-        let clean: String = mid.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
-        let clean = clean.trim_matches('.');
-        if clean.contains('.') { self.dir.join(format!("m-{clean}")) } else { self.dir.join(format!("m-{clean}.bin")) }
+        media_in(&self.dir, mid)
     }
 
     // ---------- the subscriptions every relay is asked for ----------
@@ -1498,6 +1496,13 @@ fn expiry_of(p: &Value) -> i64 {
 }
 
 /// A file extension for a type (the file server serves by extension).
+/// Where a Chat file (a picture, a voice note, a file or a share pack) is kept: <chat dir>/m-<mid>.
+pub fn media_in(dir: &Path, mid: &str) -> PathBuf {
+    let clean: String = mid.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+    let clean = clean.trim_matches('.');
+    if clean.contains('.') { dir.join(format!("m-{clean}")) } else { dir.join(format!("m-{clean}.bin")) }
+}
+
 fn ext_for(mime: &str) -> &'static str {
     let m = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     match m.as_str() {
@@ -1513,6 +1518,7 @@ fn ext_for(mime: &str) -> &'static str {
         "audio/ogg" | "audio/opus" => "ogg",
         "audio/wav" | "audio/x-wav" => "wav",
         "audio/flac" => "flac",
+        "application/zip" => "zip",
         _ => "bin",
     }
 }

@@ -246,7 +246,7 @@
       detect.onclick = async () => {
         const r = recipe();
         if (!/^https?:\/\//.test(r.front || r.base)) return toast('Give the site\'s address first.', 'err');
-        out.replaceChildren(make('div', 'vd-loading', 'Looking at its front page…'));
+        out.replaceChildren(window.vaultUI.loader('Looking at its front page…'));
         try {
           await api('webAllow', r.base || r.front);
           const url = fill(r.front || r.base, { page: r.firstPage || 1, first: r.firstPage || 1 });
@@ -283,7 +283,7 @@
   // Try it: the front page (and a search), then the first item's page
   async function tryIt(r, out) {
     if (!/^https?:\/\//.test(r.base)) return out.replaceChildren(make('p', 'st-bad', 'Give the site\'s address first.'));
-    out.replaceChildren(make('div', 'vd-loading', `Reading ${r.base.replace(/^https?:\/\//, '')}…`));
+    out.replaceChildren(window.vaultUI.loader(`Reading ${r.base.replace(/^https?:\/\//, '')}…`));
     try {
       await api('webAllow', r.base);
       for (const t of [r.front, r.search, r.category]) if (t && /^https?:\/\//.test(t)) await api('webAllow', t);

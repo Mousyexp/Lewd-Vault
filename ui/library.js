@@ -461,6 +461,16 @@
   makeCard = function (item) {
     const card = makeCardLib.apply(this, arguments);
     if (item.width && item.height) card.style.setProperty('--ar', item.width / item.height);
+    // a comic's cover: how far it was read (Comics' bookmark), as a bar and "p. 12 / 40"
+    const read = window.vaultComics && window.vaultComics.libraryProgress(item);
+    if (read) {
+      const bar = make('span', 'lv-readbar' + (read.at >= read.of ? ' done' : ''));
+      const track = make('span', 'lv-track'), fill = make('i');
+      fill.style.width = `${Math.round(read.at / read.of * 100)}%`;
+      track.append(fill);
+      bar.append(track, make('b', '', read.at >= read.of ? 'Read' : `p. ${read.at} / ${read.of}`));
+      card.append(bar);
+    }
     const layout = S('libraryLayout');
     if (layout === 'big' || layout === 'list') {
       const info = make('span', 'lv-info');
@@ -959,7 +969,7 @@
 
   // =====================================================================================
   // The Tags panel on the right: drag its edge to make it wider or narrower, or fold it away
-  // (both remembered)
+  // (both remembered; folded away at first)
   // =====================================================================================
   {
     const layout = document.querySelector('#tab-library .lib-layout'), panel = layout && layout.querySelector('.tag-panel');
@@ -967,6 +977,7 @@
       const KEY = 'imageVault.tagPanel';
       let pref = {};
       try { pref = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      if (pref.folded === undefined) pref.folded = true; // (folded away until opened once)
       const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(pref)); } catch (e) {} };
       const grip = make('div', 'tp-grip'); grip.title = 'Drag: wider or narrower · double-click: back to normal';
       const fold = make('button', 'tp-fold'); fold.type = 'button';

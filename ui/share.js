@@ -71,7 +71,7 @@
     g.fillText(`from ${who.name}`, 640, 470);
     g.font = '600 22px Nunito, sans-serif';
     g.fillStyle = 'rgba(255,255,255,.75)';
-    g.fillText(`Level ${who.level} · ${who.title || ''}`, 640, 506);
+    if (who.level) g.fillText(`Level ${who.level} · ${who.title || ''}`, 640, 506);
     return c.toDataURL('image/png');
   }
 
@@ -134,10 +134,13 @@
     if (sel.options.length) redraw();
   }
 
-  async function openPack() {
-    let pack;
-    try { pack = await tauriInvoke('open_pack'); }
-    catch (e) { if (!/Cancelled/.test(String(e))) toast(String(e), 'err'); return; }
+  // a friend's pack: from a file (a dialog), or one already opened (a pack that came in Chat)
+  async function openPack(given) {
+    let pack = given;
+    if (!pack) {
+      try { pack = await tauriInvoke('open_pack'); }
+      catch (e) { if (!/Cancelled/.test(String(e))) toast(String(e), 'err'); return; }
+    }
     const back = make('div', 'dc-sheet');
     const box = make('div', 'dc-sheet-card');
     box.innerHTML = '<div class="dc-sheet-head"><h2></h2><button class="btn" type="button">Close</button></div><div class="dc-sheet-body"></div>';
@@ -175,5 +178,5 @@
     document.body.append(back);
   }
 
-  window.vaultShare = { section, openPack };
+  window.vaultShare = { section, openPack, sources, card };
 })();

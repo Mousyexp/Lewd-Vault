@@ -129,7 +129,7 @@
           <div class="ch-chips"></div>
           <div class="ch-rows"></div>
           <div class="ch-net"></div>
-          <button class="ch-new" type="button"><b>＋</b> New chat</button>
+          <button class="ch-new" type="button" title="New chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>
         </div>
         <div class="ch-conv"><div class="ch-pick"><img class="decor decor-empty ch-pick-girl" src="/decor/wink.webp" alt="" draggable="false"><b>Your chats</b><span>Pick one, or start a new one.</span></div></div>
       </div>`;
@@ -176,6 +176,10 @@
     // the rows
     let list = convs.filter(c => filter === 'all' ? true : filter === 'unread' ? c.unread > 0 : filter === 'fav' ? c.kind === 'dm' && c.extra.fav : filter === 'rooms' ? c.kind === 'room' : c.extra && c.extra.request);
     if (query) list = list.filter(c => (c.name + ' ' + c.last).toLowerCase().includes(query));
+    // (the same rows as last time: left as they are, so nothing restarts its animation each poll)
+    const sig = JSON.stringify([filter, query, openId, S.convs.length, list.map(c => [c.id, c.name, c.last, c.at, c.unread, c.pinned, c.muted, c.extra])]);
+    if (sig === f.sig) { drawNet(); return; }
+    f.sig = sig;
     f.rows.innerHTML = '';
     f.rows.classList.toggle('settled', !!f.drawn);
     f.drawn = true;
@@ -195,7 +199,11 @@
       } else empty.innerHTML = `<b>${query ? 'Nothing matches' : 'Nothing here'}</b>`;
       f.rows.append(empty);
     }
-    // the connection
+    drawNet();
+  }
+  // the connection
+  function drawNet() {
+    const f = frame();
     const ups = S.relays.filter(r => r.up), fastest = Math.min(...ups.map(r => r.rtt || 9e9));
     const waiting = S.outbox ? ` · ${S.outbox} waiting to send` : '';
     f.net.className = 'ch-net' + (ups.length ? ' up' : '');
@@ -949,7 +957,7 @@
     const { body, close } = sheet('Send', 'ch-attach');
     const dm = conv(openId) && conv(openId).kind === 'dm';
     body.innerHTML = `
-      <div class="ch-seg"><button type="button" class="on" data-k="pics">Pictures</button><button type="button" data-k="big">Videos &amp; big files</button></div>
+      <div class="ch-seg"><button type="button" class="on" data-k="pics">Pictures</button><button type="button" data-k="big">Videos &amp; big files</button><button type="button" data-k="pack">Share packs</button></div>
       <div class="ch-attach-top">
         <label class="ch-search"><input type="search" placeholder="Search your vault (tags, names)" spellcheck="false"></label>
         <label class="ch-once-opt"><input type="checkbox"><span>View once</span></label>
@@ -986,16 +994,64 @@
     search.oninput = draw;
     draw();
     // the second page: videos and full-size files, over the direct link (private chats only)
-    const big = make('div', 'ch-page hidden');
-    body.append(big);
+    const big = make('div', 'ch-page hidden'), packs = make('div', 'ch-page hidden');
+    body.append(big, packs);
     const segs = body.querySelectorAll('.ch-seg button');
     segs.forEach(sb => sb.onclick = () => {
       segs.forEach(x => x.classList.toggle('on', x === sb));
-      const pics = sb.dataset.k === 'pics';
-      for (const el of body.querySelectorAll('.ch-attach-top, .ch-grid, .ch-attach-foot')) el.classList.toggle('hidden', !pics);
-      big.classList.toggle('hidden', pics);
-      if (!pics && !big.dataset.done) drawBig();
+      const k = sb.dataset.k;
+      for (const el of body.querySelectorAll(':scope > .ch-attach-top, :scope > .ch-grid, :scope > .ch-attach-foot')) el.classList.toggle('hidden', k !== 'pics');
+      big.classList.toggle('hidden', k !== 'big');
+      packs.classList.toggle('hidden', k !== 'pack');
+      if (k === 'big' && !big.dataset.done) drawBig();
+      if (k === 'pack' && !packs.dataset.done) drawPacks();
     });
+    // the third page: a share pack (a collection, a category, your original content or your most
+    // appreciated, with every item's tags, scores and source), sent over the direct link like a big
+    // file; they open it in their Chat and add it all to their vault in one go
+    function drawPacks() {
+      packs.dataset.done = '1';
+      const share = window.vaultShare;
+      if (!dm) { packs.append(make('p', 'ch-help', 'Share packs go to one person, straight from your device to theirs: open a private chat.')); return; }
+      if (!share) { packs.append(make('p', 'ch-help', 'Share packs are not available here.')); return; }
+      const list = share.sources().map(x => ({ ...x, n: x.items().length })).filter(x => x.n);
+      if (!list.length) { packs.append(make('p', 'ch-help', 'Add something to your vault first, then send it as a pack.')); return; }
+      packs.append(make('p', 'ch-help', 'A whole set at once, with its tags, scores and sources. It goes straight from your device to theirs, and they add it to their vault with one click.'));
+      const rows = make('div', 'ch-packs');
+      let chosen = null;
+      const name = make('input', 'ch-pack-name'); Object.assign(name, { type: 'text', placeholder: 'The pack\'s name', maxLength: 40 });
+      const go = make('button', 'btn primary', 'Send the pack'); go.type = 'button'; go.disabled = true;
+      for (const x of list) {
+        const b = make('button', 'ch-pack-row'); b.type = 'button';
+        const fan = make('span', 'ch-pack-fan');
+        for (const it of x.items().slice(0, 3)) { const im = make('img'); im.alt = ''; im.loading = 'lazy'; im.src = it.thumb ? `${vaultOrigin()}/t/${encodeURIComponent(it.thumb)}?w=120` : vaultUrl(it.id); fan.append(im); }
+        const words = make('span', 'ch-pack-words');
+        words.append(make('b', '', x.label), make('small', '', `${x.n} ${x.n === 1 ? 'item' : 'items'}`));
+        b.append(fan, words);
+        b.onclick = () => {
+          chosen = x;
+          rows.querySelectorAll('.ch-pack-row').forEach(r => r.classList.toggle('on', r === b));
+          if (!name.dataset.typed) name.value = x.title;
+          go.disabled = false;
+        };
+        rows.append(b);
+      }
+      name.oninput = () => { name.dataset.typed = name.value ? '1' : ''; };
+      go.onclick = async () => {
+        if (!chosen) return;
+        const items = chosen.items(), title = (name.value.trim() || chosen.title).slice(0, 40);
+        go.disabled = true; go.textContent = `Packing ${items.length} items…`;
+        try {
+          const png = await share.card(title, items, { name: (S && S.me && S.me.nick) || 'A friend' });
+          const r = await api('chatPackMake', items.map(i => i.id), png, title);
+          close();
+          offerFile(openId, { name: `${title} · ${r.count} ${r.count === 1 ? 'item' : 'items'}.zip`, size: r.size, mime: 'application/zip', kind: 'pack', src: 'm:' + r.mid });
+        } catch (e) { toast(errMsg(e), 'error'); go.disabled = false; go.textContent = 'Send the pack'; }
+      };
+      const foot = make('div', 'ch-attach-foot ch-pack-foot');
+      foot.append(name, go);
+      packs.append(rows, foot);
+    }
     function drawBig() {
       big.dataset.done = '1';
       if (!dm) { big.append(make('p', 'ch-help', 'Videos and big files go to one person, straight from your device to theirs: open a private chat.')); return; }
@@ -1147,6 +1203,22 @@
     const draw = () => {
       const t = transfers.get(f.fid) || {};
       el.innerHTML = '';
+      if (f.done && f.mid && f.kind === 'pack') {
+        // a share pack: what's in it, then into the vault (share.js shows it, as from a file)
+        const head = make('div', 'ch-file-head');
+        head.append(make('span', 'ch-file-ico'), make('span', 'ch-file-name', f.name.replace(/\.zip$/i, '')), make('small', '', fmtSize(f.size)));
+        const add = make('button', 'btn small primary', 'See it and add it to my vault'); add.type = 'button';
+        add.onclick = async e => {
+          e.stopPropagation();
+          if (!window.vaultShare) return toast('Share packs are not available here', 'error');
+          add.disabled = true; add.textContent = 'Opening…';
+          try { window.vaultShare.openPack(await api('chatPackOpen', f.mid)); }
+          catch (err) { toast(errMsg(err), 'error'); }
+          add.disabled = false; add.textContent = 'See it and add it to my vault';
+        };
+        el.append(head, add);
+        return;
+      }
       if (f.done && f.mid) {
         const url = media(f.mid);
         let view;
@@ -1255,7 +1327,7 @@
       dc.binaryType = 'arraybuffer';
       const go = async () => {
         try {
-          const blob = file || await (await fetch(vaultUrl(card.src))).blob();
+          const blob = file || await (await fetch(card.src.startsWith('m:') ? media(card.src.slice(2)) : vaultUrl(card.src))).blob();
           T.state = 'moving'; drawCard(fid);
           const CH = 64 * 1024;
           dc.bufferedAmountLowThreshold = 1 << 20;

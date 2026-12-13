@@ -345,38 +345,6 @@
   new ResizeObserver(moreArrows).observe(nav);
   applySide();
 
-  // ---------- the heart logo: slow, still water inside ----------
-  const mark = document.querySelector('header .brand-mark');
-  if (mark) {
-    mark.classList.add('alive');
-    mark.innerHTML = `<svg viewBox="0 0 100 94" aria-hidden="true">
-      <defs>
-        <clipPath id="lvClip"><path d="${HEART}"/></clipPath>
-        <linearGradient id="lvFill" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="94"><stop offset="0" stop-color="#F29BAE"/><stop offset=".5" stop-color="#E27589"/><stop offset="1" stop-color="#8a3550"/></linearGradient>
-        <radialGradient id="lvShine" cx=".3" cy=".25" r=".32"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-      </defs>
-      <path d="${HEART}" fill="#4a2232" stroke="#2a0d17" stroke-width="7" stroke-linejoin="round"/>
-      <g clip-path="url(#lvClip)"><g class="lv-level">
-        <path class="lv-wave back" d="M0 33Q12.5 29 25 33T50 33T75 33T100 33T125 33T150 33T175 33T200 33V120H0Z"/>
-        <path class="lv-wave front" d="M0 35Q12.5 32 25 35T50 35T75 35T100 35T125 35T150 35T175 35T200 35V120H0Z"/>
-      </g></g>
-      <path d="${HEART}" fill="url(#lvShine)"/>
-      <path d="${HEART}" fill="none" stroke="#F9CDD4" stroke-width="3" stroke-linejoin="round"/>
-    </svg>`;
-    // The water moves 8 times a second from a timer, not as a CSS animation: SVG animations can't run on
-    // the graphics card, and that one restyled the whole page every frame (~60 times a second, on every
-    // page). At 34 px the steps can't be told apart. It rests while the window is in the background.
-    const front = mark.querySelector('.lv-wave.front'), back = mark.querySelector('.lv-wave.back'), level = mark.querySelector('.lv-level');
-    const t0 = performance.now();
-    setInterval(() => {
-      if (html.classList.contains('app-away') || html.classList.contains('motion-off')) return;
-      const s = (performance.now() - t0) / 1000;
-      front.setAttribute('transform', `translate(${(-(s / 7 % 1) * 50).toFixed(1)} 0)`);
-      back.setAttribute('transform', `translate(${(-50 + (s / 11 % 1) * 50).toFixed(1)} 0)`);
-      level.setAttribute('transform', `translate(0 ${(1 - Math.cos(s / 5 * 2 * Math.PI)).toFixed(2)})`);
-    }, 125);
-  }
-
   // ---------- the welcome screen also asks for the mouse pointer ----------
   const welcomeCard = document.querySelector('#welcome .wl-card');
   if (welcomeCard) {

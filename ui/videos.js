@@ -113,6 +113,22 @@
     const left = make('button', 'vd-arrow left', '‹'), right = make('button', 'vd-arrow right', '›');
     left.onclick = () => strip.scrollBy({ left: -strip.clientWidth * 0.85, behavior: 'smooth' });
     right.onclick = () => strip.scrollBy({ left: strip.clientWidth * 0.85, behavior: 'smooth' });
+    // the mouse near either end of the row scrolls it that way, faster the closer it is (no scroll bar)
+    let dir = 0, raf = 0;
+    const glide = () => {
+      if (!dir) { raf = 0; return; }
+      strip.scrollLeft += dir;
+      raf = requestAnimationFrame(glide);
+    };
+    r.addEventListener('mousemove', e => {
+      const b = strip.getBoundingClientRect(), zone = Math.min(110, b.width / 6);
+      const x = e.clientX - b.left;
+      const d = x < zone ? -(zone - x) / zone : x > b.width - zone ? (x - (b.width - zone)) / zone : 0;
+      dir = Math.round(d * 14);
+      if (dir && !raf) { strip.style.scrollSnapType = 'none'; raf = requestAnimationFrame(glide); }
+      if (!dir) strip.style.scrollSnapType = '';
+    });
+    r.addEventListener('mouseleave', () => { dir = 0; strip.style.scrollSnapType = ''; });
     r.append(head, left, strip, right);
     return r;
   }
@@ -544,7 +560,7 @@
   async function drawPicked(s, my) {
     const L = lensOf(site), words = input.value.trim();
     const title = L.random ? `Random from ${L.cat ? L.catName : 'all of ' + s.name}` : [words ? `"${words}"` : L.cat && L.catName, (s.sorts.find(x => x[0] === L.sort) || [])[1]].filter(Boolean).join(' · ');
-    body.replaceChildren(make('div', 'vd-loading', `Loading ${s.name}…`));
+    body.replaceChildren(window.vaultUI.loader(`Loading ${s.name}…`, 10, 'wide'));
     let page = 1, all = [];
     const head = make('div', 'vd-row-head vd-picked-head'), grid = make('div', 'vd-grid'), more = make('button', 'btn vd-more', L.random ? '🎲 More random' : 'Load more');
     head.append(make('h3', '', title));
@@ -579,7 +595,7 @@
       const L = lensOf(site);
       if (L.sort || L.cat || L.random || words) return drawPicked(s, my);
     }
-    body.replaceChildren(make('div', 'vd-loading', `Loading ${s.name}…`));
+    body.replaceChildren(window.vaultUI.loader(`Loading ${s.name}…`, 10, 'wide'));
     const look = lookOf(site);
     const defs = words ? s.rows(words) : [...ownRows(s, site), ...(look.siteRows === false ? [] : s.rows(words))];
     if (!defs.length) return body.replaceChildren(empty('No rows: add some of your own in ⚙ Customise, or show the site\'s own.'));
@@ -607,7 +623,7 @@
       Object.assign(vid, { autoplay: true, playsInline: true, crossOrigin: 'anonymous' });
       stage.append(vid);
       window.vaultPlayer.attach(vid, stage);
-      const wait1 = make('div', 'vd-loading vd-stage-wait', 'Loading the video…');
+      const wait1 = window.vaultUI.loader('Loading the video…'); wait1.classList.add('vd-stage-wait');
       stage.append(wait1);
       vid.addEventListener('loadeddata', () => wait1.remove(), { once: true });
       try {
@@ -733,6 +749,7 @@
 
   function syncModes() { tab.querySelectorAll('.vd-modes button').forEach(x => x.classList.toggle('on', x.dataset.mode === mode)); }
   function draw() {
+    browseTicket++; // (a Browse page still loading is dropped: it doesn't draw over Yours or Watch later)
     if (!vcfg) return loadOwn().then(() => { applyCard(); draw(); }, () => { vcfg = { sites: [], videos: { order: [], hidden: [], look: {} } }; draw(); });
     syncModes();
     q('.vd-sites').classList.toggle('hidden', mode !== 'browse');

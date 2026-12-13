@@ -362,9 +362,10 @@ copy(new URL('mobile/ui/phone-plus.js', here), new URL('phone-plus.js', out));
 // the app icon presets' small pictures, for Settings → Phone → App icon (tools/make-icons.mjs)
 fs.mkdirSync(new URL('icon-presets/', out), { recursive: true });
 for (const f of fs.readdirSync(new URL('art/icons/small/', here))) copy(new URL('art/icons/small/' + f, here), new URL('icon-presets/' + f, out)); // (the phone's settings, themes, privacy and native parts) // the phone layer (mobile/ui/phone.css is folded into mobile.css above)
-copy(new URL('src-tauri/icons/128x128@2x.png', here), new URL('app-icon.png', out)); // the brand mark in the sidebar
+copy(new URL('src-tauri/icons/128x128@2x.png', here), new URL('app-icon.png', out)); // the app icon (the welcome screen)
+copy(new URL('art/logo.png', here), new URL('logo.png', out)); // the zipper heart: the sidebar, the loading screen, the PIN
 for (const f of fs.readdirSync(new URL('art/decor/', here))) copy(new URL(`art/decor/${f}`, here), new URL(`decor/${f}`, out)); // see ui/desktop.js
-// her moans (MagicalMysticVA on Freesound, CC BY 4.0): Appreciate's like-*.ogg, the coach's coach-*.ogg
+// her moans (MagicalMysticVA on Freesound, CC BY 4.0): Appreciate's like-*.ogg
 for (const f of fs.readdirSync(new URL('art/sounds/', here)).filter(f => f.endsWith('.ogg'))) copy(new URL(`art/sounds/${f}`, here), new URL(`sounds/${f}`, out));
 copy(mod('thumbhash/thumbhash.js'), new URL('vendor/thumbhash.js', out));
 copy(mod('mediabunny/dist/bundles/mediabunny.min.mjs'), new URL('vendor/mediabunny.min.mjs', out));

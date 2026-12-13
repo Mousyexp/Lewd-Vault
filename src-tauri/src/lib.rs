@@ -1418,6 +1418,39 @@ fn api_call(vault: &Arc<Vault>, name: String, args: Vec<Value>) -> Res<Value> {
         "updateDownload" => maint::update_download(&str_of(&a(0))),
         "updateProgress" => Ok(maint::update_progress()),
         "appVersion" => Ok(json!(env!("CARGO_PKG_VERSION"))),
+        // a share pack sent in Chat (pack.rs): made into Chat's own folder, where the direct link reads
+        // it from; and one that arrived, opened like a pack from disk (both go through a plain copy in
+        // _app/streams, as Chat's files are encrypted with the vault)
+        "chatPackMake" => {
+            let ids: Vec<String> = a(0).as_array().map(|l| l.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+            let png = base64::Engine::decode(&B64S, str_of(&a(1)).trim_start_matches("data:image/png;base64,")).unwrap_or_default();
+            let streams = vault.app_dir("streams");
+            fs::create_dir_all(&streams).map_err(err)?;
+            let mid = format!("{}.zip", &md5_hex(format!("{:?}{}", std::time::SystemTime::now(), ids.len()).as_bytes())[..16]);
+            let tmp = streams.join(format!("chatpack-{mid}"));
+            let r = pack::export(vault, &ids, &png, &str_of(&a(2)), &tmp);
+            let out = r.and_then(|r| {
+                let dest = chat::media_in(&chat_dir(vault), &mid);
+                let mut w = crypt::Writer::create(&dest).map_err(err)?;
+                std::io::copy(&mut fs::File::open(&tmp).map_err(err)?, &mut w).map_err(err)?;
+                let size = fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
+                Ok(json!({ "mid": mid, "size": size, "count": r["count"] }))
+            });
+            let _ = fs::remove_file(&tmp);
+            out
+        }
+        "chatPackOpen" => {
+            let mid = str_of(&a(0));
+            let src = chat::media_in(&chat_dir(vault), &mid);
+            let streams = vault.app_dir("streams");
+            fs::create_dir_all(&streams).map_err(err)?;
+            let tmp = streams.join(format!("chatpack-in-{}.zip", &md5_hex(mid.as_bytes())[..12]));
+            let copied = crypt::Reader::open(&src).map_err(|_| "That pack is gone".to_string())
+                .and_then(|mut r| fs::File::create(&tmp).map_err(err).and_then(|mut f| std::io::copy(&mut r, &mut f).map_err(err)));
+            let out = copied.and_then(|_| pack::open(vault, &tmp));
+            let _ = fs::remove_file(&tmp);
+            out
+        }
         // Chat (chat.rs): messages and rooms between Lewd Vault users, over Nostr relays and nearby phones
         n if n.starts_with("chat") => {
             let v = vault.clone();

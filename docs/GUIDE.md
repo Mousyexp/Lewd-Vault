@@ -109,8 +109,11 @@ and until you choose otherwise the Browser opens on an anime site and Videos on 
   Watch later. The player has A–B loop, speed, frame stepping and keyboard shortcuts. Sites include
   Eporner, Rule34Video, HentaiCity (full episodes), Hypnotube and Pornhub.
 - **Comics**: your books (collections in a comic category) with the page you were on, and E-Hentai
-  and MangaDex to browse. The reader shows one page at a time or one long column; **Save to the
-  vault** adds a whole book as one collection.
+  and MangaDex (erotica) to browse. In the Library a comic is one book card with how far you read;
+  a click opens the reader. The reader shows one page, two pages side by side, or one long column,
+  turns pages with a slide (click either side, ← →, or the wheel), and fetches every page ahead.
+  **Save to the vault** opens a small window (name, the site's tags, your own tags, NSFW level and
+  stars) and saves the book as one collection in the background.
 
 ## Privacy
 
@@ -140,7 +143,9 @@ and until you choose otherwise the Browser opens on an anime site and Videos on 
 
 **You** is your profile: XP, levels with unlocks, badges, a streak and your time. **Stats** charts
 your viewing. **Share packs** bundle a collection into one `.zip` with a preview card, and open
-packs from friends. **The coach** is a small companion for Kegel workouts and JOI sessions.
+packs from friends, and Chat's + menu sends a pack straight to a contact, who adds it to their
+vault in one click. **The coach** is a small companion for Kegel workouts and JOI sessions (text
+lines and an optional beat click).
 
 ## Backups, health and updates
 

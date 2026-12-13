@@ -11,7 +11,7 @@
 (() => {
   'use strict';
   if (!window.vaultUI || !inTauri) return;
-  const { make, showTitle, TAB_KEY } = window.vaultUI;
+  const { make, showTitle, TAB_KEY, loader } = window.vaultUI;
   const enc = encodeURIComponent;
   const D = () => window.vaultDiscover;
   const proxy = url => url ? vaultOrigin() + '/web?u=' + enc(url) : '';
@@ -22,6 +22,8 @@
   // ---------- where each book was left (kept with the vault) ----------
   let marks = {};
   const kvReady = setupReady.then(async () => { marks = (await api('kvGet', 'comicmarks').catch(() => null)) || {}; });
+  // (the Library's comic covers show how far each was read: drawn again once that's known)
+  kvReady.then(() => { if (Object.keys(marks).some(k => k.startsWith('v:')) && library && typeof renderLibrary === 'function' && !$('tab-library').classList.contains('hidden')) renderLibrary(); });
   let markTimer = null;
   const saveMarks = () => { clearTimeout(markTimer); markTimer = setTimeout(() => api('kvSet', 'comicmarks', marks).catch(() => {}), 1200); };
 
@@ -43,7 +45,8 @@
           const pc = [...tr.querySelectorAll('div')].find(d => /^\d+ pages?$/.test(d.textContent.trim()));
           const pages = pc ? parseInt(pc.textContent, 10) : 0;
           const cover = img ? img.getAttribute('data-src') || img.getAttribute('src') : '';
-          return { src: 'ehentai', id: m[1], token: m[2], title, cover: proxy(cover), tags, sub: pages ? `${pages} pages` : '', pages };
+          const left = marks[`ehentai:${m[1]}`];
+          return { src: 'ehentai', id: m[1], token: m[2], title, cover: proxy(cover), tags, sub: (pages ? `${pages} pages` : '') + (left ? ` · page ${left.p + 1}` : ''), pages, progress: left && pages ? (left.p + 1) / pages : 0 };
         }).filter(b => b && b.title && clean(b.title + ' ' + b.tags.join(' ')));
       },
       // a gallery: one chapter, its pages' own addresses (40 a gallery page), each read for its picture
@@ -57,18 +60,24 @@
           out.push(...fresh);
           if (!fresh.length || (b.pages && out.length >= b.pages)) break;
         }
-        return out.map(u => async () => {
-          const html = await api('webJson', u, { Accept: 'text/html' });
-          const m = html.match(/<img id="img" src="([^"]+)"/);
-          if (!m) throw new Error('This page has no picture');
-          return m[1].replace(/&amp;/g, '&');
+        // (asked again after a picture failed: E-Hentai's "reload from another server", its nl key)
+        return out.map(u => {
+          let nl = '';
+          return async again => {
+            const html = await api('webJson', again && nl ? `${u}?nl=${nl}` : u, { Accept: 'text/html' });
+            const k = html.match(/return nl\('([^']+)'\)/);
+            if (k) nl = k[1];
+            const m = html.match(/<img id="img" src="([^"]+)"/);
+            if (!m) throw new Error('This page has no picture');
+            return m[1].replace(/&amp;/g, '&');
+          };
         });
       }
     },
     mangadex: {
-      name: 'MangaDex', sub: 'Manga of all kinds, 18+ included', icon: 'https://mangadex.org/favicon.ico',
+      name: 'MangaDex', sub: 'Erotica manga', icon: 'https://mangadex.org/favicon.ico',
       async list(words, page) {
-        const ratings = ['safe', 'suggestive', 'erotica', 'pornographic'].map(r => `&contentRating[]=${r}`).join('');
+        const ratings = '&contentRating[]=erotica'; // (only what MangaDex lists as erotica)
         const order = words ? '&order[relevance]=desc' : '&order[followedCount]=desc';
         const d = JSON.parse(await api('webJson', `https://api.mangadex.org/manga?limit=30&offset=${page * 30}&includes[]=cover_art&hasAvailableChapters=true&availableTranslatedLanguage[]=en${ratings}${order}${words ? '&title=' + enc(words) : ''}`));
         return (d.data || []).map(m => {
@@ -161,7 +170,8 @@
       b.items.sort((x, y) => (x.name || '').localeCompare(y.name || '', undefined, { numeric: true }) || x.added.localeCompare(y.added));
       const cover = b.items.find(i => i.collectionCover) || b.items[0];
       const at = (marks['v:' + b.title] || {}).p || 0;
-      return { ...b, cover: cover.thumb ? thumbSrc(cover, 300) : cover.url, sub: `${b.items.length} pages${at ? ` · page ${at + 1}` : ''}`, progress: at / b.items.length };
+      const seen = marks['v:' + b.title];
+      return { ...b, cover: cover.thumb ? thumbSrc(cover, 300) : cover.url, sub: `${b.items.length} pages${seen ? ` · page ${at + 1}` : ''}`, progress: seen ? (at + 1) / b.items.length : 0 };
     });
   }
 
@@ -171,7 +181,7 @@
     q('.cm-sources').classList.toggle('hidden', !browsing);
     q('.cm-search').classList.toggle('hidden', !browsing);
     if (!browsing) {
-      if (!library && typeof loadLibraryData === 'function') { body.replaceChildren(make('div', 'vd-loading', 'Loading…')); try { await loadLibraryData(); } catch (e) {} }
+      if (!library && typeof loadLibraryData === 'function') { body.replaceChildren(loader('Opening your comics…', 8, 'portrait')); try { await loadLibraryData(); } catch (e) {} }
       if (my !== ticket) return;
       const books = yours();
       if (!books.length) {
@@ -186,7 +196,7 @@
       return body.replaceChildren(grid);
     }
     drawSources();
-    body.replaceChildren(make('div', 'vd-loading', 'Loading…'));
+    body.replaceChildren(loader(`Fetching ${SOURCES[source].name}…`, 12, 'portrait'));
     try {
       const list = await SOURCES[source].list(input.value.trim(), page);
       if (my !== ticket) return;
@@ -234,60 +244,172 @@
   }
 
   // ---------- the reader ----------
+  //   One page, Two pages (the cover alone, then side by side) or Column (all of them, for webtoons).
+  //   The sides of the screen turn the pages (marked, and lit under the mouse), as do ← → and the wheel
+  //   in the page views. Every page is fetched ahead, from the one being read to the last, three at a
+  //   time (cached on this PC, so Save is quick); a picture that fails is asked for again, from
+  //   another server where the site has one (E-Hentai).
   const reader = make('div', 'cm-reader hidden');
-  reader.innerHTML = `<div class="cm-bar"><button class="btn cm-close">✕ Close</button><b class="cm-name"></b><span class="cm-count"></span>
-    <button class="btn cm-mode" title="One page at a time, or all of them in a column">Column</button><button class="btn primary cm-save">Save to the vault</button></div>
-    <div class="cm-pages"></div>`;
+  reader.innerHTML = `<div class="cm-bar"><button class="btn cm-close">✕ Close</button><b class="cm-name"></b>
+    <span class="cm-count"></span><span class="cm-ahead" title="Pages fetched ahead"><i></i></span>
+    <div class="cm-modes" role="tablist"><button data-m="one">One page</button><button data-m="two">Two pages</button><button data-m="column">Column</button></div>
+    <button class="btn primary cm-save">Save to the vault</button></div>
+    <div class="cm-pages"></div>
+    <button class="cm-zone prev" type="button" aria-label="Previous page"><span>‹</span><em>Previous</em></button>
+    <button class="cm-zone next" type="button" aria-label="Next page"><span>›</span><em>Next</em></button>
+    <div class="cm-hint">Click either side, or use ← →, to turn the page</div>`;
   document.body.append(reader);
   const pagesBox = reader.querySelector('.cm-pages');
+  const $r = s => reader.querySelector(s);
   let R = null;
-  const column = () => localStorage.getItem('imageVault.comicColumn') === '1';
+  const MODES = ['one', 'two', 'column'];
+  const viewMode = () => {
+    let m = localStorage.getItem('imageVault.comicMode');
+    if (!MODES.includes(m)) m = localStorage.getItem('imageVault.comicColumn') === '1' ? 'column' : 'one';
+    return m;
+  };
+  const column = () => viewMode() === 'column';
 
-  async function url(k) {
-    if (!R.urls[k]) R.urls[k] = R.getters[k]().then(u => R.book.local ? u : proxy(u)).catch(e => { delete R.urls[k]; throw e; });
+  // a page's picture address (asked again after a failure: the site's other server, where it has one)
+  function url(k, again) {
+    if (again) delete R.urls[k];
+    if (!R.urls[k]) {
+      const r = R;
+      r.urls[k] = r.getters[k](!!again).then(u => r.book.local ? u : proxy(u)).catch(e => { delete r.urls[k]; throw e; });
+    }
     return R.urls[k];
   }
+  // a page's picture, loaded (up to three tries); resolves to its address
+  async function load(k) {
+    const r = R;
+    for (let t = 0; t < 3; t++) {
+      try {
+        const u = await url(k, t > 0);
+        await new Promise((ok, bad) => { const im = new Image(); im.onload = ok; im.onerror = () => bad(new Error(`Page ${k + 1} didn't load`)); im.src = u; });
+        if (R === r) { r.loaded.add(k); aheadBar(); }
+        return u;
+      } catch (e) { if (t === 2 || R !== r) throw e; await new Promise(z => setTimeout(z, 600 * (t + 1))); }
+    }
+  }
+  // everything ahead, three at a time, from the page being read to the last (then back to the first)
+  function ahead() {
+    const r = R;
+    if (!r || r.loading) return;
+    r.loading = true;
+    let running = 0;
+    const next = () => {
+      if (R !== r) return;
+      const order = [...Array(r.getters.length).keys()].map(i => (r.at + i) % r.getters.length);
+      const k = order.find(n => !r.loaded.has(n) && !r.busy.has(n) && !r.failed.has(n));
+      if (k === undefined) { if (!running) r.loading = false; return; }
+      r.busy.add(k); running++;
+      load(k).catch(() => r.failed.add(k)).finally(() => { r.busy.delete(k); running--; next(); });
+      if (running < 3) next();
+    };
+    next();
+  }
+  function aheadBar() {
+    if (!R) return;
+    const n = R.getters.length, got = R.loaded.size;
+    $r('.cm-ahead').classList.toggle('done', got >= n);
+    $r('.cm-ahead i').style.width = `${Math.round(got / Math.max(1, n) * 100)}%`;
+    $r('.cm-ahead').title = `${got} of ${n} pages fetched`;
+  }
+
   function read(book, getters, key, chapter) {
-    R = { book, getters, key, chapter, urls: [], at: Math.min((marks[key] || {}).p || 0, getters.length - 1) };
-    reader.querySelector('.cm-name').textContent = book.title + (chapter && chapter.title && getters.length ? ` · ${chapter.title}` : '');
-    reader.querySelector('.cm-save').classList.toggle('hidden', !!book.local);
+    R = { book, getters, key, chapter, urls: [], loaded: new Set(), busy: new Set(), failed: new Set(), at: Math.min((marks[key] || {}).p || 0, getters.length - 1) };
+    $r('.cm-name').textContent = book.title + (chapter && chapter.title && getters.length ? ` · ${chapter.title}` : '');
+    $r('.cm-save').classList.toggle('hidden', !!book.local);
     reader.classList.remove('hidden');
     html.classList.add('cm-reading');
+    reader.classList.remove('hinted');
+    void reader.offsetWidth;
+    reader.classList.add('hinted');
+    aheadBar();
     layout();
+    ahead();
   }
   const html = document.documentElement;
+  // the first page of the spread that holds page k (two pages: the cover alone, then pairs)
+  const spreadOf = k => viewMode() !== 'two' || k === 0 ? k : k - ((k - 1) % 2);
+  const spreadPages = s => viewMode() === 'two' && s > 0 && s + 1 < R.getters.length ? [s, s + 1] : [s];
   function layout() {
-    reader.querySelector('.cm-mode').textContent = column() ? 'One page' : 'Column';
-    pagesBox.classList.toggle('column', column());
+    const m = viewMode();
+    reader.querySelectorAll('.cm-modes button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+    reader.dataset.mode = m;
+    pagesBox.classList.toggle('column', m === 'column');
     pagesBox.replaceChildren();
-    if (column()) {
-      // (all of them, each fetched as it comes near)
+    if (m === 'column') {
+      // (all of them, each shown as it comes near)
       const seen = new IntersectionObserver(es => es.forEach(e => {
         if (!e.isIntersecting) return;
         const k = +e.target.dataset.k;
-        if (!e.target.src) url(k).then(u => { e.target.src = u; }).catch(() => e.target.classList.add('bad'));
+        if (!e.target.src) placeImg(e.target, k);
         if (k > R.at) { R.at = k; mark(); }
-      }), { rootMargin: '1200px 0px' });
+      }), { root: pagesBox, rootMargin: '1600px 0px' });
       R.getters.forEach((_, k) => { const img = make('img'); img.dataset.k = k; img.alt = ''; pagesBox.append(img); seen.observe(img); });
       requestAnimationFrame(() => { const el = pagesBox.children[R.at]; if (el) el.scrollIntoView(); });
-    } else show();
+      mark();
+    } else show(0);
   }
-  async function show() {
-    const k = R.at, img = make('img');
-    img.alt = '';
-    pagesBox.replaceChildren(img);
-    reader.querySelector('.cm-count').textContent = `${k + 1} / ${R.getters.length}`;
-    try { img.src = await url(k); } catch (e) { pagesBox.replaceChildren(make('div', 'vd-loading', errMsg(e))); }
-    for (const n of [k + 1, k + 2]) if (n < R.getters.length) url(n).then(u => { new Image().src = u; }).catch(() => {});
+  // a picture into its place; on failure, a button that asks for it again
+  function placeImg(img, k) {
+    const r = R;
+    img.classList.add('wait');
+    load(k).then(u => { if (R !== r) return; img.src = u; img.classList.remove('wait', 'bad'); }).catch(e => {
+      if (R !== r) return;
+      img.classList.remove('wait'); img.classList.add('bad');
+      const again = make('button', 'btn cm-retry', `Page ${k + 1} didn't load · Try again`);
+      again.onclick = ev => { ev.stopPropagation(); again.remove(); r.failed.delete(k); placeImg(img, k); };
+      img.after(again);
+    });
+  }
+  // the current spread, sliding in from the side it was turned to (dir: 1 forward, -1 back, 0 none)
+  function show(dir) {
+    const s = spreadOf(R.at);
+    R.at = s;
+    const spread = make('div', 'cm-spread' + (dir > 0 ? ' in-next' : dir < 0 ? ' in-prev' : ''));
+    for (const k of spreadPages(s)) {
+      const slot = make('div', 'cm-slot'), img = make('img');
+      img.alt = '';
+      slot.append(img);
+      spread.append(slot);
+      placeImg(img, k);
+    }
+    const old = pagesBox.querySelector('.cm-spread:not(.leaving)');
+    if (old && dir) {
+      old.classList.add('leaving', dir > 0 ? 'out-next' : 'out-prev');
+      setTimeout(() => old.remove(), 380);
+    } else pagesBox.querySelectorAll('.cm-spread').forEach(x => x.remove());
+    pagesBox.append(spread);
     mark();
+    ahead();
   }
   function mark() {
-    marks[R.key] = { p: R.at, at: Date.now() };
+    const n = R.getters.length, last = Math.min(n, spreadPages(spreadOf(R.at)).slice(-1)[0] + 1);
+    marks[R.key] = { p: R.at, n, at: Date.now() };
     saveMarks();
-    reader.querySelector('.cm-count').textContent = `${R.at + 1} / ${R.getters.length}`;
+    $r('.cm-count').textContent = column() || last === R.at + 1 ? `${R.at + 1} / ${n}` : `${R.at + 1}–${last} / ${n}`;
+    $r('.cm-zone.prev').classList.toggle('off', R.at <= 0);
+    $r('.cm-zone.next').classList.toggle('off', last >= n);
   }
-  const turn = d => { if (!R || column()) return; const k = R.at + d; if (k < 0 || k >= R.getters.length) return; R.at = k; show(); };
-  pagesBox.addEventListener('click', e => { if (!column()) turn(e.clientX > innerWidth / 2 ? 1 : -1); });
+  const turn = d => {
+    if (!R || column()) return;
+    const pages = spreadPages(spreadOf(R.at));
+    const k = d > 0 ? pages[pages.length - 1] + 1 : spreadOf(Math.max(0, R.at - 1));
+    if (k < 0 || k >= R.getters.length || (d < 0 && R.at === 0)) return;
+    R.at = k;
+    show(d);
+  };
+  $r('.cm-zone.prev').onclick = () => turn(-1);
+  $r('.cm-zone.next').onclick = () => turn(1);
+  pagesBox.addEventListener('click', e => { if (!column() && !e.target.closest('.cm-retry')) turn(e.clientX > innerWidth / 2 ? 1 : -1); });
+  let wheelAt = 0;
+  pagesBox.addEventListener('wheel', e => {
+    if (column() || Math.abs(e.deltaY) < 20 || Date.now() - wheelAt < 350) return;
+    wheelAt = Date.now();
+    turn(e.deltaY > 0 ? 1 : -1);
+  }, { passive: true });
   addEventListener('keydown', e => {
     if (!R || reader.classList.contains('hidden')) return;
     if (e.key === 'Escape') close();
@@ -299,39 +421,186 @@
     html.classList.remove('cm-reading');
     pagesBox.replaceChildren();
     R = null;
-    if (mode === 'yours' && !tab.classList.contains('hidden')) draw();
+    if (!tab.classList.contains('hidden')) draw();
+    if (typeof renderLibrary === 'function' && !$('tab-library').classList.contains('hidden')) renderLibrary();
   }
-  reader.querySelector('.cm-close').onclick = close;
-  reader.querySelector('.cm-mode').onclick = () => { localStorage.setItem('imageVault.comicColumn', column() ? '0' : '1'); layout(); };
+  $r('.cm-close').onclick = close;
+  reader.querySelectorAll('.cm-modes button').forEach(b => b.onclick = () => {
+    localStorage.setItem('imageVault.comicMode', b.dataset.m);
+    layout();
+  });
 
-  // the book into the vault: its pages downloaded, then through Add as one collection (Comics)
-  reader.querySelector('.cm-save').onclick = async () => {
-    const r = R, save = reader.querySelector('.cm-save');
-    if (!r) return;
-    save.disabled = true;
-    const files = [];
-    try {
-      for (let k = 0; k < r.getters.length; k++) {
-        save.textContent = `Downloading ${k + 1} / ${r.getters.length}`;
-        const res = await fetch(await url(k));
-        if (!res.ok) throw new Error(`Page ${k + 1} didn't download (${res.status})`);
-        const blob = await res.blob();
-        const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-        const f = new File([blob], `${String(k + 1).padStart(3, '0')}.${ext}`, { type: blob.type || 'image/jpeg' });
-        f._source = r.book.src === 'ehentai' ? `https://e-hentai.org/g/${r.book.id}/${r.book.token}/` : `https://mangadex.org/title/${r.book.id}`;
-        files.push(f);
+  // the book into the vault: a small window over the reader (the reader blurred behind it) asks once
+  // for its name, the site's tags (one pill), tags of your own, the level and the stars; then its pages
+  // (most already fetched ahead) download in the background, four at a time, each tried three times,
+  // and go into the vault as one book (collection, category Comics). Progress: the downloads button.
+  function askSave(r) {
+    return new Promise(done => {
+      const P = window.vaultPickers, { cleanTags, pretty } = window.vaultUI;
+      const siteTags = cleanTags((r.book.tags || []).map(t => String(t).trim().toLowerCase().replace(/\s+/g, '_')));
+      const wrap = make('div', 'cs-wrap'), box = make('div', 'cs-box');
+      const head = make('div', 'cs-head');
+      const cov = make('div', 'cs-cover');
+      if (r.book.cover) { const im = make('img'); im.src = r.book.cover; im.alt = ''; cov.append(im); }
+      const titles = make('div', 'cs-titles');
+      const name = make('input', 'cs-name');
+      name.value = (r.book.title + (r.chapter && r.chapter.title && r.book.src === 'mangadex' ? ` – ${r.chapter.title}` : '')).slice(0, 120);
+      name.spellcheck = false;
+      titles.append(make('small', '', `Save to your vault · ${r.getters.length} pages · Comics`), name);
+      head.append(cov, titles);
+      // the site's tags: one pill, on or off
+      let useSite = siteTags.length > 0;
+      const sitePill = make('button', 'cs-pill' + (useSite ? ' on' : ''));
+      sitePill.type = 'button';
+      const paintPill = () => { sitePill.classList.toggle('on', useSite); sitePill.textContent = `${useSite ? '✓ ' : ''}${SOURCES[r.book.src] ? SOURCES[r.book.src].name : 'The site'}'s tags · ${siteTags.length}`; };
+      paintPill();
+      sitePill.title = siteTags.slice(0, 40).map(pretty).join(', ');
+      sitePill.onclick = () => { useSite = !useSite; paintPill(); sitePill.classList.remove('tap'); void sitePill.offsetWidth; sitePill.classList.add('tap'); };
+      // your own
+      const own = [];
+      const chips = make('div', 'cs-chips'), ownIn = make('input', 'cs-own');
+      ownIn.placeholder = 'Add your own tags (Enter)…';
+      const drawOwn = () => chips.replaceChildren(...own.map((t, k) => { const c = make('button', 'cs-chip', pretty(t) + ' ×'); c.type = 'button'; c.onclick = () => { own.splice(k, 1); drawOwn(); }; return c; }), ownIn);
+      const takeOwn = () => { const got = cleanTags(ownIn.value.split(/[\s,]+/)); for (const t of got) if (!own.includes(t)) own.push(t); ownIn.value = ''; drawOwn(); };
+      ownIn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); takeOwn(); } else if (e.key === 'Backspace' && !ownIn.value && own.length) { own.pop(); drawOwn(); } });
+      drawOwn();
+      const tagsRow = make('div', 'cs-row');
+      tagsRow.append(make('label', 'cs-label', 'Tags'), siteTags.length ? sitePill : make('span', 'cs-none', 'The site gave no tags'), chips);
+      // level and stars
+      let nsfw = r.book.src === 'ehentai' ? 9 : 7, stars = 2;
+      const dial = P.nsfwDial(nsfw, n => { nsfw = n; });
+      const starsBox = P.starPicker(stars, n => { stars = n; });
+      const levelRow = make('div', 'cs-row'); levelRow.append(make('label', 'cs-label', 'NSFW level'), dial);
+      const starRow = make('div', 'cs-row'); starRow.append(make('label', 'cs-label', 'How good is it?'), starsBox);
+      const acts = make('div', 'cs-acts');
+      const cancel = make('button', 'btn', 'Cancel'), ok = make('button', 'btn primary', `Save ${r.getters.length} pages`);
+      cancel.type = ok.type = 'button';
+      acts.append(cancel, ok);
+      box.append(head, tagsRow, levelRow, starRow, acts);
+      wrap.append(box);
+      document.body.append(wrap);
+      reader.classList.add('blurred');
+      requestAnimationFrame(() => wrap.classList.add('open'));
+      const finish = v => {
+        wrap.classList.remove('open'); wrap.classList.add('closing'); reader.classList.remove('blurred');
+        removeEventListener('keydown', keys, true);
+        setTimeout(() => wrap.remove(), 260);
+        done(v);
+      };
+      const keys = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); } };
+      addEventListener('keydown', keys, true);
+      wrap.addEventListener('pointerdown', e => { if (e.target === wrap) finish(null); });
+      cancel.onclick = () => finish(null);
+      ok.onclick = () => {
+        if (ownIn.value.trim()) takeOwn();
+        const title = name.value.trim().replace(/[\\/:*?"<>|]+/g, ' ').trim() || r.book.title;
+        finish({ title: title.slice(0, 120), tags: [...(useSite ? siteTags : []), ...own], nsfw, stars });
+      };
+      setTimeout(() => ok.focus(), 50);
+    });
+  }
+  $r('.cm-save').onclick = async () => {
+    const r = R;
+    if (!r || r.saving) return;
+    const opts = await askSave(r);
+    if (!opts) return;
+    r.saving = true;
+    const save = $r('.cm-save');
+    save.disabled = true; save.textContent = 'Saving…';
+    const source = r.book.src === 'ehentai' ? `https://e-hentai.org/g/${r.book.id}/${r.book.token}/` : `https://mangadex.org/title/${r.book.id}`;
+    const dl = window.vaultDownloads ? window.vaultDownloads.add({ title: opts.title, thumb: r.book.cover, from: 'Comics · ' + (SOURCES[r.book.src] || {}).name }) : null;
+    const files = new Array(r.getters.length);
+    let got = 0, bad = null;
+    const one = async k => {
+      for (let t = 0; t < 3; t++) {
+        try {
+          const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+          const res = await fetch(await url(k, t > 0), { signal: ctl.signal }).finally(() => clearTimeout(timer));
+          if (!res.ok) throw new Error(`Page ${k + 1} didn't download (${res.status})`);
+          const blob = await res.blob();
+          const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+          files[k] = new File([blob], `${String(k + 1).padStart(3, '0')}.${ext}`, { type: blob.type || 'image/jpeg' });
+          got++;
+          if (dl) dl.progress(got / r.getters.length, `Downloading ${got} of ${r.getters.length}`);
+          if (R === r) save.textContent = `Saving ${got} / ${r.getters.length}`;
+          return;
+        } catch (e) {
+          if (t === 2) throw e.name === 'AbortError' ? new Error(`Page ${k + 1} took too long`) : e;
+          await new Promise(z => setTimeout(z, 800 * (t + 1)));
+        }
       }
-    } catch (e) { toast(errMsg(e), 'err'); save.disabled = false; save.textContent = 'Save to the vault'; return; }
-    save.disabled = false; save.textContent = 'Save to the vault';
-    const name = r.book.title + (r.chapter && r.chapter.title && r.book.src === 'mangadex' ? ` – ${r.chapter.title}` : '');
-    close();
-    document.querySelector('nav [data-tab="add"]').click();
-    startQueue(files);
-    $('collection').value = name.slice(0, 120);
-    if (!$('category').value) $('category').value = 'Comics';
-    toast(`${files.length} pages ready: give them their details once (all at once), and they're saved as one book`, 'ok');
+    };
+    let next = 0;
+    const worker = async () => { while (!bad && next < r.getters.length) { const n = next++; try { await one(n); } catch (e) { bad = bad || e; } } };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    r.saving = false;
+    if (R === r) { save.disabled = false; save.textContent = 'Save to the vault'; }
+    if (bad) { if (dl) dl.fail(errMsg(bad)); return toast(`${errMsg(bad)}: nothing saved, try Save again`, 'err'); }
+    const tags = opts.tags.join(' ');
+    files.forEach((file, k) => jobs.push({ file, category: 'Comics', nsfw: opts.nsfw, quality: opts.stars, collection: opts.title, tags, source: k ? `${source}#${k + 1}` : source }));
+    pumpUploads();
+    if (typeof addCategory === 'function') addCategory('Comics');
+    if (typeof addCollectionName === 'function') addCollectionName(opts.title);
+    if (dl) dl.progress(1, 'Adding to the vault');
+    // done when the library has the last page (or a page failed)
+    const until = Date.now() + 15 * 60e3, last = files.length > 1 ? `${source}#${files.length}` : source;
+    const check = () => {
+      if ((library || []).some(i => i.source === last)) { if (dl) dl.done(); return toast(`"${opts.title}" is in your comics`, 'ok'); }
+      if (Date.now() > until) { if (dl) dl.fail('Not all pages were added'); return; }
+      setTimeout(check, 800);
+    };
+    toast(`Saving "${opts.title}": ${files.length} pages`, 'ok');
+    check();
   };
 
   const setSource = id => { if (!SOURCES[id]) return; source = id; page = 0; try { localStorage.setItem('imageVault.comicSource', id); } catch (e) {} if (!tab.classList.contains('hidden')) draw(); };
-  window.vaultComics = { SOURCES, isComic: i => COMIC.test(`${i.category} ${i.collection} ${i.tags}`), source: () => source, setSource };
+  // how far a vault comic was read, for its cover's card in the Library: { at, of } or null
+  let coverCache = { lib: null, map: new Map() };
+  function libraryProgress(item, whole) {
+    if (!item || !item.collection || !COMIC.test(`${item.category} ${item.collection} ${item.tags}`)) return null;
+    const m = marks['v:' + item.collection];
+    if (!m) return null;
+    if (whole) return { at: Math.min(m.p + 1, whole), of: whole };
+    if (coverCache.lib !== library) {
+      const by = new Map();
+      for (const i of library || []) if (i.collection && i.kind === 'image') { if (!by.has(i.collection)) by.set(i.collection, []); by.get(i.collection).push(i); }
+      coverCache = { lib: library, map: new Map([...by].map(([c, list]) => {
+        list.sort((x, y) => (x.name || '').localeCompare(y.name || '', undefined, { numeric: true }) || x.added.localeCompare(y.added));
+        return [c, { cover: (list.find(i => i.collectionCover) || list[0]).uid, of: list.length }];
+      })) };
+    }
+    const c = coverCache.map.get(item.collection);
+    return c && c.cover === item.uid ? { at: Math.min(m.p + 1, c.of), of: c.of } : null;
+  }
+  // a vault comic, by its collection's name, into the reader (where it was left)
+  function openVaultBook(title) {
+    const b = yours().find(x => x.title === title);
+    if (b) read({ title: b.title, local: true }, b.items.map(i => async () => i.url), 'v:' + b.title);
+  }
+  // in the Library a comic is one book: its cover with a spine, its pages and how far it was read;
+  // a click opens it in the reader
+  if (typeof makeCollectionCard === 'function') {
+    const makeColCard = makeCollectionCard;
+    makeCollectionCard = function (g) {
+      const card = makeColCard.apply(this, arguments);
+      if (!g.all.some(i => COMIC.test(`${i.category} ${i.collection} ${i.tags}`))) return card;
+      card.classList.add('comic-book');
+      const pages = g.all.filter(i => i.kind === 'image').length;
+      const count = card.querySelector('.count');
+      if (count) count.textContent = `📖 ${pages} pages`;
+      card.querySelectorAll('.lv-readbar').forEach(x => x.remove());
+      const read = libraryProgress(g.cover, pages);
+      if (read) {
+        const bar = make('span', 'lv-readbar' + (read.at >= read.of ? ' done' : ''));
+        const track = make('span', 'lv-track'), fill = make('i');
+        fill.style.width = `${Math.round(read.at / read.of * 100)}%`;
+        track.append(fill);
+        bar.append(track, make('b', '', read.at >= read.of ? 'Read' : `p. ${read.at} / ${read.of}`));
+        card.append(bar);
+      }
+      card.onclick = e => { if (e.ctrlKey || e.shiftKey || document.body.classList.contains('selecting')) return; openVaultBook(g.collection); };
+      return card;
+    };
+  }
+  window.vaultComics = { openVaultBook, SOURCES, isComic: i => COMIC.test(`${i.category} ${i.collection} ${i.tags}`), source: () => source, setSource, libraryProgress, ready: kvReady };
 })();

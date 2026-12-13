@@ -17,12 +17,11 @@
   document.documentElement.classList.add('desktop');
 
   // ---------- the heart loading screen ----------
-  // A heart fills with rose "liquid" as the app really loads (setup, the list, the first screen of
+  // The zipper heart fills from the bottom as the app really loads (setup, the list, the first screen of
   // pictures), with a heartbeat glow and a bar with a heart riding on it. Shown for at least
   // SPLASH_MIN_MS so it doesn't just blink; Settings → Look turns it off.
   const SPLASH_MIN_MS = 1500, SPLASH_MAX_MS = 6000;
   const splashOn = (() => { try { return (JSON.parse(localStorage.getItem('imageVault.settings')) || {}).splash !== false; } catch (e) { return true; } })();
-  const HEART = 'M50 90C22 68 3 50 3 28 3 13 14 3 28 3c9 0 17 5 22 13C55 8 63 3 72 3c14 0 25 10 25 25 0 22-19 40-47 62z';
   const splash = splashOn ? (() => {
     const el = document.createElement('div');
     el.id = 'splash';
@@ -31,30 +30,13 @@
     el.innerHTML = `
       <div class="sp-float">${hearts}</div>
       <div class="sp-center">
-        <svg class="sp-heart" viewBox="0 0 100 94" aria-hidden="true">
-          <defs>
-            <clipPath id="spClip"><path d="${HEART}"/></clipPath>
-            <linearGradient id="spFill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="96">
-              <stop offset="0" stop-color="#ECA1AC"/><stop offset=".45" stop-color="#E27589"/><stop offset="1" stop-color="#7C3042"/>
-            </linearGradient>
-            <radialGradient id="spShine" cx=".32" cy=".26" r=".3"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-          </defs>
-          <path class="sp-shell" d="${HEART}"/>
-          <g clip-path="url(#spClip)">
-            <g class="sp-level" transform="translate(0 94)">
-              <path class="sp-wave back" d="M0 5Q12.5-1 25 5T50 5T75 5T100 5T125 5T150 5T175 5T200 5V200H0Z"/>
-              <path class="sp-wave front" d="M0 5Q12.5-1 25 5T50 5T75 5T100 5T125 5T150 5T175 5T200 5V200H0Z"/>
-            </g>
-          </g>
-          <path d="${HEART}" fill="url(#spShine)"/>
-          <path class="sp-outline" d="${HEART}"/>
-        </svg>
+        <div class="sp-heart"><img class="sp-dim" src="/logo.png" alt=""><img class="sp-full" src="/logo.png" alt=""></div>
         <div class="sp-title">Lewd Vault</div>
         <div class="sp-bar"><div class="sp-bar-fill"></div></div>
         <div class="sp-status">Unlocking your vault…</div>
       </div>`;
     document.body.append(el);
-    const level = el.querySelector('.sp-level'), bar = el.querySelector('.sp-bar-fill'), status = el.querySelector('.sp-status');
+    const full = el.querySelector('.sp-full'), bar = el.querySelector('.sp-bar-fill'), status = el.querySelector('.sp-status');
     const LINES = ['Unlocking your vault…', 'Setting the mood…', 'Warming up your favourites…', 'Almost ready for you…'];
     const born = performance.now();
     let target = 0.08, shown = 0, finished = false, line = 0;
@@ -63,7 +45,7 @@
       const cap = Math.min(1, (now - born) / SPLASH_MIN_MS * 1.02);
       shown += (Math.min(target, cap) - shown) * 0.12;
       if (target >= 1 && cap >= 1 && shown > 0.985) shown = 1;
-      level.setAttribute('transform', `translate(0 ${(94 - shown * 100).toFixed(2)})`);
+      full.style.clipPath = `inset(${(100 - shown * 100).toFixed(1)}% 0 0 0)`;
       bar.style.width = (shown * 100).toFixed(1) + '%';
       const want = Math.min(LINES.length - 1, Math.floor(shown * LINES.length));
       if (want !== line) { line = want; status.textContent = LINES[line]; }
@@ -1018,7 +1000,16 @@
       size.textContent = n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e11 ? 0 : 1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
       size.title = `Your vault takes ${fmtN(n)} bytes on disk`;
     }).catch(() => {}), 1500);
-    const newest = library.filter(i => i.thumb).sort((a, b) => b.added.localeCompare(a.added)).slice(0, 3);
+    // (the newest three: a collection, a comic say, counts once, by its cover)
+    const newest = [], seenCols = new Set();
+    for (const i of library.filter(x => x.thumb).sort((a, b) => b.added.localeCompare(a.added))) {
+      if (newest.length >= 3) break;
+      if (!i.collection) { newest.push(i); continue; }
+      if (seenCols.has(i.collection)) continue;
+      seenCols.add(i.collection);
+      const cover = coverOf(membersOf(i.collection));
+      newest.push(cover && cover.thumb ? cover : i);
+    }
     const art = lib.querySelector('.nt-art');
     art.classList.toggle('pics', newest.length > 0);
     art.replaceChildren(...newest.map(i => { const im = make('img'); im.src = thumbSrc(i, 240); im.alt = ''; im.draggable = false; return im; }));
@@ -1434,7 +1425,21 @@
   }, 45e3);
   setInterval(mergeConflicts, 3 * 60e3);
   window.addEventListener('focus', () => { clearTimeout(mergeConflicts.t); mergeConflicts.t = setTimeout(mergeConflicts, 1500); });
+  // a loading state: three hearts hopping in turn over a line of text, and (cards: how many) shimmering
+  // placeholder cards in the shape of what's coming (shape: 'portrait' comics, 'wide' videos)
+  function loader(text, cards = 0, shape = 'wide') {
+    const box = make('div', 'vd-loading is-loading');
+    const hop = make('div', 'ld-hearts');
+    for (let k = 0; k < 3; k++) hop.append(make('i'));
+    box.append(hop, make('span', 'ld-text', text || 'Loading…'));
+    if (cards) {
+      const g = make('div', 'ld-cards ' + shape);
+      for (let k = 0; k < cards; k++) { const c = make('i'); c.style.animationDelay = `${k * 60}ms`; g.append(c); }
+      box.append(g);
+    }
+    return box;
+  }
   window.vaultUI = { make, burst, tagChip, tagBox, pretty, typeOf, nameOf, cleanTags, showTitle, peek, decor, TAB_KEY, foldChips,
-    tagsChanged, rememberTags, tagsOf, addTime, thumbSrc };
+    tagsChanged, rememberTags, tagsOf, addTime, thumbSrc, loader };
   window.vaultTags = { cleanTag, cleanTags, compile, suggest, tagCounts }; // for testing
 })();
