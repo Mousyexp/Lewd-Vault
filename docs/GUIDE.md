@@ -107,7 +107,7 @@ and until you choose otherwise the Browser opens on an anime site and Videos on 
   slides go, what happens at the end), with motion effects, sound and true full screen.
 - **Videos**: long videos get their own section, with Continue watching, your own sites and
   Watch later. The player has A–B loop, speed, frame stepping and keyboard shortcuts. Sites include
-  Eporner, Rule34Video, HentaiCity (full episodes), Hypnotube and Pornhub.
+  Eporner, Rule34Video, HentaiCity and HentaiMama (full episodes), Hypnotube and Pornhub.
 - **Comics**: your books (collections in a comic category) with the page you were on, and E-Hentai
   and MangaDex (erotica) to browse. In the Library a comic is one book card with how far you read;
   a click opens the reader. The reader shows one page, two pages side by side, or one long column,

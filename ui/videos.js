@@ -292,6 +292,69 @@
         return { file: m[1].replace(/&amp;/g, '&'), quality: '480p', tags };
       }
     },
+    hentaimama: {
+      // HentaiMama: hentai episodes. Its lists are pages of episodes; its search finds series, whose
+      // pages list their episodes (the first six series are read). An episode's players come from its
+      // site's own API; the MP4 one names its files by height (1080p, 720p, 480p): 720p is played.
+      name: 'HentaiMama', icon: 'https://hentaimama.io/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', { q }]] :
+        [['Newest', 'episodes/'], ['Newest, page 2', 'episodes/page/2/'], ['Newest, page 3', 'episodes/page/3/'], ['Uncensored', 'genre/uncensored/'], ['3D', 'genre/3d/']],
+      async load(path) {
+        const page = async p => new DOMParser().parseFromString(await api('webJson', 'https://hentaimama.io/' + p, { Accept: 'text/html' }), 'text/html');
+        const episodes = (doc, poster) => [...doc.querySelectorAll('article.episodes, article.item.se, .episodios li')].map(el => {
+          const a = el.querySelector('a[href*="/episodes/"]'), img = el.querySelector('img');
+          const url = a ? a.getAttribute('href') : '';
+          const title = (img && img.getAttribute('alt')) || ((el.querySelector('.b') || {}).textContent || '') + ' ' + ((el.querySelector('.c') || {}).textContent || '');
+          const src = img ? (img.getAttribute('data-src') || img.getAttribute('src')) : poster;
+          return { site: 'hentaimama', id: (url.match(/\/episodes\/([^/]+)\//) || [])[1], title: title.trim(), thumb: src ? proxy(src) : '', duration: 0, sub: 'Episode', url, tags: [] };
+        }).filter(v => v.id && v.url && clean(v.title));
+        if (typeof path === 'string') {
+          const doc = await page(path);
+          const got = episodes(doc);
+          if (got.length) return got;
+          path = { series: [...doc.querySelectorAll('a[href*="/tvshows/"]')].map(a => a.getAttribute('href')) };
+        }
+        const doc = path.q ? await page('?s=' + enc(path.q.trim())) : null;
+        const shows = [...new Set(path.series || [...doc.querySelectorAll('a[href*="/tvshows/"]')].map(a => a.getAttribute('href')))].slice(0, 6);
+        const lists = await Promise.all(shows.map(async u => {
+          try {
+            const d = await page(u.replace('https://hentaimama.io/', ''));
+            const poster = (d.querySelector('meta[property="og:image"]') || { content: '' }).content;
+            const name = ((d.querySelector('h1') || {}).textContent || '').trim();
+            return [...d.querySelectorAll('a[href*="/episodes/"]')].map(a => a.getAttribute('href')).filter((x, k, all) => all.indexOf(x) === k).map(url => {
+              const n = (url.match(/episode-(\d+)/) || [])[1];
+              return { site: 'hentaimama', id: (url.match(/\/episodes\/([^/]+)\//) || [])[1], title: n ? `${name} Episode ${n}` : name, thumb: poster ? proxy(poster) : '', duration: 0, sub: 'Episode', url, tags: [] };
+            });
+          } catch (e) { return []; }
+        }));
+        return lists.flat().filter(v => v.id && clean(v.title));
+      },
+      // the episode's file (its MP4 player) and its genres
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const post = (html.match(/data-post="(\d+)"/) || html.match(/a:\s*'(\d+)'/) || [])[1];
+        if (!post) throw new Error('HentaiMama has no player for this episode');
+        const players = JSON.parse(await api('webPost', 'https://hentaimama.io/wp-admin/admin-ajax.php', { action: 'get_player_contents', a: post }, { Referer: v.url }));
+        const embeds = players.map(x => (String(x).match(/src="([^"]+)"/) || [])[1]).filter(Boolean).map(u => u.replace(/&#038;/g, '&').replace(/\\\//g, '/'));
+        embeds.sort((x, y) => (/dt_embed=hls-mp4/.test(y) ? 2 : /dt_embed=rtmp/.test(y) ? 1 : 0) - (/dt_embed=hls-mp4/.test(x) ? 2 : /dt_embed=rtmp/.test(x) ? 1 : 0));
+        let files = [];
+        for (const e of embeds) {
+          try {
+            const page = await api('webJson', e, { Accept: 'text/html', Referer: v.url });
+            files = [...page.matchAll(/https?:\\?\/\\?\/[^"'\s]+?\.mp4/g)].map(m => m[0].replace(/\\\//g, '/'));
+            if (files.length) break;
+          } catch (err) {}
+        }
+        const h = f => +((f.match(/(\d{3,4})p/) || [])[1] || 0);
+        files = [...new Set(files)].sort((x, y) => h(y) - h(x));
+        const best = files.find(f => h(f) === 720) || files.find(f => h(f) && h(f) <= 1080) || files[0];
+        if (!best) throw new Error('HentaiMama has no file for this episode');
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const tags = [...doc.querySelectorAll('.sgeneros a[href*="/genre/"]')].map(x => (x.getAttribute('href').match(/\/genre\/([^/]+)/) || [])[1]).filter(Boolean).map(t => decodeURIComponent(t).replace(/-/g, '_')).filter((t, k, all) => all.indexOf(t) === k).slice(0, 24);
+        if (!clean(tags.join(' '))) throw new Error('This episode is tagged with something never shown here');
+        return { file: best, quality: (h(best) || 720) + 'p', tags };
+      }
+    },
     hypnotube: {
       // Hypnotube: hypno, sissy, gooning and audio videos people make and upload. Read from its pages; its
       // search answers only through a session (the form is sent first: webFormThenGet).
@@ -402,7 +465,7 @@
     // the Browser's first-run setup)
     if (!vcfg.videos.animeFirst) {
       vcfg.videos.animeFirst = true;
-      const first = ['hentaicity', 'rule34video'];
+      const first = ['hentaicity', 'hentaimama', 'rule34video'];
       vcfg.videos.order = [...first, ...vcfg.videos.order.filter(id => !first.includes(id))];
       if (!vcfg.browserSetup) { site = 'hentaicity'; try { localStorage.setItem('imageVault.videoSite', site); } catch (e) {} }
       window.vaultDiscover.saveConfig();
@@ -768,7 +831,7 @@
   });
   // a page address pasted on the Add page: its file (Eporner, Rule34Video)
   async function resolveUrl(url) {
-    const site = /eporner\.com/.test(url) ? 'eporner' : /rule34video\.com/.test(url) ? 'rule34video' : /hypnotube\.com\/video\//.test(url) ? 'hypnotube' : /hentaicity\.com\/video\//.test(url) ? 'hentaicity' : '';
+    const site = /eporner\.com/.test(url) ? 'eporner' : /rule34video\.com/.test(url) ? 'rule34video' : /hypnotube\.com\/video\//.test(url) ? 'hypnotube' : /hentaicity\.com\/video\//.test(url) ? 'hentaicity' : /hentaimama\.io\/episodes\//.test(url) ? 'hentaimama' : '';
     if (!site) {
       if (!vcfg) await loadOwn();
       const mine = Object.values(SITES).find(x => x.custom && host(url) === host(x.custom.base));
