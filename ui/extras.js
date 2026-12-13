@@ -187,7 +187,7 @@
       renderLibrary();
     }));
     else acts.append(button('primary', 'Add files', () => document.querySelector('nav [data-tab="add"]').click()),
-      button('', 'Open the Browser', () => document.querySelector('nav [data-tab="discover"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))));
+      button('em-browser', 'Open the Browser', () => document.querySelector('nav [data-tab="discover"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))));
     text.append(acts);
     empty.replaceChildren(art, text);
   });
@@ -511,12 +511,19 @@
     setTimeout(() => pinInput.focus(), 50);
   }
   let tries = 0;
-  // (the phone opens it with Face ID, and knows a second, decoy PIN: window.vaultPin)
+  // (the phone opens it with Face ID; a second, decoy PIN is in disguise.js: window.vaultPinAlt)
   function unlockNow() {
     locked = false; tries = 0;
     html.classList.remove('pin-locked');
     lockScreen.classList.add('hidden');
     lastSeen = Date.now();
+  }
+  // a PIN typed somewhere else (the calculator look): true when it opened the app
+  async function tryPin(v) {
+    if (!v || !pinSet()) return false;
+    if (await pinHash(v, settings.pin.salt) === settings.pin.hash) { unlockNow(); dispatchEvent(new CustomEvent('vault-pin', { detail: { ok: true } })); return true; }
+    if (window.vaultPinAlt && await window.vaultPinAlt(v)) { unlockNow(); return true; }
+    return false;
   }
   async function tryUnlock() {
     const v = pinInput.value;
@@ -542,8 +549,11 @@
   setInterval(() => { if (awayMinutes() && !locked && Date.now() - lastSeen > awayMinutes() * 60e3) lock(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && awayMinutes() && Date.now() - lastSeen > awayMinutes() * 60e3) lock(); });
   addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && (e.key === 'l' || e.key === 'L') && pinSet()) { e.preventDefault(); lock(); } });
-  setupReady.then(() => { if (pinSet()) lock(); });
-  window.vaultPin = { lock, unlock: () => { if (locked) { unlockNow(); dispatchEvent(new CustomEvent('vault-pin', { detail: { ok: true, by: 'biometric' } })); } }, isLocked: () => locked, hash: pinHash, isSet: pinSet };
+  // the PIN (and the decoy's) are kept in settings.json but aren't in SETTINGS: brought back by hand
+  const keptPins = s => { for (const k of ['pin', 'decoyPin']) if (s && s[k] && s[k].hash) settings[k] = s[k]; };
+  try { keptPins(JSON.parse(localStorage.getItem('imageVault.settings'))); } catch (e) {}
+  setupReady.then(s => { keptPins(s && s.settings); if (pinSet()) lock(); });
+  window.vaultPin = { lock, unlock: () => { if (locked) { unlockNow(); dispatchEvent(new CustomEvent('vault-pin', { detail: { ok: true, by: 'biometric' } })); } }, isLocked: () => locked, hash: pinHash, isSet: pinSet, tryPin, redraw: () => drawMaint() };
   async function askNewPin() {
     return window.vaultSites.sheet(pinSet() ? 'Change your PIN' : 'Set a PIN', (body, close) => {
       body.append(make('p', 'dc-sheet-lead', 'Four to twelve digits. The app asks for it when it starts, after you\'ve been away (if you choose), and on Ctrl+L. It covers the app; it doesn\'t encrypt your files.'));
@@ -584,10 +594,11 @@
     pinActs.append(button(pinSet() ? '' : 'primary', pinSet() ? 'Change PIN…' : 'Set a PIN…', askNewPin));
     if (pinSet()) pinActs.append(button('danger', 'Turn off', async () => {
       if (!confirm('Turn the PIN lock off?')) return;
-      delete settings.pin; saveSettingsSoon(); drawMaint(); toast('PIN lock off', 'ok');
+      delete settings.pin; delete settings.decoyPin; saveSettingsSoon(); drawMaint(); toast('PIN lock off', 'ok');
     }));
     pinRow.append(pinActs);
     maint.append(pinRow);
+    if (window.vaultPinExtra) window.vaultPinExtra(maint); // the decoy PIN (disguise.js)
     // backup and health
     maint.append(make('h3', '', 'Backup and health'));
     const bk = make('div', 'setting mt-row');

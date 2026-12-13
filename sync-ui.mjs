@@ -307,6 +307,7 @@ patch(`</body>`, `<script src="/desktop.js"></script>
 <script src="/coach.js"></script>
 <script src="/share.js"></script>
 <script src="/extras.js"></script>
+<script src="/disguise.js"></script>
 <script src="/streamline.js"></script>
 <script src="/fun.js"></script>
 <script src="/chat.js"></script>
@@ -352,6 +353,7 @@ copy(new URL('ui/coach.js', here), new URL('coach.js', out));
 copy(new URL('ui/share.js', here), new URL('share.js', out));
 copy(new URL('ui/chat.js', here), new URL('chat.js', out));
 copy(new URL('ui/extras.js', here), new URL('extras.js', out));
+copy(new URL('ui/disguise.js', here), new URL('disguise.js', out));
 copy(new URL('ui/streamline.js', here), new URL('streamline.js', out));
 copy(new URL('ui/fun.js', here), new URL('fun.js', out)); // (the fun features: appreciating, stars, NSFW levels)
 copy(new URL('mobile/ui/phone.js', here), new URL('phone.js', out));

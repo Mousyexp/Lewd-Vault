@@ -3507,3 +3507,28 @@ html.desktop[data-theme="cyber"] nav :is([data-tab="cleanup"], [data-tab="settin
 .cm-pages.column > img { display: block; width: min(100%, 900px); max-height: none; min-height: 300px; margin: 0 auto; }
 .cm-pages > img.bad { min-height: 60px; }
 html.cm-reading { overflow: hidden; }
+
+/* ---------- the PIN lock's disguises (disguise.js): a clock lock screen, a calculator ---------- */
+.pin-lock.dg-on > .pin-card { visibility: hidden; }
+.pin-lock.dg-on:has(.dg-clock.hidden):has(.dg-calc.hidden) > .pin-card { visibility: visible; }
+.dg-clock, .dg-calc { position: absolute; inset: 0; z-index: 2; }
+.dg-clock.hidden, .dg-calc.hidden { display: none; }
+.dg-clock { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9vh 0 6vh; cursor: pointer; outline: none; color: #fff;
+  background: radial-gradient(120% 80% at 20% 10%, #5b6cff 0%, transparent 60%), radial-gradient(90% 70% at 90% 30%, #ff7ab6 0%, transparent 60%), radial-gradient(100% 90% at 50% 110%, #1fb5a3 0%, transparent 65%), #141a3a; }
+.dg-clock-top { display: grid; justify-items: center; gap: 2px; text-shadow: 0 2px 18px rgba(0, 0, 0, .25); }
+.dg-date { font-size: 21px; font-weight: 700; opacity: .9; }
+.dg-time { font-size: clamp(96px, 17vw, 190px); line-height: 1; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.dg-hint { padding: 8px 18px; border-radius: 999px; background: rgba(255, 255, 255, .16); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-size: 14px; font-weight: 700; }
+.dg-calc { display: grid; place-items: center; background: #000; }
+.dg-calc-card { display: grid; gap: 14px; width: 340px; }
+.dg-calc-show { display: grid; justify-items: end; min-height: 120px; align-content: end; padding: 0 10px; color: #fff; }
+.dg-calc-expr { min-height: 22px; color: #8e8e93; font-size: 18px; }
+.dg-calc-out { font-size: 64px; font-weight: 300; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.dg-key { height: 72px; border: 0; border-radius: 999px; background: #333; color: #fff; font: inherit; font-size: 28px; cursor: pointer; transition: filter .12s; }
+.dg-key:hover { filter: brightness(1.25); }
+.dg-key:active { filter: brightness(1.6); }
+.dg-key.fn { background: #a5a5a5; color: #000; }
+.dg-key.op { background: #ff9f0a; }
+/* the decoy PIN: an empty Library, the rest out of sight */
+html.lv-decoy .em-browser, html.lv-decoy nav :is([data-tab="discover"], [data-tab="chat"], [data-tab="slideshow"], [data-tab="stats"], [data-tab="videos"], [data-tab="comics"], [data-tab="audio"]) { display: none !important; }

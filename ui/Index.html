@@ -1541,7 +1541,7 @@ async function packThumbs() {
     const s = await needSetup();
     // the latest list, which also becomes ours (its checksum is now the current one)
     const fresh = await fetchIndex(true);
-    if (fresh) library = fresh;
+    if (fresh) library = window.vaultDecoy ? [] : fresh;
     const loose = (library || [])
       .filter(i => i.thumb && !i.thumb.includes(':'))
       .sort((a, b) => a.added.localeCompare(b.added));
@@ -1829,10 +1829,10 @@ function makeRow(row) {
 async function loadLibraryData() {
   if (!library) {
     const c = await cachedTracked('index');
-    if (c) { library = c.data; libraryMd5 = c.md5; }
+    if (c) { library = window.vaultDecoy ? [] : c.data; libraryMd5 = c.md5; }
   }
   const [fresh] = await Promise.all([fetchIndex(false), loadViews().catch(e => console.warn('Views not loaded: ' + errMsg(e)))]);
-  if (fresh) library = fresh;
+  if (fresh) library = window.vaultDecoy ? [] : fresh;
   if (!library) library = [];
   renderCollectionList();
   return !!fresh;
