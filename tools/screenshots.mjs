@@ -123,6 +123,40 @@ await ctx.addInitScript(({ port, fake, posts }) => {
     return v.ok;
   };
   window.__panic = [];
+  // a demo Chat (for the GIF): a few people and a room; what you send is answered after a moment
+  if (fake.chat) {
+    const hex = n => [...Array(64)].map((_, k) => ((n * 7 + k * 13) % 16).toString(16)).join('');
+    const me = hex(1), t0 = Date.now(), min = 60000;
+    const people = [['Mira', hex(2)], ['Kenji', hex(3)], ['Luna', hex(4)], ['Sora', hex(5)]];
+    const msg = (from, nick, text, ago, mine) => ({ id: Math.random().toString(36).slice(2), from, nick, at: t0 - ago * min, text, mine: !!mine, state: mine ? 'sent' : 'received', reacts: {}, reply: '', sys: '', via: '' });
+    const convs = [
+      { id: people[0][1], kind: 'dm', name: 'Mira', pinned: true, unread: 0, extra: { fav: true, verified: true },
+        msgs: [msg(people[0][1], 'Mira', 'did you see the new beach set? 🏖️', 42), msg(me, 'You', 'yes!! the straw hat one is my favourite', 40, 1), msg(people[0][1], 'Mira', 'same, saving it right now', 39)] },
+      { id: 'r:cozy', kind: 'room', name: '#cozy-corner', unread: 3, extra: { locked: false },
+        msgs: [msg(people[1][1], 'Kenji', 'anyone tried the comic reader on the Vita?', 30), msg(people[2][1], 'Luna', 'two-page mode is so good', 28), msg(people[3][1], 'Sora', 'right to left works too', 27)] },
+      { id: people[2][1], kind: 'dm', name: 'Luna', unread: 1, extra: { fav: false },
+        msgs: [msg(people[2][1], 'Luna', 'sent you a room invite ✨', 90)] },
+      { id: people[3][1], kind: 'dm', name: 'Sora', unread: 0, extra: { fav: false },
+        msgs: [msg(me, 'You', 'thanks for the tip!', 60 * 26, 1), msg(people[3][1], 'Sora', 'anytime 💜', 60 * 26 - 2)] }
+    ];
+    let rev = 1, open = '';
+    const view = c => { const l = c.msgs[c.msgs.length - 1]; return { id: c.id, kind: c.kind, name: c.name, pinned: !!c.pinned, muted: false, unread: c.unread, at: l ? l.at : 0, last: l ? (l.mine ? 'You: ' : '') + l.text : '', extra: c.extra, typing: c.typing || 0, ttl: 0 }; };
+    const replies = ['haha yes 😄', 'sending you one in a sec', 'ooh nice, show me later!'];
+    window.__chat = async (name, args) => {
+      const c = convs.find(x => x.id === args[0]);
+      if (name === 'chatReady') return true;
+      if (name === 'chatState') return args[0] === rev ? { rev } : { rev, me: { id: me, nick: 'You', code: 'lvchat:' + me }, relays: [{ url: 'wss://relay', up: true, rtt: 80 }], custom: false, pool: { mode: 'auto', known: 5, working: 5 }, convs: convs.map(view), blocked: [], outbox: 0, prefs: { receipts: true, typing: true } };
+      if (name === 'chatMessages') { if (c) { open = c.id; if (c.unread) { c.unread = 0; rev++; } } return c ? c.msgs.slice(-(args[2] || 50)) : []; }
+      if (name === 'chatSend' && c) {
+        c.msgs.push({ ...msg(me, 'You', args[1], 0, 1), at: Date.now() }); rev++;
+        const who = c.kind === 'dm' ? [c.id, c.name] : people[1];
+        setTimeout(() => { c.typing = Date.now(); rev++; }, 900);
+        setTimeout(() => { c.typing = 0; c.msgs.push({ ...msg(who[0], who[1], replies[(c.msgs.length) % replies.length], 0), at: Date.now() }); rev++; }, 3000);
+        return true;
+      }
+      return name === 'chatSignals' ? [] : true;
+    };
+  }
   const quiet = new Set(['window_ready', 'window_action', 'set_panic_key', 'set_panic_mode', 'restart_app', 'unlock']);
   window.__TAURI__ = {
     core: {
@@ -130,6 +164,7 @@ await ctx.addInitScript(({ port, fake, posts }) => {
         if (cmd === 'api') {
           if (a.name === 'fastLane') return null;
           if (a.name === 'lockState') return window.__lock || { untraceable: false, locked: false };
+          if (a.name.startsWith('chat') && window.__chat) return window.__chat(a.name, a.args || []);
           if (fake[a.name]) return fake[a.name];
           // the stand-in picture site
           const url = a.name === 'webJson' ? String(a.args[0] || '') : '';
@@ -157,6 +192,7 @@ await ctx.addInitScript(({ port, fake, posts }) => {
         { id: 'untraceable', name: 'Untraceable', found: true, folder: 'C:\\Users\\you\\Documents\\data.temp\\vault' }],
       current: 'C:\\Users\\you\\Documents\\Image Vault data', currentItems: 25
     },
+    chat: true,
     // a PS Vita on the network, for the Add screen's PS Vita card
     vitaList: {
       toGet: [{ category: 'Clips' }, { category: 'Clips' }, { category: 'Spicy' }],
@@ -180,6 +216,21 @@ const shot = async (name, fullClip) => {
   execFileSync('python3', ['-c', `from PIL import Image; Image.open(r'''${png}''').convert('RGB').save(r'''${path.join(out, name + '.webp')}''', lossless=True, method=6)`]);
   console.log('saved', name);
 };
+
+// record(name, run): screenshots every ~70 ms while run() goes, made into docs/screenshots/<name>.gif
+// (half size, 12.5 frames a second, the frames evenly spaced in time)
+async function record(name, run, w = 700) {
+  const dir = path.join(work, 'rec-' + name); fs.mkdirSync(dir, { recursive: true });
+  let on = true;
+  const loop = (async () => { while (on) { const t = Date.now(); await tidy().catch(() => {}); await page.screenshot({ path: path.join(dir, t + '.png') }).catch(() => {}); await sleep(Math.max(0, 70 - (Date.now() - t))); } })();
+  await run(); on = false; await loop;
+  const fr = fs.readdirSync(dir).map(f => +f.slice(0, -4)).sort((a, b) => a - b), seq = path.join(work, 'seq-' + name); fs.mkdirSync(seq);
+  let k = 0;
+  for (let t = fr[0], j = 0; t <= fr[fr.length - 1]; t += 80) { while (j + 1 < fr.length && fr[j + 1] <= t) j++; fs.copyFileSync(path.join(dir, fr[j] + '.png'), path.join(seq, String(k++).padStart(5, '0') + '.png')); }
+  execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', '-framerate', '12.5', '-i', path.join(seq, '%05d.png'), '-vf',
+    `scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, '-loop', '0', path.join(out, name + '.gif')]);
+  console.log('saved', name + '.gif');
+}
 
 console.log('opening the page');
 await page.goto(`http://localhost:${WEB}/index.html`);
@@ -364,6 +415,37 @@ await step('lock', async () => {
   await shot('lock-calc');
   await press('Escape', '2', '4', '6', '8', 'Enter');
   await sleep(1200);
+  await page.evaluate(() => { delete settings.pin; settings.pinLook = 'pad'; vaultPin.redraw(); });
+});
+// the GIFs: Chat (a message sent, "typing…", the answer) and the PIN lock's three looks
+await step('chat', async () => {
+  await page.evaluate(() => { try { localStorage.setItem('lv.chatOn', '1'); } catch (e) {} });
+  await page.evaluate(() => document.querySelector('nav [data-tab="chat"]').click());
+  await sleep(2500);
+  await record('chat', async () => {
+    await sleep(1200);
+    await page.locator('#tab-chat .ch-row').nth(1).click(); await sleep(1800);
+    await page.locator('#tab-chat .ch-row').first().click(); await sleep(1400);
+    await page.locator('#tab-chat .ch-composer textarea').click();
+    await page.keyboard.type('just added it to my vault, sending it to the Vita now 🎮', { delay: 45 });
+    await sleep(400); await page.keyboard.press('Enter');
+    await sleep(5200);
+  });
+});
+await step('lockgif', async () => {
+  await tab('library');
+  await page.evaluate(async () => { settings.pin = { salt: 'demo', hash: await vaultPin.hash('2468', 'demo'), idle: 0 }; });
+  await record('lock-looks', async () => {
+    await page.evaluate(() => { settings.pinLook = 'clock'; vaultPin.lock(); }); await sleep(2600);
+    await press('Enter'); await sleep(900);
+    for (const k of '2468') { await press(k); await sleep(260); }
+    await press('Enter'); await sleep(1800);
+    await page.evaluate(() => { settings.pinLook = 'calc'; vaultPin.lock(); }); await sleep(1200);
+    for (const k of ['1', '2', '*', '3', 'Enter']) { await press(k); await sleep(380); }
+    await sleep(900); await press('Escape'); await sleep(300);
+    for (const k of '2468') { await press(k); await sleep(300); }
+    await press('Enter'); await sleep(2000);
+  });
   await page.evaluate(() => { delete settings.pin; settings.pinLook = 'pad'; vaultPin.redraw(); });
 });
 await step('emergency', async () => {

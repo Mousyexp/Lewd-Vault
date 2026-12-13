@@ -11,7 +11,9 @@
 
 <p align="center">Private gallery, video player and comic reader for Windows. Includes a browser for image, video and comic sites, a PIN lock with disguises, an encrypted Untraceable mode, and two-way sync with Google Drive and the <a href="https://github.com/Mousyexp/Lewd-Vault-Vita">Lewd Vault for PS Vita</a> app.</p>
 
-## 📚 Library
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-library.png" alt="📚 Library" height="44"></h2>
 
 <table>
 <tr>
@@ -24,7 +26,9 @@
 </tr>
 </table>
 
-## 🎬 Viewing
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-viewing.png" alt="🎬 Viewing" height="44"></h2>
 
 <table>
 <tr>
@@ -37,20 +41,24 @@
 </tr>
 </table>
 
-## 👀 Security
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-security.png" alt="👀 Security" height="44"></h2>
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Lock screen</b><br><img src="docs/screenshots/lock-clock.webp" alt="Lock screen"></td>
-<td width="50%" valign="top"><b>Calculator</b><br><img src="docs/screenshots/lock-calc.webp" alt="Calculator"></td>
+<td width="50%" valign="top"><b>Lock disguises</b><br><img src="docs/screenshots/lock-looks.gif" alt="Lock disguises"></td>
+<td width="50%" valign="top"><b>Emergency key</b><br><img src="docs/screenshots/emergency.webp" alt="Emergency key"></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Emergency key</b><br><img src="docs/screenshots/emergency.webp" alt="Emergency key"></td>
 <td width="50%" valign="top"><b>Untraceable</b><br><img src="docs/screenshots/password.webp" alt="Untraceable"></td>
+<td width="50%" valign="top"><b>Encrypted chat</b><br><img src="docs/screenshots/chat.gif" alt="Encrypted chat"></td>
 </tr>
 </table>
 
-## 📖 Comics
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-comics.png" alt="📖 Comics" height="44"></h2>
 
 <table>
 <tr>
@@ -63,7 +71,9 @@
 </tr>
 </table>
 
-## 🌐 Browser
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-browser.png" alt="🌐 Browser" height="44"></h2>
 
 <table>
 <tr>
@@ -80,7 +90,11 @@
 </tr>
 </table>
 
-## ☁️ Sync
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-sync.png" alt="☁️ Sync" height="44"></h2>
+
+<p align="center"><img src="docs/sync.gif" alt="The same vault on Windows and PS Vita" width="100%"></p>
 
 <table>
 <tr>
@@ -93,7 +107,9 @@
 </tr>
 </table>
 
-## ⚙️ Settings
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-settings.png" alt="⚙️ Settings" height="44"></h2>
 
 <table>
 <tr>
@@ -102,7 +118,9 @@
 </tr>
 </table>
 
-## 📦 Install
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-install.png" alt="📦 Install" height="44"></h2>
 
 1. Download `Lewd.Vault.msi` (installer) or `Lewd.Vault.Portable.zip` from [Releases](https://github.com/Mousyexp/Lewd-Vault/releases/latest).
 2. On "Windows protected your PC", choose **More info → Run anyway** (the app is not code-signed).
@@ -110,7 +128,9 @@
 
 Requires WebView2 (included in Windows 10 and 11).
 
-## 🛠️ Build
+<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
+
+<h2><img src="docs/anim/h-build.png" alt="🛠️ Build" height="44"></h2>
 
 ```bash
 npm install
