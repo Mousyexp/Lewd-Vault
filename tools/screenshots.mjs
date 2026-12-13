@@ -206,6 +206,15 @@ const tidy = () => page.evaluate(() => {
   document.querySelectorAll('.badge-toast, #splash').forEach(e => e.remove());
   const t = document.getElementById('toast');
   if (t) t.className = 'hidden';
+  // explicit words in the sites' titles and tags are starred out (first letter kept): "D***"
+  const rude = /\b(dick|dicks|cock|cocks|pussy|pussies|fuck|fucks|fucked|fucking|sex|sexy|cum|cums|cumming|creampie|milf|milfs|hardcore|tits|titty|titties|boobs|anal|porn|slut|sluts|horny|blowjob|handjob|paizuri|orgasm|naked|nude|nudes|penis|vagina|rape|raped|gangbang|bukkake)\b/gi;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    const p = n.parentElement;
+    if (!p || p.closest('nav, .sidebar, script, style')) continue;
+    if (rude.test(n.nodeValue)) { rude.lastIndex = 0; n.nodeValue = n.nodeValue.replace(rude, m => m[0] + '*'.repeat(m.length - 1)); }
+    rude.lastIndex = 0;
+  }
 });
 const tab = async name => { await page.click(`nav [data-tab="${name}"]`); await sleep(900); };
 const shot = async (name, fullClip) => {
