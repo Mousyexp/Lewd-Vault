@@ -1408,15 +1408,18 @@
     setTimeout(() => rip.remove(), 600);
     chip.classList.remove('squish'); void chip.offsetWidth; chip.classList.add('squish');
   }, true);
-  // Two PCs changed the vault at once and the cloud service kept both ("index (1).csv"): fold the
-  // copy in (main.rs merge_conflicts) at start, every few minutes and on coming back to the window.
+  // Two devices changed the vault at once and the cloud service kept both ("index (1).csv"): fold the
+  // copy in (vaultsync.rs merge_conflicts) at start, every few minutes and on coming back to the window.
   async function mergeConflicts() {
     try {
       const r = await api('mergeConflicts');
-      if (!r.files.length) return;
-      const what = [r.added && `${fmtN(r.added)} ${r.added === 1 ? 'item' : 'items'}`, r.counts && 'view counts'].filter(Boolean).join(' and ');
-      toast(`Merged ${r.files.join(', ')} from another PC${what ? ` (${what})` : ''}. The copy is in _app/backups/conflicts.`, 'ok');
-      if (r.added || r.counts) loadLibrary();
+      if (!r.files.length && !r.removed) return;
+      const n = (k, one, many) => k && `${fmtN(k)} ${k === 1 ? one : many}`;
+      const what = [n(r.added, 'item', 'items'), r.counts && 'view counts', n(r.removed, 'deleted item', 'deleted items'),
+        n(r.renumbered, 'item renumbered', 'items renumbered')].filter(Boolean).join(', ');
+      toast(r.files.length ? `Merged ${r.files.join(', ')} from another device${what ? ` (${what})` : ''}. The copy is in _app/backups/conflicts.`
+        : `Took out ${n(r.removed, 'item', 'items')} deleted on another device.`, 'ok');
+      if (r.added || r.counts || r.removed || r.files.length) loadLibrary();
     } catch (e) { console.warn('Conflict check: ' + errMsg(e)); }
   }
   setTimeout(mergeConflicts, 4000);

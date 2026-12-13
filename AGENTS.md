@@ -16,7 +16,8 @@ and the code layout. `mobile/` and the `cfg(mobile)` code are paused: kept, not 
   Every patch in `sync-ui.mjs` must match exactly once, or the build stops.
 - **The vault format must not change.** `index.csv`/`views.csv` (BOM, CRLF), the `_app/` layout, the
   file names and the `LVX1` encryption are shared with the PS Vita app; the tests compare bytes.
-  `src-tauri/tests/fixtures/**` is `-text` in `.gitattributes` for that reason.
+  `src-tauri/tests/fixtures/**` is `-text` in `.gitattributes` for that reason. `docs/VAULT_FORMAT.md`
+  is the contract with the Vita app: change it and `vaultsync.rs` together, additive changes only.
 - **Do not rename** the bundle identifier (`local.imagevault.desktop`), the data folder names
   ("Image Vault data", "Image Vault Desktop") or the config file: existing installs would lose
   their vault.

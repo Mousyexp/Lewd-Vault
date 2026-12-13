@@ -46,6 +46,7 @@ mod chat;
 mod phone;
 mod recycle;
 mod storage;
+mod vaultsync;
 mod web;
 
 const INDEX_NAME: &str = "index.csv";
@@ -585,79 +586,10 @@ impl Vault {
         }
     }
 
-    // Folds conflict copies of index.csv and views.csv into the real ones: items only the copy lists
-    // (and whose file is in the vault) are added, and each item's counts take the higher of the two.
-    // Where both list an item, this PC's details win. The copy then moves to _app/backups/conflicts.
-    fn merge_conflicts(&self) -> Res<Value> {
-        let copies: Vec<(PathBuf, bool)> = fs::read_dir(&self.root).map_err(err)?.flatten()
-            .filter(|e| e.path().is_file())
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if is_conflict_copy(&name, "index") { Some((e.path(), true)) }
-                else if is_conflict_copy(&name, "views") { Some((e.path(), false)) }
-                else { None }
-            })
-            .collect();
-        if copies.is_empty() {
-            return Ok(json!({ "files": [], "added": 0, "counts": 0 }));
-        }
-        let _g = self.lock.lock().unwrap();
-        self.backup_daily();
-        let (mut added, mut counts, mut files) = (0usize, 0usize, Vec::new());
-        for (path, is_index) in copies {
-            let Ok(bytes) = crypt::read(&path) else { continue }; // (still being synced: next time)
-            let text = String::from_utf8_lossy(&bytes);
-            if is_index {
-                let (ours, _) = self.load_index()?;
-                let ids: HashSet<&str> = ours.iter().map(|i| i.id.as_str()).collect();
-                let uids: HashSet<&str> = ours.iter().map(|i| i.uid.as_str()).filter(|u| !u.is_empty()).collect();
-                let new: Vec<Item> = items_from_csv(&text).into_iter()
-                    .filter(|i| !i.id.is_empty() && !ids.contains(i.id.as_str()) && !uids.contains(i.uid.as_str()))
-                    .filter(|i| self.main_path(i).exists() || (is_uid(&i.uid) && self.item_path(&i.uid).is_ok()))
-                    .collect();
-                if !new.is_empty() {
-                    added += new.len();
-                    let mut all = (*ours).clone();
-                    all.extend(new);
-                    self.write_index(&all)?;
-                }
-            } else {
-                let (mut ours, _) = self.load_views()?;
-                let mut changed = 0;
-                for t in views_from_csv(&text) {
-                    match ours.iter_mut().find(|o| o.id == t.id) {
-                        Some(o) => {
-                            let before = (o.views, o.likes, o.seconds);
-                            o.views = o.views.max(t.views);
-                            o.likes = o.likes.max(t.likes);
-                            o.seconds = o.seconds.max(t.seconds);
-                            if t.last > o.last { o.last = t.last; }
-                            if t.last_like > o.last_like { o.last_like = t.last_like; }
-                            if before != (o.views, o.likes, o.seconds) { changed += 1; }
-                        }
-                        None if !t.id.is_empty() => { ours.push(t); changed += 1; }
-                        None => {}
-                    }
-                }
-                if changed > 0 {
-                    counts += changed;
-                    self.write_views(&ours)?;
-                }
-            }
-            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let dir = self.app_dir("backups").join("conflicts");
-            let _ = fs::create_dir_all(&dir);
-            let to = dir.join(format!("{}_{name}", Local::now().format("%Y%m%d-%H%M%S")));
-            if fs::rename(&path, &to).is_err() && fs::copy(&path, &to).is_ok() {
-                let _ = fs::remove_file(&path);
-            }
-            files.push(name);
-        }
-        Ok(json!({ "files": files, "added": added, "counts": counts }))
-    }
-
     // Returns the checksum of what was written.
     fn write_index(&self, items: &[Item]) -> Res<String> {
+        self.format_ok()?;
+        self.stamp_format();
         self.backup_daily();
         let text = to_csv(items);
         *self.cache.lock().unwrap() = None;
@@ -671,6 +603,7 @@ impl Vault {
     }
 
     fn write_views(&self, rows: &[ViewRow]) -> Res<String> {
+        self.format_ok()?;
         self.backup_daily();
         let text = views_csv(rows);
         write_atomic(&self.root.join(VIEWS_NAME), text.as_bytes())?;
@@ -680,9 +613,11 @@ impl Vault {
     // Applies a change to the index under the lock; returns the checksums before and after.
     fn change_index(&self, change: impl FnOnce(&mut Vec<Item>)) -> Res<Value> {
         let _g = self.lock.lock().unwrap();
-        let (items, prev) = self.load_index()?;
-        let mut items = (*items).clone();
+        let (before, prev) = self.load_index()?;
+        let mut items = (*before).clone();
         change(&mut items);
+        self.format_ok()?;
+        self.log_edits(&before, &items)?;
         Ok(json!({ "prev": prev, "md5": self.write_index(&items)? }))
     }
 
@@ -1192,6 +1127,11 @@ impl Vault {
         item.file = file_name(&item.uid, &item.added, &item.kind, &item.category, nsfw, quality, &ext_of(&item.file));
         let to = self.main_path(item);
         let page = for_page(item);
+        self.format_ok()?;
+        let (before, after) = (self.load_index()?.0, items[k].clone());
+        if let Some(old) = before.iter().find(|i| i.id == after.id) {
+            self.log_edits(std::slice::from_ref(old), std::slice::from_ref(&after))?;
+        }
         if to != from {
             fs::create_dir_all(to.parent().unwrap()).map_err(err)?;
             fs::rename(&from, &to).map_err(|e| format!("Could not move the file: {e}"))?;
@@ -1213,18 +1153,12 @@ impl Vault {
         let result = {
             let _g = self.lock.lock().unwrap();
             let (items, prev) = self.load_index()?;
-            for i in items.iter().filter(|i| gone.contains(i.id.as_str())) {
-                let main = self.main_path(i);
-                paths.push(if main.exists() { main } else { self.resolve(&i.id).unwrap_or(main) });
-                let thumb = if i.thumb.contains(':') { "" } else { &i.thumb };
-                for helper in [&i.preview_id, &i.stream_id, &thumb.to_string()] {
-                    if !helper.is_empty() {
-                        if let Ok(p) = self.resolve(helper) {
-                            paths.push(p);
-                        }
-                    }
-                }
+            self.format_ok()?;
+            let going: Vec<&Item> = items.iter().filter(|i| gone.contains(i.id.as_str())).collect();
+            for i in &going {
+                paths.extend(self.item_files(i));
             }
+            self.log_deleted(&going)?;
             let kept: Vec<Item> = items.iter().filter(|i| !gone.contains(i.id.as_str())).cloned().collect();
             let md5 = self.write_index(&kept)?;
             let (views, views_prev) = self.load_views()?;
@@ -1235,18 +1169,7 @@ impl Vault {
             };
             json!({ "count": ids.len(), "prev": prev, "md5": md5, "viewsPrev": views_prev, "viewsMd5": views_md5 })
         };
-        for p in paths.into_iter().filter(|p| p.exists()) {
-            // the Recycle Bin, or (a cloud drive may not have one; untraceable: the bin is a trace) the
-            // vault's own _trash folder
-            if crypt::untraceable() || recycle::delete(&p).is_err() {
-                let bin = self.root.join("_trash");
-                let _ = fs::create_dir_all(&bin);
-                let to = bin.join(p.file_name().unwrap_or_default());
-                if fs::rename(&p, &to).is_err() && fs::copy(&p, &to).is_ok() {
-                    let _ = fs::remove_file(&p);
-                }
-            }
-        }
+        self.to_bin(paths);
         Ok(result)
     }
 

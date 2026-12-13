@@ -699,9 +699,10 @@ fn trash_remote(vault: &Vault, id: &str) -> Res<()> {
 
 // ---------- the vault folder on this PC ----------
 
-/// What syncs: everything but what's made again anyway or only means something on this PC.
+/// What syncs: everything but what's made again anyway or only means something on this PC (the
+/// files deleted here, in _trash, included).
 fn ok_path(rel: &str) -> bool {
-    !(rel == "_app/cache" || rel.starts_with("_app/cache/") || rel.starts_with("_app/.incoming") || rel.starts_with("_app/backups")
+    !(rel == "_app/cache" || rel.starts_with("_app/cache/") || rel == "_trash" || rel.starts_with("_trash/") || rel.starts_with("_app/.incoming") || rel.starts_with("_app/backups")
         || rel.ends_with(".part") || rel.contains(CONFLICT) || rel.split('/').any(|p| p.starts_with(".lewd-vault-probe") || p.eq_ignore_ascii_case("desktop.ini")))
 }
 
@@ -926,6 +927,7 @@ mod tests {
     #[test]
     fn paths() {
         assert!(ok_path("index.csv") && ok_path("Media/000123_x.webp") && ok_path("_app/thumbs/1.webp"));
+        assert!(!ok_path("_trash/000001_x.jpg") && !ok_path("_trash"), "deleted files stay on their device");
         assert!(!ok_path("_app/cache/x") && !ok_path("_app/backups/2026-11-06/index.csv") && !ok_path("index.csv.part"));
         assert!(!ok_path("index (from Drive).csv"));
         assert_eq!(conflict_path(Path::new("v/index.csv")), PathBuf::from("v/index (from Drive).csv"));

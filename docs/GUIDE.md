@@ -212,12 +212,15 @@ Image Vault data/
   _app/
     thumbs/ clips/ streams/ audio/     thumbnails (packed), preview clips, seek tables, audio
     settings.json, state.json, kv/     settings, the next item number, small documents
+    deleted.csv, edits.csv             what was deleted and edited here, for syncing
     backups/                           daily copies of the two lists and the settings
+  _trash/              files deleted here when there is no Recycle Bin (never synced)
 ```
 
 Both lists are UTF-8 CSV with a BOM and CRLF line ends. The format is the same on Windows and the PS Vita,
 and tests hold it byte for byte (`src-tauri/tests/fixtures`). In an Untraceable vault each file
-starts with `LVX1`, then a 12-byte nonce, then the encrypted bytes.
+starts with `LVX1`, then a 12-byte nonce, then the encrypted bytes. [VAULT_FORMAT.md](VAULT_FORMAT.md)
+has every file and how two changed copies are put back together.
 
 ## Building it
 
@@ -264,6 +267,7 @@ real page and the real backend (an opt-in test, `screenshot_server`, serves the 
   | File | Area |
   | --- | --- |
   | `lib.rs` | the calls, the file server, the window, the emergency key |
+  | `vaultsync.rs` | folding another device's changes in: deletions, edits, numbers given twice |
   | `storage.rs` | where the vault lives |
   | `crypt.rs` | Untraceable: encryption and the password |
   | `gdrive.rs` | Google Drive in your browser |
