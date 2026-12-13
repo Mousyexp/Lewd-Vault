@@ -2167,8 +2167,8 @@ mod tests {
                 stream.set_nonblocking(false).ok();
                 let (store, clients, off, tamper, published) = (store.clone(), clients.clone(), off.clone(), tamper.clone(), published.clone());
                 std::thread::spawn(move || {
-                    let Ok(mut ws) = tungstenite::accept(stream.try_clone().unwrap()) else { return };
-                    stream.set_read_timeout(Some(Duration::from_millis(50))).ok();
+                    let Ok(mut ws) = tungstenite::accept(stream) else { return };
+                    ws.get_ref().set_read_timeout(Some(Duration::from_millis(50))).ok();
                     let (tx, rx) = mpsc::channel::<Event>();
                     clients.lock().unwrap().push(tx);
                     // (subscriptions by id, as relays keep them: a new REQ with another id adds one)

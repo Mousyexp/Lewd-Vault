@@ -638,8 +638,13 @@ fn session(chat: &Arc<Chat>, url: &str, rx: &mpsc::Receiver<String>, stop: &Atom
     tcp.set_nodelay(true).ok();
     tcp.set_read_timeout(Some(Duration::from_secs(8))).ok();
     tcp.set_write_timeout(Some(Duration::from_secs(10))).ok();
-    let (mut ws, _) = tungstenite::client_tls_with_config(url, tcp.try_clone().map_err(|e| e.to_string())?, None, tls()).map_err(|e| e.to_string())?;
-    tcp.set_read_timeout(Some(Duration::from_millis(150))).ok();
+    let (mut ws, _) = tungstenite::client_tls_with_config(url, tcp, None, tls()).map_err(|e| e.to_string())?;
+    // (on the socket the WebSocket owns: on Windows a cloned socket keeps its own timeouts)
+    match ws.get_ref() {
+        tungstenite::stream::MaybeTlsStream::Plain(s) => s.set_read_timeout(Some(Duration::from_millis(150))).ok(),
+        tungstenite::stream::MaybeTlsStream::Rustls(s) => s.get_ref().set_read_timeout(Some(Duration::from_millis(150))).ok(),
+        _ => None,
+    };
     let send = |ws: &mut tungstenite::WebSocket<_>, s: String| ws.send(Message::text(s)).map_err(|e: tungstenite::Error| e.to_string());
     let mut gen = 0u64;
     let mut last_ping = Instant::now();
