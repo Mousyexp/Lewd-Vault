@@ -5,8 +5,8 @@
 //   - Browse: long-video sites, in the same rows. Eporner and Rule34Video (fan-made 3D and 2D hentai)
 //     play in the app's own player (streamed through the app a piece at a time, so it can jump
 //     anywhere) and can be saved into the vault (downloaded to this PC first, with its progress);
-//     Pornhub only hands its videos to its own player, so it plays embedded in a sandbox (no popups,
-//     no redirects). Searching searches the site. Every title and tag goes through Discover's
+//     HentaiCity's hentai episodes play the same way. Pornhub only hands its videos to its own player,
+//     so it plays embedded in a sandbox (no popups, no redirects). Searching searches the site. Every title and tag goes through Discover's
 //     never-show filter. (RedGifs' short clips moved to Discover.)
 //   - Long videos (10 minutes or more) live here, not in the Library.
 //   - Watch later: what you kept from the sites.
@@ -241,6 +241,38 @@
         const tags = [...html.matchAll(/href="https:\/\/rule34video\.com\/tags\/([^/"]+)\/"/g)].map(m => decodeURIComponent(m[1]).replace(/-/g, '_')).filter((t, k, all) => all.indexOf(t) === k).slice(0, 24);
         if (!clean(tags.join(' '))) throw new Error('This video is tagged with something never shown here');
         return { file: best.replace(/^function\/0\//, ''), quality: (q(best) || 360) + 'p', tags: tags.length ? tags : v.tags };
+      }
+    },
+    hentaicity: {
+      // HentaiCity: hentai episodes, eight minutes and longer (its own filter). Read from its pages;
+      // each plays its copy for phones (about two thirds of the 480p one's size: it starts sooner).
+      name: 'HentaiCity', icon: 'https://www.hentaicity.com/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', `search/video/${enc(q.trim())}?min_duration=480`]] :
+        [['Most popular', 'videos/straight/all-popular.html?min_duration=480'], ['Top rated', 'videos/straight/all-rate.html?min_duration=480'],
+         ['Most viewed', 'videos/straight/all-view.html?min_duration=480'], ['Newest', 'videos/straight/all-recent.html?min_duration=480'],
+         ['Newest, page 2', 'videos/straight/all-recent-2.html?min_duration=480']],
+      async load(path) {
+        const html = await api('webJson', 'https://www.hentaicity.com/' + path, { Accept: 'text/html' });
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return [...doc.querySelectorAll('.outer-item')].map(el => {
+          const a = el.querySelector('a.thumb-img'), img = el.querySelector('img'), clip = el.querySelector('video');
+          // (its links go through a counter, /click/1-2/video/...: the page itself is /video/...)
+          const url = a ? a.getAttribute('href').replace(/\/click\/[^/]+\/video\//, '/video/') : '';
+          return {
+            site: 'hentaicity', id: (url.match(/-([A-Za-z0-9]+)\.html$/) || [])[1], title: img ? img.getAttribute('alt') || '' : '',
+            thumb: img ? proxy(img.getAttribute('src')) : '', clip: clip ? clip.getAttribute('src') : '',
+            duration: secs(((el.querySelector('.time') || {}).textContent || '').trim()), sub: 'Episode', url, tags: []
+          };
+        }).filter(v => v.id && v.url && clean(v.title));
+      },
+      // the episode's file and its tags
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const m = html.match(/["' ](https?:\/\/[^"' ]+\/mobile\.mp4[^"' ]*)/) || html.match(/["' ](https?:\/\/[^"' ]+\.mp4[^"' ]*)/);
+        if (!m) throw new Error('HentaiCity has no file for this episode');
+        const tags = [...html.matchAll(/\/tags\/video\/([^"/]+)/g)].map(x => decodeURIComponent(x[1]).replace(/\+/g, '_').toLowerCase()).filter((t, k, all) => all.indexOf(t) === k).slice(0, 24);
+        if (!clean(tags.join(' '))) throw new Error('This episode is tagged with something never shown here');
+        return { file: m[1].replace(/&amp;/g, '&'), quality: '480p', tags };
       }
     },
     hypnotube: {
@@ -709,7 +741,7 @@
   });
   // a page address pasted on the Add page: its file (Eporner, Rule34Video)
   async function resolveUrl(url) {
-    const site = /eporner\.com/.test(url) ? 'eporner' : /rule34video\.com/.test(url) ? 'rule34video' : /hypnotube\.com\/video\//.test(url) ? 'hypnotube' : '';
+    const site = /eporner\.com/.test(url) ? 'eporner' : /rule34video\.com/.test(url) ? 'rule34video' : /hypnotube\.com\/video\//.test(url) ? 'hypnotube' : /hentaicity\.com\/video\//.test(url) ? 'hentaicity' : '';
     if (!site) {
       if (!vcfg) await loadOwn();
       const mine = Object.values(SITES).find(x => x.custom && host(url) === host(x.custom.base));
