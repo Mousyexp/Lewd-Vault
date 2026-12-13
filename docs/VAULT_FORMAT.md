@@ -59,5 +59,14 @@ details appends to `edits.csv`.
 
 - **Clips / Episodes**: videos under / at least 600 s (`duration`; empty counts as a clip).
 - **Comics**: items whose collection, category or tags contain comic, manga, doujin(shi), webtoon,
-  manhwa or manhua; a collection is a book. Its cover should be the `collection_cover` item (the Vita
-  uses the first page for now).
+  manhwa or manhua; a collection is a book. Its cover is the `collection_cover` item, else its first
+  page.
+
+## Syncing over Wi-Fi
+
+The Windows app and the Vita (Wi-Fi Transfer open, paired with its code) match items by `added` and
+`original_name`, not by id. The pairs of the last sync are kept on the PC (`_app/kv/vitalink.json`,
+`[[pc id, vita id]]`): one side of a pair gone means it was deleted there, and it is deleted on the
+other. Each of the seven editable details takes the side whose `edits.csv` row for it is later; counts
+in `views.csv` take the larger; `resume.json` places the later. The Vita's `favorites.tsv` (outside
+the vault) is merged with the PC's copy (`_app/kv/vitafavs.json`) against the list both last agreed on.

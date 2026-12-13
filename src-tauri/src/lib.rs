@@ -1382,6 +1382,11 @@ fn api_call(vault: &Arc<Vault>, name: String, args: Vec<Value>) -> Res<Value> {
         "vitaList" => vault.vita_list(&str_of(&a(0)), &str_of(&a(1))),
         "vitaGet" => vault.vita_get(&str_of(&a(0)), &str_of(&a(1)), &a(2)),
         "vitaSend" => vault.vita_send(&str_of(&a(0)), &str_of(&a(1)), &str_of(&a(2))),
+        "vitaFind" => vita::vita_find(),
+        "vitaPlan" => vault.vita_plan(&str_of(&a(0)), &str_of(&a(1))),
+        "vitaFinish" => vault.vita_finish(&str_of(&a(0)), &str_of(&a(1)), &a(2)),
+        "vitaHealth" => vault.vita_health(&str_of(&a(0)), &str_of(&a(1))),
+        "vitaFavs" => Ok(vault.vita_favs()),
         "fastLane" => Ok(fastlane::info()),
         "compactPacks" => vault.compact_packs(),
         "vaultSize" => {

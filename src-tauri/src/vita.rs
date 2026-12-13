@@ -158,6 +158,291 @@ impl Vault {
     }
 }
 
+// ---------- finding the Vita, and syncing with it ----------
+
+/// The Vitas with Wi-Fi Transfer open on this network: each answers "LVVITA?" on UDP 8081.
+pub(crate) fn vita_find() -> Res<Value> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").map_err(err)?;
+    s.set_broadcast(true).map_err(err)?;
+    s.set_read_timeout(Some(Duration::from_millis(250))).map_err(err)?;
+    let mut found: Vec<Value> = Vec::new();
+    let until = std::time::Instant::now() + Duration::from_millis(1500);
+    let mut asked = std::time::Instant::now() - Duration::from_secs(1);
+    let mut buf = [0u8; 64];
+    while std::time::Instant::now() < until {
+        if asked.elapsed() >= Duration::from_millis(500) {
+            let _ = s.send_to(b"LVVITA?", ("255.255.255.255", PORT + 1));
+            asked = std::time::Instant::now();
+        }
+        if let Ok((n, from)) = s.recv_from(&mut buf) {
+            let text = String::from_utf8_lossy(&buf[..n]).to_string();
+            let mut w = text.split_whitespace();
+            if w.next() != Some("LVVITA") { continue; }
+            let port: u16 = w.next().and_then(|p| p.parse().ok()).unwrap_or(PORT);
+            let items: i64 = w.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            let std::net::IpAddr::V4(ip) = from.ip() else { continue };
+            if !(ip.is_private() || ip.is_link_local()) { continue; }
+            let addr = if port == PORT { ip.to_string() } else { format!("{ip}:{port}") };
+            if !found.iter().any(|f| f["addr"] == addr.as_str()) {
+                found.push(json!({ "addr": addr, "items": items }));
+            }
+        }
+    }
+    Ok(json!(found))
+}
+
+const LINKS: &str = "vitalink";
+const FAVS: &str = "vitafavs";
+
+fn their_logs(text: &str, headers: &[&str]) -> Vec<Vec<String>> {
+    let (head, rows) = parse_rows(text);
+    rows.into_iter().map(|cells| { let r = Row { head: &head, cells }; headers.iter().map(|h| r.get(h).cloned().unwrap_or_default()).collect() }).collect()
+}
+
+impl Vault {
+    fn kv_read(&self, name: &str) -> Value {
+        self.kv_path(name).ok().and_then(|p| crypt::read_to_string(&p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
+    }
+    fn kv_write(&self, name: &str, v: &Value) -> Res<()> {
+        let p = self.kv_path(name)?;
+        fs::create_dir_all(p.parent().unwrap()).map_err(err)?;
+        write_atomic(&p, v.to_string().as_bytes())
+    }
+
+    /// What a sync would do, both ways, for the page to show before it's done: items to copy, items
+    /// deleted on one side since the last sync, details changed (the later change wins), counts (the
+    /// larger), places in videos (the later), and the favourites.
+    pub(crate) fn vita_plan(&self, addr: &str, code: &str) -> Res<Value> {
+        let (b, c) = (base(addr)?, code_of(code)?);
+        let get = |path: &str| -> Res<Value> {
+            let t = agent().get(&format!("{b}{path}")).query("code", &c).call().map_err(vita_err)?.into_string().map_err(err)?;
+            serde_json::from_str(&t).map_err(|_| "The Vita's answer couldn't be read: update Lewd Vault on the Vita.".to_string())
+        };
+        let theirs = get("/vault")?["items"].as_array().cloned().unwrap_or_default();
+        let state = get("/sync/state")?;
+        let (ours, _) = self.load_index()?;
+        let key_ours: HashMap<(String, String), &Item> = ours.iter().map(|i| (key_of(&i.added, &i.name), i)).collect();
+        let by_id_ours: HashMap<&str, &Item> = ours.iter().map(|i| (i.id.as_str(), i)).collect();
+        let by_id_theirs: HashMap<String, &Value> = theirs.iter().map(|t| (field(t, "id"), t)).collect();
+        // pairs: the same item on both sides
+        let mut pairs: Vec<(&Item, &Value)> = Vec::new();
+        let mut paired_ours: HashSet<&str> = HashSet::new();
+        let mut paired_theirs: HashSet<String> = HashSet::new();
+        for t in &theirs {
+            if let Some(i) = key_ours.get(&key_of(&field(t, "added"), &field(t, "name"))) {
+                if paired_ours.insert(i.id.as_str()) { paired_theirs.insert(field(t, "id")); pairs.push((i, t)); }
+            }
+        }
+        // the pairs of the last sync: one side gone since means it was deleted there
+        let links: Vec<(String, String)> = arr(&self.kv_read(LINKS)).iter()
+            .filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1)?.as_str()?.to_string()))).collect();
+        let mut delete_here = Vec::new();
+        let mut delete_there = Vec::new();
+        let mut gone_ours: HashSet<String> = HashSet::new();
+        let mut gone_theirs: HashSet<String> = HashSet::new();
+        for (pc, vi) in &links {
+            match (by_id_ours.get(pc.as_str()), by_id_theirs.get(vi)) {
+                (Some(i), None) => { delete_here.push(json!({ "id": i.id, "name": i.name })); gone_ours.insert(pc.clone()); }
+                (None, Some(t)) => { delete_there.push(json!({ "id": field(t, "id"), "name": field(t, "name") })); gone_theirs.insert(vi.clone()); }
+                _ => {}
+            }
+        }
+        let to_get: Vec<Value> = theirs.iter()
+            .filter(|t| t["here"].as_i64() != Some(0) && !paired_theirs.contains(&field(t, "id")) && !gone_theirs.contains(&field(t, "id")))
+            .cloned().collect();
+        let to_send: Vec<Value> = ours.iter()
+            .filter(|i| !paired_ours.contains(i.id.as_str()) && !gone_ours.contains(&i.id) && self.main_path(i).exists())
+            .map(|i| json!({ "id": i.id, "name": i.name, "category": i.category, "kind": i.kind }))
+            .collect();
+        // details: the later change wins, column by column
+        let our_log = self.edit_log();
+        let mut their_log: HashMap<(String, String), (String, String)> = HashMap::new();
+        for r in their_logs(&field(&state, "edits"), &["id", "column", "value", "at"]) {
+            if !vaultsync::EDITABLE.contains(&r[1].as_str()) { continue; }
+            let k = (r[0].clone(), r[1].clone());
+            if their_log.get(&k).map_or(true, |(_, at)| r[3] > *at) { their_log.insert(k, (r[2].clone(), r[3].clone())); }
+        }
+        let their_col = |t: &Value, col: &str| -> String {
+            match col {
+                "original_name" => field(t, "name"),
+                "nsfw" | "quality" => t[col].as_i64().map(|n| n.to_string()).unwrap_or_default(),
+                _ => field(t, col),
+            }
+        };
+        let (mut edits_here, mut edits_there) = (Vec::new(), Vec::new());
+        for (i, t) in &pairs {
+            let vid = field(t, "id");
+            for col in vaultsync::EDITABLE {
+                let mine = vaultsync::get_col(i, col);
+                let ours_at = our_log.get(&(i.id.clone(), col.to_string())).map(|(_, at)| at.clone()).unwrap_or_default();
+                let (their_val, their_at) = their_log.get(&(vid.clone(), col.to_string())).cloned()
+                    .unwrap_or_else(|| (if col == "collection_cover" { String::new() } else { their_col(t, col) }, String::new()));
+                if col != "collection_cover" && their_at.is_empty() && their_col(t, col) == mine { continue; }
+                if col == "collection_cover" && their_at.is_empty() { continue; } // (the Vita's list doesn't say it)
+                let theirs_now = if their_at.is_empty() { their_col(t, col) } else { their_val.clone() };
+                if theirs_now == mine { continue; }
+                if their_at > ours_at { edits_here.push(json!([i.id, col, theirs_now])); }
+                else if !ours_at.is_empty() { edits_there.push(json!([vid, col, mine])); }
+            }
+        }
+        // counts: each the larger, both ways
+        let (our_views, _) = self.load_views()?;
+        let our_view: HashMap<&str, &ViewRow> = our_views.iter().map(|v| (v.id.as_str(), v)).collect();
+        let their_views = their_logs(&field(&state, "views"), &["id", "views", "last_viewed", "appreciations", "last_appreciated", "seconds_viewed"]);
+        let their_view: HashMap<&str, &Vec<String>> = their_views.iter().map(|r| (r[0].as_str(), r)).collect();
+        let (mut views_here, mut views_there) = (Vec::new(), Vec::new());
+        for (i, t) in &pairs {
+            let vid = field(t, "id");
+            let o = our_view.get(i.id.as_str());
+            let th = their_view.get(vid.as_str());
+            let (ov, ol, ok, okl, os) = o.map(|v| (v.views, v.last.clone(), v.likes, v.last_like.clone(), v.seconds)).unwrap_or_default();
+            let (tv, tl, tk, tkl, ts) = th.map(|r| (int_of(&r[1]), r[2].clone(), int_of(&r[3]), r[4].clone(), r[5].parse::<f64>().unwrap_or(0.0))).unwrap_or_default();
+            let m = (ov.max(tv), ol.clone().max(tl.clone()), ok.max(tk), okl.clone().max(tkl.clone()), os.max(ts));
+            let row = |id: &str| json!([id, m.0, m.1, m.2, m.3, (m.4 * 10.0).round() / 10.0]);
+            if (ov, &ol, ok, &okl) != (m.0, &m.1, m.2, &m.3) || os + 0.05 < m.4 { views_here.push(row(&i.id)); }
+            if (tv, &tl, tk, &tkl) != (m.0, &m.1, m.2, &m.3) || ts + 0.05 < m.4 { views_there.push(row(&vid)); }
+        }
+        // places in videos: the later
+        let our_resume = self.kv_read("resume");
+        let mut their_resume: HashMap<String, (i64, f64)> = HashMap::new();
+        for r in arr(&state["resume"]) {
+            if let (Some(id), Some(t), Some(at)) = (r.get(0).and_then(Value::as_str), r.get(1).and_then(Value::as_i64), r.get(2).and_then(Value::as_f64)) {
+                their_resume.insert(id.to_string(), (t, at));
+            }
+        }
+        let (mut resume_here, mut resume_there) = (serde_json::Map::new(), Vec::new());
+        for (i, t) in &pairs {
+            let vid = field(t, "id");
+            let o = our_resume.get(&i.id).map(|r| (r["t"].as_i64().unwrap_or(0), r["at"].as_f64().unwrap_or(0.0)));
+            let th = their_resume.get(&vid).copied();
+            match (o, th) {
+                (Some((ot, oa)), Some((tt, ta))) if ta > oa && tt != ot => { resume_here.insert(i.id.clone(), json!({ "t": tt, "at": ta })); }
+                (Some((ot, oa)), Some((tt, ta))) if oa > ta && tt != ot => resume_there.push(json!([vid, ot, oa])),
+                (None, Some((tt, ta))) => { resume_here.insert(i.id.clone(), json!({ "t": tt, "at": ta })); }
+                (Some((ot, oa)), None) => resume_there.push(json!([vid, ot, oa])),
+                _ => {}
+            }
+        }
+        let favs_theirs = field(&state, "favs");
+        let favs_new = favs_theirs.lines().filter(|l| !l.trim().is_empty()).count() as i64
+            - field(&self.kv_read(FAVS), "tsv").lines().filter(|l| !l.trim().is_empty()).count() as i64;
+        Ok(json!({
+            "toGet": to_get, "toSend": to_send, "deleteHere": delete_here, "deleteThere": delete_there,
+            "editsHere": edits_here, "editsThere": edits_there, "viewsHere": views_here, "viewsThere": views_there,
+            "resumeHere": resume_here, "resumeThere": resume_there, "favsNew": favs_new,
+            "untraceableHere": crypt::untraceable(), "untraceableThere": state["untraceable"].as_i64() == Some(1),
+        }))
+    }
+
+    /// After the items were copied (vitaGet / vitaSend): the rest of a plan, here and on the Vita, and
+    /// the pairs noted for the next time.
+    pub(crate) fn vita_finish(&self, addr: &str, code: &str, plan: &Value) -> Res<Value> {
+        let (b, c) = (base(addr)?, code_of(code)?);
+        // here: deleted on the Vita, details, counts, places
+        let gone: Vec<String> = arr(&plan["deleteHere"]).iter().map(|d| field(d, "id")).filter(|s| !s.is_empty()).collect();
+        if !gone.is_empty() { self.trash_images(&gone)?; }
+        let mut levels: HashMap<String, serde_json::Map<String, Value>> = HashMap::new();
+        let mut rest: Vec<(String, String, String)> = Vec::new();
+        for e in arr(&plan["editsHere"]) {
+            let (id, col, val) = (str_of(&e[0]), str_of(&e[1]), str_of(&e[2]));
+            if ["category", "nsfw", "quality"].contains(&col.as_str()) { levels.entry(id).or_default().insert(col, json!(val)); }
+            else { rest.push((id, col, val)); }
+        }
+        if !rest.is_empty() {
+            self.change_index(|items| {
+                for (id, col, val) in &rest {
+                    if let Some(i) = items.iter_mut().find(|i| &i.id == id) {
+                        let v = if col == "collection" { collection_name(val) } else { val.clone() };
+                        vaultsync::set_col(i, col, &v);
+                    }
+                }
+            })?;
+        }
+        if !levels.is_empty() {
+            let (items, _) = self.load_index()?;
+            for (id, m) in levels {
+                let Some(i) = items.iter().find(|i| i.id == id) else { continue };
+                let pick = |k: &str, now: String| m.get(k).map(str_of).unwrap_or(now);
+                let f = json!({ "category": pick("category", i.category.clone()), "nsfw": int_of(&pick("nsfw", i.nsfw.to_string())), "quality": int_of(&pick("quality", i.quality.to_string())) });
+                let _ = self.update_image(&id, &f);
+            }
+        }
+        let vh = arr(&plan["viewsHere"]);
+        if !vh.is_empty() {
+            let _g = self.lock.lock().unwrap();
+            let (mut rows, _) = self.load_views()?;
+            let (items, _) = self.load_index()?;
+            for v in vh {
+                let id = str_of(&v[0]);
+                let k = match rows.iter().position(|r| r.id == id) {
+                    Some(k) => k,
+                    None => {
+                        let uid = items.iter().find(|i| i.id == id).map(|i| i.uid.clone()).unwrap_or_default();
+                        rows.push(ViewRow { id: id.clone(), uid, ..Default::default() });
+                        rows.len() - 1
+                    }
+                };
+                let r = &mut rows[k];
+                r.views = r.views.max(v[1].as_i64().unwrap_or(0));
+                r.likes = r.likes.max(v[3].as_i64().unwrap_or(0));
+                if let Some(t) = iso(&str_of(&v[2])) { if t > r.last { r.last = t; } }
+                if let Some(t) = iso(&str_of(&v[4])) { if t > r.last_like { r.last_like = t; } }
+                r.seconds = r.seconds.max(jnum(&v[5]).max(0.0));
+            }
+            self.write_views(&rows)?;
+        }
+        if let Some(m) = plan["resumeHere"].as_object() {
+            if !m.is_empty() {
+                let mut r = self.kv_read("resume");
+                if !r.is_object() { r = json!({}); }
+                for (id, v) in m {
+                    if v["t"].as_i64().unwrap_or(0) > 0 { r[id] = v.clone(); } else if let Some(o) = r.as_object_mut() { o.remove(id); }
+                }
+                self.kv_write("resume", &r)?;
+            }
+        }
+        // there: the same, and the favourites made one
+        let body = json!({
+            "delete": arr(&plan["deleteThere"]).iter().map(|d| field(d, "id")).collect::<Vec<_>>(),
+            "edits": plan["editsThere"], "views": plan["viewsThere"], "resume": plan["resumeThere"],
+            "favs": field(&self.kv_read(FAVS), "tsv"),
+        });
+        let t = agent().post(&format!("{b}/sync/apply")).query("code", &c).set("Content-Type", "application/json")
+            .send_string(&body.to_string()).map_err(vita_err)?.into_string().map_err(err)?;
+        let done: Value = serde_json::from_str(&t).map_err(|_| "The Vita's answer couldn't be read.".to_string())?;
+        if done.get("favs").map_or(false, Value::is_string) {
+            self.kv_write(FAVS, &json!({ "tsv": field(&done, "favs") }))?;
+        }
+        // the pairs as they are now
+        let theirs = agent().get(&format!("{b}/vault")).query("code", &c).call().map_err(vita_err)?.into_string().map_err(err)?;
+        let theirs: Value = serde_json::from_str(&theirs).unwrap_or(Value::Null);
+        let (ours, _) = self.load_index()?;
+        let key_ours: HashMap<(String, String), &str> = ours.iter().map(|i| (key_of(&i.added, &i.name), i.id.as_str())).collect();
+        let links: Vec<Value> = arr(&theirs["items"]).iter()
+            .filter_map(|t| key_ours.get(&key_of(&field(t, "added"), &field(t, "name"))).map(|pc| json!([pc, field(t, "id")])))
+            .collect();
+        self.kv_write(LINKS, &json!(links))?;
+        Ok(json!({ "there": done, "paired": links.len() }))
+    }
+
+    /// What's wrong on the Vita: files missing, thumbnails missing, the same item twice.
+    pub(crate) fn vita_health(&self, addr: &str, code: &str) -> Res<Value> {
+        let (b, c) = (base(addr)?, code_of(code)?);
+        let t = agent().get(&format!("{b}/sync/health")).query("code", &c).call().map_err(vita_err)?.into_string().map_err(err)?;
+        serde_json::from_str(&t).map_err(|_| "The Vita's answer couldn't be read.".to_string())
+    }
+
+    /// The Vita's favourites, as last synced (kind, site, title, page, preview, extra, length).
+    pub(crate) fn vita_favs(&self) -> Value {
+        let tsv = field(&self.kv_read(FAVS), "tsv");
+        json!(tsv.lines().filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() < 7 || f[3].is_empty() { return None; }
+            Some(json!({ "kind": if f[0] == "1" { "comic" } else { "video" }, "site": f[1], "title": f[2], "page": f[3], "preview": f[4], "length": int_of(f[6]) }))
+        }).collect::<Vec<_>>())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +486,77 @@ mod tests {
             }
         });
         addr
+    }
+
+    // A Vita for syncing: answers by path from a table; POST bodies kept.
+    fn table_vita(answers: Vec<(&'static str, String)>, posts: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                let mut r = BufReader::new(c.try_clone().unwrap());
+                let mut line = String::new();
+                if r.read_line(&mut line).is_err() { continue; }
+                let mut len = 0usize;
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).is_err() || h.trim().is_empty() { break; }
+                    if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") { len = v.trim().parse().unwrap_or(0); }
+                }
+                let mut body = vec![0u8; len];
+                let _ = r.read_exact(&mut body);
+                let path = line.split(' ').nth(1).unwrap_or("").to_string();
+                if line.starts_with("POST") { posts.lock().unwrap().push(String::from_utf8_lossy(&body).to_string()); }
+                let out = answers.iter().find(|(p, _)| path.starts_with(p)).map(|(_, a)| a.clone());
+                let (code, out) = match out { Some(o) => (200, o), None => (200, "the picture".to_string()) };
+                let mut c = c;
+                let _ = write!(c, "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", out.len(), out);
+            }
+        });
+        addr
+    }
+
+    #[test]
+    fn sync_plan_follows_edits_and_deletes() {
+        let dir = std::env::temp_dir().join(format!("lv-vita-sync-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let v = Vault::new(dir.clone(), false);
+        let item = r#"{"id":"item-000007","uid":"000007","name":"beach.jpg","file":"000007_261201_i052_Beach.jpg","category":"Beach","kind":"image","added":"2026-12-01T10:00:00.000Z","collection":"","tags":"sand sun sea","source":"","nsfw":5,"quality":2,"width":10,"height":20,"duration":0.000,"here":1}"#;
+        let state = json!({
+            "edits": "id,column,value,at\r\nitem-000007,tags,sand sun sea,2099-01-01T00:00:00.000Z",
+            "deleted": "id,uid,deleted_at", "views": "id,uid,views,last_viewed,appreciations,last_appreciated,seconds_viewed\r\nitem-000007,000007,9,2026-12-02T00:00:00.000Z,1,,12",
+            "favs": "0\tSite\tA video\thttps://example.com/v/1\t\t\t600\n", "resume": [["item-000007", 30, 1.0]], "untraceable": 0, "items": 1
+        }).to_string();
+        let posts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let addr = table_vita(vec![
+            ("/vault", format!(r#"{{"items":[{item}]}}"#)),
+            ("/sync/state", state),
+            ("/sync/apply", r#"{"edits":0,"favs":"0\tSite\tA video\thttps://example.com/v/1\t\t\t600\n"}"#.to_string()),
+        ], posts.clone());
+        // first: the item copied, nothing else
+        let p = v.vita_plan(&addr, "123456").unwrap();
+        assert_eq!(p["toGet"].as_array().unwrap().len(), 1);
+        v.vita_get(&addr, "123456", &p["toGet"][0]).unwrap();
+        // then: paired; the Vita's later tag change, its counts and place come here
+        let p = v.vita_plan(&addr, "123456").unwrap();
+        assert_eq!(p["toGet"].as_array().unwrap().len(), 0);
+        assert_eq!(p["toSend"].as_array().unwrap().len(), 0);
+        assert_eq!(p["deleteThere"].as_array().unwrap().len(), 0, "no pairs noted yet: nothing deleted");
+        let r = v.vita_finish(&addr, "123456", &p).unwrap();
+        assert_eq!(r["paired"], 1);
+        assert_eq!(v.vita_favs().as_array().unwrap().len(), 1, "the Vita's favourites kept here");
+        let (items, _) = v.load_index().unwrap();
+        assert_eq!(items[0].tags, "sand sun sea");
+        let (views, _) = v.load_views().unwrap();
+        assert_eq!(views[0].views, 9);
+        // deleted here: deleted there at the next sync, not copied back
+        v.trash_images(&[items[0].id.clone()]).unwrap();
+        let p = v.vita_plan(&addr, "123456").unwrap();
+        assert_eq!(p["deleteThere"].as_array().unwrap().len(), 1);
+        assert_eq!(p["toGet"].as_array().unwrap().len(), 0);
+        v.vita_finish(&addr, "123456", &p).unwrap();
+        assert!(posts.lock().unwrap().last().unwrap().contains(r#""delete":["item-000007"]"#));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

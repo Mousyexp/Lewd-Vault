@@ -43,7 +43,7 @@ pub(crate) fn get_col(i: &Item, column: &str) -> String {
     }
 }
 
-fn set_col(i: &mut Item, column: &str, value: &str) {
+pub(crate) fn set_col(i: &mut Item, column: &str, value: &str) {
     match column {
         "category" => i.category = value.to_string(),
         "nsfw" => i.nsfw = int_of(value),

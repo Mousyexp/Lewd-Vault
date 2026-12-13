@@ -29,6 +29,7 @@
     resume = (await api('kvGet', 'resume').catch(() => null)) || {};
     later = (await api('kvGet', 'watchlater').catch(() => null)) || [];
   };
+  window.addEventListener('vault-resume-changed', () => { loadKV().catch(() => {}); }); // (places brought from the Vita)
   let saveTimer = null;
   const saveResume = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => api('kvSet', 'resume', resume).catch(() => {}), 1500); };
   const saveLater = () => api('kvSet', 'watchlater', later).catch(e => toast(errMsg(e), 'err'));

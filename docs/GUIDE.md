@@ -60,10 +60,15 @@ Drop files on **Add** (or paste links, one per line). Each one gets a category, 
 (1–10), a rating (1–3 stars), and as many tags as you like. Pictures are stored as WebP; videos keep
 their codec when it plays everywhere, and get a short preview clip.
 
-**PS Vita** (beside the drop area): on the Vita, open Settings → Wi-Fi Transfer and type the address
-and pair code it shows. The card lists what the Vita has that this vault hasn't, and the other way
-round, and copies either way with each item's category, levels, tags and collection. An item that is
-on both (added at the same time, under the same name) is never copied twice (`src-tauri/src/vita.rs`).
+**PS Vita** (beside the drop area): on the Vita, open Settings → Wi-Fi Transfer; Find fills in its
+address (it answers on the network), then type the pair code it shows. The card shows what a sync
+would do before it's done: items each way, items deleted on one side since the last sync (deleted on
+the other: Recycle Bin here, `_trash` on the Vita), details changed (the later change wins), views and
+time (the larger), places in videos (the later), and the Vita's favourites, which the card lists.
+Sync now does it all. An item on both (added at the same time, under the same name) is never copied
+twice. Check the Vita lists files missing from its memory card, items without a thumbnail and items in
+twice. With an Untraceable vault on either side the card says files travel unencrypted over the
+Wi-Fi (`src-tauri/src/vita.rs`).
 
 Tags are booru-style: `blue_hair`, and typed ones with a prefix, `artist:`, `character:`,
 `series:`, `meta:` (or `a:`, `c:`, `s:`, `m:`). The app suggests tags you used before and the popular
