@@ -1982,6 +1982,42 @@ fn set_panic_key(_app: tauri::AppHandle, _key: String) -> Res<String> {
     Ok(String::new())
 }
 
+// A site behind a bot check (Cloudflare): a small window opens on it, as a browser; once you have
+// ticked its box (or it lets you straight through), its cookies are kept for the app's own requests
+// to that site (web.rs: set_pass), the window closes and the page tries again. Gives false if you
+// closed the window first, or after three minutes.
+#[cfg(desktop)]
+#[tauri::command(async)]
+fn bot_check(app: tauri::AppHandle, vault: State<'_, Arc<Vault>>, url: String) -> Res<bool> {
+    let parsed: tauri::Url = url.parse().map_err(err)?;
+    if !matches!(parsed.scheme(), "https" | "http") { return Err("Not a web address".into()); }
+    let home: tauri::Url = format!("{}://{}/", parsed.scheme(), parsed.host_str().unwrap_or("")).parse().map_err(err)?;
+    let label = "botcheck";
+    if let Some(old) = app.get_webview_window(label) { let _ = old.close(); std::thread::sleep(std::time::Duration::from_millis(300)); }
+    let mut b = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::External(home.clone()))
+        .title(format!("Quick check · {}", home.host_str().unwrap_or("")))
+        .inner_size(480.0, 620.0).resizable(true).center().always_on_top(true).user_agent(web::BROWSER_UA);
+    if crypt::untraceable() { b = b.incognito(true).data_directory(storage::hidden_dir().join("web-check")); }
+    let w = b.build().map_err(err)?;
+    let started = std::time::Instant::now();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        if app.get_webview_window(label).is_none() { return Ok(false); }
+        if started.elapsed() > std::time::Duration::from_secs(180) { let _ = w.close(); return Ok(false); }
+        let cookies = match w.cookies_for_url(home.clone()) { Ok(c) => c, Err(_) => continue };
+        if cookies.iter().any(|c| c.name() == "cf_clearance") {
+            let header = cookies.iter().map(|c| format!("{}={}", c.name(), c.value())).collect::<Vec<_>>().join("; ");
+            vault.web.set_pass(home.as_str(), header, web::BROWSER_UA);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let _ = w.close();
+            return Ok(true);
+        }
+    }
+}
+#[cfg(not(desktop))]
+#[tauri::command]
+fn bot_check(_url: String) -> Res<bool> { Ok(false) }
+
 // Settings → Storage → "Export to Excel": the library as a styled spreadsheet (excel.rs)
 #[tauri::command(async)]
 fn export_excel(app: tauri::AppHandle, vault: State<'_, Arc<Vault>>) -> Res<String> {
@@ -2148,7 +2184,7 @@ pub fn run() {
             let vault = for_files.clone();
             std::thread::spawn(move || responder.respond(serve(&vault, &request)));
         })
-        .invoke_handler(tauri::generate_handler![api, upload, window_ready, window_action, pick_folder, restart_app, set_panic_key, set_panic_mode, pick_cover_video, unlock, export_excel, export_pack, open_pack, maint::install_update, phone::phone_native])
+        .invoke_handler(tauri::generate_handler![api, upload, bot_check, window_ready, window_action, pick_folder, restart_app, set_panic_key, set_panic_mode, pick_cover_video, unlock, export_excel, export_pack, open_pack, maint::install_update, phone::phone_native])
         .setup(move |app| {
             // the window starts hidden (no white flash) in the theme's background colour; the page
             // shows it once it has drawn itself (window_ready), or after 3 s whatever happens

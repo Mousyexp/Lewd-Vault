@@ -11,7 +11,7 @@
 (() => {
   'use strict';
   if (!window.vaultUI || !inTauri) return;
-  const { make, showTitle, TAB_KEY, loader } = window.vaultUI;
+  const { make, showTitle, TAB_KEY, loader, siteError } = window.vaultUI;
   const enc = encodeURIComponent;
   const D = () => window.vaultDiscover;
   const proxy = url => url ? vaultOrigin() + '/web?u=' + enc(url) : '';
@@ -73,6 +73,26 @@
           };
         });
       }
+    },
+    nhentai: {
+      // nhentai: doujinshi, through its public API (search, then a gallery's pages by number). Behind a
+      // bot check: the first visit opens it (siteError). Never the tags for minors.
+      name: 'nhentai', sub: 'Doujinshi', icon: 'https://nhentai.net/favicon.ico', home: 'https://nhentai.net/',
+      async list(words, page) {
+        const q = `${words || 'english'} -tag:lolicon -tag:shotacon -tag:toddlercon`;
+        const d = JSON.parse(await api('webJson', `https://nhentai.net/api/galleries/search?query=${enc(q.trim())}&page=${page + 1}&sort=${words ? 'popular' : 'popular-week'}`));
+        const ext = t => ({ j: 'jpg', p: 'png', g: 'gif', w: 'webp' }[t] || 'jpg');
+        return (d.result || []).map(g => {
+          const title = (g.title && (g.title.english || g.title.pretty || g.title.japanese)) || '';
+          const tags = (g.tags || []).map(t => t.type === 'tag' ? t.name : `${t.type}:${t.name}`);
+          const left = marks[`nhentai:${g.id}`], pages = g.num_pages || (g.images && g.images.pages || []).length;
+          return { src: 'nhentai', id: String(g.id), media: g.media_id, title, tags, pages, files: (g.images && g.images.pages || []).map(p => ext(p.t)),
+            cover: proxy(`https://t.nhentai.net/galleries/${g.media_id}/cover.${ext(g.images && g.images.cover && g.images.cover.t)}`),
+            sub: `${pages} pages` + (left ? ` · page ${left.p + 1}` : ''), progress: left && pages ? (left.p + 1) / pages : 0 };
+        }).filter(b => b.title && clean(b.title + ' ' + b.tags.join(' ')));
+      },
+      async chapters(b) { return [{ id: b.id, title: `${b.pages} pages` }]; },
+      async pages(b) { return b.files.map((e, k) => async () => `https://i.nhentai.net/galleries/${b.media}/${k + 1}.${e}`); }
     },
     mangadex: {
       name: 'MangaDex', sub: 'Erotica manga', icon: 'https://mangadex.org/favicon.ico',
@@ -207,7 +227,7 @@
       if (list.length) { const n = make('button', 'btn', 'More →'); n.onclick = () => { page++; draw(); body.scrollIntoView(); }; nav.append(n); }
       body.replaceChildren(list.length ? grid : make('div', 'vd-loading', 'Nothing found'), nav);
     } catch (e) {
-      if (my === ticket) body.replaceChildren(make('div', 'vd-loading', `${SOURCES[source].name} didn't answer: ${errMsg(e)}`));
+      if (my === ticket) body.replaceChildren(siteError(SOURCES[source].name, errMsg(e), SOURCES[source].home || new URL(SOURCES[source].icon).origin + '/', () => draw()));
     }
   }
   function drawSources() {
@@ -467,7 +487,7 @@
       const tagsRow = make('div', 'cs-row');
       tagsRow.append(make('label', 'cs-label', 'Tags'), siteTags.length ? sitePill : make('span', 'cs-none', 'The site gave no tags'), chips);
       // level and stars
-      let nsfw = r.book.src === 'ehentai' ? 9 : 7, stars = 2;
+      let nsfw = r.book.src === 'mangadex' ? 7 : 9, stars = 2;
       const dial = P.nsfwDial(nsfw, n => { nsfw = n; });
       const starsBox = P.starPicker(stars, n => { stars = n; });
       const levelRow = make('div', 'cs-row'); levelRow.append(make('label', 'cs-label', 'NSFW level'), dial);
@@ -507,7 +527,7 @@
     r.saving = true;
     const save = $r('.cm-save');
     save.disabled = true; save.textContent = 'Saving…';
-    const source = r.book.src === 'ehentai' ? `https://e-hentai.org/g/${r.book.id}/${r.book.token}/` : `https://mangadex.org/title/${r.book.id}`;
+    const source = r.book.src === 'ehentai' ? `https://e-hentai.org/g/${r.book.id}/${r.book.token}/` : r.book.src === 'nhentai' ? `https://nhentai.net/g/${r.book.id}/` : `https://mangadex.org/title/${r.book.id}`;
     const dl = window.vaultDownloads ? window.vaultDownloads.add({ title: opts.title, thumb: r.book.cover, from: 'Comics · ' + (SOURCES[r.book.src] || {}).name }) : null;
     const files = new Array(r.getters.length);
     let got = 0, bad = null;

@@ -1439,7 +1439,25 @@
     }
     return box;
   }
+  // a site that didn't answer: its message, or (a bot check, web.rs: "BOTCHECK") a card that opens the
+  // site's check in a small window; once it's passed, retry() runs
+  function siteError(name, msg, home, retry) {
+    if (!/BOTCHECK/.test(msg || '')) { const e = make('div', 'empty vd-empty', `${name} didn't answer: ${msg}`); return e; }
+    const box = make('div', 'bc-card');
+    const icon = make('div', 'bc-shield', '🛡️');
+    const go = make('button', 'btn primary', 'Open the check');
+    const note = make('p', '', `${name} wants a quick check that you're a person. A small window opens on the site: tick its box, and it closes by itself.`);
+    box.append(icon, make('b', '', 'One quick check'), note, go);
+    go.onclick = async () => {
+      go.disabled = true; go.textContent = 'Waiting for the check…'; box.classList.add('waiting');
+      const ok = await window.__TAURI__.core.invoke('bot_check', { url: home }).catch(e => { toast(errMsg(e), 'err'); return false; });
+      box.classList.remove('waiting');
+      if (ok) { box.classList.add('passed'); go.textContent = '✓ Passed'; setTimeout(retry, 350); }
+      else { go.disabled = false; go.textContent = 'Open the check again'; }
+    };
+    return box;
+  }
   window.vaultUI = { make, burst, tagChip, tagBox, pretty, typeOf, nameOf, cleanTags, showTitle, peek, decor, TAB_KEY, foldChips,
-    tagsChanged, rememberTags, tagsOf, addTime, thumbSrc, loader };
+    tagsChanged, rememberTags, tagsOf, addTime, thumbSrc, loader, siteError };
   window.vaultTags = { cleanTag, cleanTags, compile, suggest, tagCounts }; // for testing
 })();

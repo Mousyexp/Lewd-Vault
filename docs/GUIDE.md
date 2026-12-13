@@ -109,7 +109,8 @@ and until you choose otherwise the Browser opens on an anime site and Videos on 
   Watch later. The player has A–B loop, speed, frame stepping and keyboard shortcuts. Sites include
   Eporner, Rule34Video, HentaiCity and HentaiMama (full episodes), Hypnotube and Pornhub.
 - **Comics**: your books (collections in a comic category) with the page you were on, and E-Hentai
-  and MangaDex (erotica) to browse. In the Library a comic is one book card with how far you read;
+  nhentai and MangaDex (erotica) to browse. A site behind a bot check (nhentai) shows a card that opens
+  it in a small window: tick its box once and the app reads the site as that browser did. In the Library a comic is one book card with how far you read;
   a click opens the reader. The reader shows one page, two pages side by side, or one long column,
   turns pages with a slide (click either side, ← →, or the wheel), and fetches every page ahead.
   **Save to the vault** opens a small window (name, the site's tags, your own tags, NSFW level and

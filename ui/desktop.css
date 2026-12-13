@@ -3942,3 +3942,13 @@ html.motion-off :is(.nd-knob, .sp3-star, .sp3-host button) { animation: none !im
 .cs-row .sp3 { justify-items: start; }
 .cs-row .sp3-word { justify-self: start; }
 .cs-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+
+/* a site's bot check: a card that opens it */
+.bc-card { margin: 50px auto; max-width: 380px; padding: 26px 24px; border-radius: 22px; text-align: center; display: grid; gap: 10px; justify-items: center;
+  background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, .35); animation: ld-card-in .4s ease; }
+.bc-card b { font-size: 17px; }
+.bc-card p { margin: 0; color: var(--dim); font-size: 13.5px; line-height: 1.5; }
+.bc-shield { font-size: 40px; filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent) 50%, transparent)); }
+.bc-card.waiting .bc-shield { animation: bc-bob 1s ease-in-out infinite; }
+@keyframes bc-bob { 50% { transform: translateY(-8px) scale(1.06); } }
+.bc-card.passed .bc-shield { animation: nd-pop .4s cubic-bezier(.3, 1.6, .5, 1); }

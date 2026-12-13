@@ -37,8 +37,8 @@ pub struct Download {
     state: Mutex<String>, // "" while it runs, "done", or the error
 }
 // services the app talks to on its own (besides your sources): Discover's, Videos', Audio's and Comics'
-const SERVICES: [&str; 19] = ["reddit.com", "redgifs.com", "saucenao.com", "iqdb.org", "bing.com", "eporner.com", "pornhub.com", "soundgasm.net", "rule34video.com",
-    "audiodesires.com", "archive.org", "freesound.org", "hypnotube.com", "hentaicity.com", "mangadex.org", "mangadex.network", "e-hentai.org", "ehgt.org", "hentaimama.io"];
+const SERVICES: [&str; 20] = ["reddit.com", "redgifs.com", "saucenao.com", "iqdb.org", "bing.com", "eporner.com", "pornhub.com", "soundgasm.net", "rule34video.com",
+    "audiodesires.com", "archive.org", "freesound.org", "hypnotube.com", "hentaicity.com", "mangadex.org", "mangadex.network", "e-hentai.org", "ehgt.org", "hentaimama.io", "nhentai.net"];
 // request headers the page may set
 const HEADERS: [&str; 3] = ["authorization", "accept", "content-type"];
 
@@ -47,6 +47,18 @@ pub struct Web {
     writes: AtomicU64,
     agent: ureq::Agent,
     downloads: Mutex<HashMap<String, Arc<Download>>>,
+    // sites behind a bot check (Cloudflare) that you passed in the app's small check window: their
+    // domain → (the cookies the window got, the browser name it used). Sent with every request there,
+    // as a browser would, until the app is closed (the window keeps its cookies, so the next check is
+    // usually a moment).
+    passes: Mutex<HashMap<String, (String, String)>>,
+}
+
+/// The browser name the bot-check window uses, and every request to a site passed there after it.
+pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
+// a site's domain, for its pass: the host without "www."
+fn pass_key(url: &str) -> String {
+    url.split('/').nth(2).unwrap_or("").split(':').next().unwrap_or("").trim_start_matches("www.").to_lowercase()
 }
 
 // IPv4 addresses first: some sites (IQDB) publish an IPv6 address that doesn't answer on many
@@ -115,7 +127,7 @@ fn private_host(host: &str) -> bool {
 
 impl Web {
     pub fn new() -> Web {
-        let w = Web { domains: Mutex::new(Vec::new()), writes: AtomicU64::new(0), agent: agent(), downloads: Mutex::new(HashMap::new()) };
+        let w = Web { domains: Mutex::new(Vec::new()), writes: AtomicU64::new(0), agent: agent(), downloads: Mutex::new(HashMap::new()), passes: Mutex::new(HashMap::new()) };
         // what was left from a download the app didn't finish (it was closed)
         let _ = fs::remove_dir_all(base_dir().join("downloads"));
         if let Some(v) = w.load_sources() {
@@ -174,9 +186,18 @@ impl Web {
         }
     }
 
+    /// A bot check passed in the app's window: its cookies and browser name, for the site's requests.
+    pub fn set_pass(&self, url: &str, cookies: String, ua: &str) {
+        self.passes.lock().unwrap().insert(pass_key(url), (cookies, ua.to_string()));
+    }
+
     fn request(&self, method: &str, url: &str, headers: &Value) -> ureq::Request {
         let origin: String = url.split('/').take(3).collect::<Vec<_>>().join("/");
-        let mut r = self.agent.request(method, url).set("User-Agent", USER_AGENT).set("Referer", &(origin + "/")).timeout(Duration::from_secs(40));
+        let pass = { let key = pass_key(url); let p = self.passes.lock().unwrap(); p.iter().find(|(d, _)| key == **d || key.ends_with(&format!(".{d}"))).map(|(_, v)| v.clone()) };
+        let mut r = self.agent.request(method, url).set("User-Agent", pass.as_ref().map(|p| p.1.as_str()).unwrap_or(USER_AGENT)).set("Referer", &(origin + "/")).timeout(Duration::from_secs(40));
+        if let Some((cookies, _)) = &pass {
+            r = r.set("Cookie", cookies).set("Accept-Language", "en-US,en;q=0.9");
+        }
         if let Some(h) = headers.as_object() {
             for (k, v) in h {
                 if let (true, Some(v)) = (HEADERS.contains(&k.to_lowercase().as_str()), v.as_str()) {
@@ -194,7 +215,12 @@ impl Web {
                 // "too many requests": when the site says its limit resets, the page waits just that long
                 let reset = r.header("x-ratelimit-reset").or(r.header("retry-after")).filter(|s| s.trim().parse::<f64>().is_ok())
                     .map(|s| format!(" [retry {}]", s.trim())).unwrap_or_default();
+                let cf = r.header("cf-mitigated").is_some();
                 let body = r.into_string().unwrap_or_default();
+                // (a bot check: the page offers its window, BOTCHECK starts the message it looks for)
+                if (code == 403 || code == 503 || code == 429) && (cf || body.contains("Just a moment...") || body.contains("challenges.cloudflare.com") || body.contains("cf-chl")) {
+                    return Err("BOTCHECK: the site wants a quick check that you're a person".into());
+                }
                 let short: String = body.chars().take(200).collect();
                 Err(format!("{code}{reset}: {}", short.trim()))
             }

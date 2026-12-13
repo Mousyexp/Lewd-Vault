@@ -640,7 +640,7 @@
       if (!first.length) return body.replaceChildren(empty('Nothing found here.'));
       body.replaceChildren(head, grid, more);
       add(first);
-    } catch (e) { if (my === browseTicket) body.replaceChildren(empty(`${s.name} didn't answer: ${errMsg(e)}`)); return; }
+    } catch (e) { if (my === browseTicket) body.replaceChildren(window.vaultUI.siteError(s.name, errMsg(e), new URL(s.icon || 'https://example.com').origin + '/', () => drawBrowse())); return; }
     more.onclick = async () => {
       more.disabled = true; more.textContent = 'Loading…';
       page++;
@@ -666,7 +666,7 @@
     if (my !== browseTicket) return;
     const errors = results.filter(r => r.error);
     const rows = defs.map(([title], k) => Array.isArray(results[k]) ? row(title, results[k].map(v => card({ ...v, open: () => openTheater(v, results[k]) }))) : null).filter(Boolean);
-    if (!rows.length) return body.replaceChildren(empty(errors.length ? `${s.name} didn't answer: ${errors[0].error}` : 'Nothing found.'));
+    if (!rows.length) return body.replaceChildren(errors.length ? window.vaultUI.siteError(s.name, errors[0].error, new URL(s.icon || 'https://example.com').origin + '/', () => drawBrowse()) : empty('Nothing found.'));
     const firstList = results.find(r => Array.isArray(r) && r.length), first = firstList[0];
     body.replaceChildren(...(look.hero === false ? [] : [hero({ ...first, sub: `${s.name} · ${first.duration ? fmt(first.duration) : ''} ${first.sub ? '· ' + first.sub : ''}` },
       [['▶ Play', () => openTheater(first, firstList), true], ['＋ Watch later', () => keep(first)]])]), ...rows);
