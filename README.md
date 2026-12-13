@@ -11,8 +11,6 @@
 
 <p align="center">Private gallery, video player and comic reader for Windows. Includes a browser for image, video and comic sites, a PIN lock with disguises, an encrypted Untraceable mode, and two-way sync with Google Drive and the <a href="https://github.com/Mousyexp/Lewd-Vault-Vita">Lewd Vault for PS Vita</a> app.</p>
 
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
-
 <h2><img src="docs/anim/h-library.png" alt="📚 Library" height="44"></h2>
 
 <table>
@@ -25,8 +23,6 @@
 <td width="50%" valign="top"><b>Add and tag</b><br><img src="docs/screenshots/add.webp" alt="Add and tag"></td>
 </tr>
 </table>
-
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
 
 <h2><img src="docs/anim/h-viewing.png" alt="🎬 Viewing" height="44"></h2>
 
@@ -41,8 +37,6 @@
 </tr>
 </table>
 
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
-
 <h2><img src="docs/anim/h-security.png" alt="👀 Security" height="44"></h2>
 
 <table>
@@ -56,8 +50,6 @@
 </tr>
 </table>
 
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
-
 <h2><img src="docs/anim/h-comics.png" alt="📖 Comics" height="44"></h2>
 
 <table>
@@ -70,8 +62,6 @@
 <td width="50%" valign="top"></td>
 </tr>
 </table>
-
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
 
 <h2><img src="docs/anim/h-browser.png" alt="🌐 Browser" height="44"></h2>
 
@@ -90,8 +80,6 @@
 </tr>
 </table>
 
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
-
 <h2><img src="docs/anim/h-sync.png" alt="☁️ Sync" height="44"></h2>
 
 <p align="center"><img src="docs/sync.gif" alt="The same vault on Windows and PS Vita" width="100%"></p>
@@ -107,8 +95,6 @@
 </tr>
 </table>
 
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
-
 <h2><img src="docs/anim/h-settings.png" alt="⚙️ Settings" height="44"></h2>
 
 <table>
@@ -118,8 +104,6 @@
 </tr>
 </table>
 
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
-
 <h2><img src="docs/anim/h-install.png" alt="📦 Install" height="44"></h2>
 
 1. Download `Lewd.Vault.Setup.exe` (installer, no admin needed) or `Lewd.Vault.Portable.zip` from [Releases](https://github.com/Mousyexp/Lewd-Vault/releases/latest).
@@ -127,8 +111,6 @@
 3. Choose where the vault lives on first start.
 
 Requires WebView2 (included in Windows 10 and 11).
-
-<p align="center"><img src="docs/anim/divider.png" alt="" width="100%"></p>
 
 <h2><img src="docs/anim/h-build.png" alt="🛠️ Build" height="44"></h2>
 
