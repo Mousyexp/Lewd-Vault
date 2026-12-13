@@ -419,3 +419,4 @@ backend.kill();
 if (process.env.LV_KEEP_VAULT) fs.cpSync(path.join(work, 'vault'), process.env.LV_KEEP_VAULT, { recursive: true }); // (a copy of the demo vault, for tools/perf)
 fs.rmSync(work, { recursive: true, force: true });
 console.log('done: docs/screenshots');
+process.exit(0); // (the backend's cargo can keep the process alive)

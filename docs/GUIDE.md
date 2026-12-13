@@ -93,7 +93,8 @@ the post's tags and source come along. **Sources** adds sites (most Danbooru-, G
 e621-, Philomena- and Shimmie-style sites work) and holds the keys some of them need. A filter list
 that can't be turned off keeps out content involving minors on every source. The first time the
 Browser opens, a small window asks, in four steps, for the site to start with for pictures, videos and
-comics, and the order pictures come in (Latest, Hot, Top or Random).
+comics, and the order pictures come in (Latest, Hot, Top or Random). Anime and hentai sites come first in the tabs,
+and until you choose otherwise the Browser opens on an anime site and Videos on HentaiCity.
 
 ## Slideshow, Videos and Comics
 
