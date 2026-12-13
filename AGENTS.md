@@ -33,7 +33,7 @@ and the code layout. `mobile/` and the `cfg(mobile)` code are paused: kept, not 
 - `npm test`: the page builds and every script parses.
 - `cd src-tauri && cargo test`: the backend (on Linux this needs the GTK/WebKit dev packages; CI
   runs it on Windows and Ubuntu).
-- `node tools/screenshots.mjs <5 pictures>` drives the real page against the real backend.
+- `node tools/screenshots.mjs <demo pictures> [video]` drives the real page against the real backend.
 - `sh vita/tests/run.sh`: the Vita app's vault core (C) against the same golden vaults. The VPK is built
   by `.github/workflows/vita.yml` (VitaSDK's Docker image).
 - The Windows release is a version tag; see `docs/GUIDE.md`, "Building it".

@@ -253,7 +253,7 @@ A release is a version tag: bump the version in `package.json`, `src-tauri/Cargo
 run **Actions → Build → Run workflow** with the tag). The workflow builds the installer and the
 portable zip and attaches them.
 
-`node tools/screenshots.mjs <folder with 5 pictures>` retakes the README's screenshots from the
+`node tools/screenshots.mjs <folder with the demo pictures> [video]` retakes the README's screenshots from the
 real page and the real backend (an opt-in test, `screenshot_server`, serves the backend locally).
 
 ## How the code is organised

@@ -1,77 +1,122 @@
-# 💖 Lewd Vault
+<p align="center"><img src="docs/banner.gif" alt="Lewd Vault for Windows" width="100%"></p>
 
-**Your spicy collection, beautifully organised, 100% private, and all yours.** 🔒✨
+<p align="center">
+<img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=for-the-badge&logo=windows&logoColor=white">
+<img src="https://img.shields.io/badge/Tauri-Rust-ff5c8a?style=for-the-badge&logo=tauri&logoColor=white">
+<img src="https://img.shields.io/github/v/release/Mousyexp/Lewd-Vault?style=for-the-badge&color=8a4fff">
+<img src="https://img.shields.io/github/last-commit/Mousyexp/Lewd-Vault?style=for-the-badge&color=555">
+<img src="https://img.shields.io/badge/Google%20Drive-sync-1a73e8?style=for-the-badge&logo=googledrive&logoColor=white">
+<img src="https://img.shields.io/badge/PS%20Vita-sync-003791?style=for-the-badge&logo=playstation&logoColor=white">
+</p>
 
-Lewd Vault is a cute, fast Windows app for collecting, tagging and enjoying your NSFW pictures, GIFs, videos and audio. No accounts, no cloud you didn't pick, no judgement. 😏 *18+ only.*
+<p align="center">Private gallery, video player and comic reader for Windows. Includes a browser for image, video and comic sites, a PIN lock with disguises, an encrypted Untraceable mode, and two-way sync with Google Drive and the <a href="https://github.com/Mousyexp/Lewd-Vault-Vita">Lewd Vault for PS Vita</a> app.</p>
 
-![The Library](docs/screenshots/library.webp)
+## 📚 Library
 
-## ✨ Why you'll love it
+<table>
+<tr>
+<td width="50%" valign="top"><b>Library</b><br><img src="docs/screenshots/library.webp" alt="Library"></td>
+<td width="50%" valign="top"><b>Filters</b><br><img src="docs/screenshots/filters.webp" alt="Filters"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Multi-select</b><br><img src="docs/screenshots/select.webp" alt="Multi-select"></td>
+<td width="50%" valign="top"><b>Add and tag</b><br><img src="docs/screenshots/add.webp" alt="Add and tag"></td>
+</tr>
+</table>
 
-- 🧘 **Calm by default.** The everyday stuff is big and up front; extra options fold away next to where you use them and remember how you left them.
-- 🗂️ **A Library that just works.** Big, buttery-smooth grid with preview clips, collections, ratings and a "For you" order.
-- 🏷️ **Booru-style tags.** `artist:`, `character:`, `series:`… with suggestions and lightning-fast tag search.
-- 🔍 **Browser.** One big tile for 🖼️ Images, 🎬 Videos and 🎧 Audio. Browse your favourite sites in browser-style tabs right inside the app, resize the tiles, and save with one click. You can even add your own sites!
-- 🎞️ **Slideshow.** Timed NSFW-level stages that build up, with motion effects and true full screen. 🔥
-- 🎬 **A real video player.** Smooth seeking, A–B loop, speed control, frame-by-frame stepping and keyboard shortcuts.
-- 🕵️ **Privacy first.** Discreet file names, a **PIN lock**, plus an **emergency key** that instantly turns the app into a screensaver or a cat video. 🙈🐱
-- 🥷 **Untraceable mode.** On a work laptop? Your whole vault stays encrypted in a hidden folder behind a password: next to the app, in Documents, or anywhere you pick. No thumbnails, caches or browser history anywhere else on the PC, and a plain "Notes" window on the taskbar. 🔐
-- ☁️ **Google Drive, even without the Drive app.** No admin rights? Sign in once in your browser and your vault syncs both ways with your Drive (encrypted there too, in Untraceable mode). Google Drive for desktop, OneDrive, Dropbox and iCloud folders still work as before.
-- ✅ **Tidy in bulk.** Ctrl/Shift-click to select many tiles and re-rate, re-tag or move them all at once; find duplicates *and* look-alikes (resized or re-saved copies).
-- ⬇️ **One downloads panel** for everything you save, with retry, plus a status dot on every site tab.
-- 🛟 **Backups, health checks and updates** from Settings: copy your vault to a drive (only what changed), fix broken previews, and update the app in one click.
-- 🏆 **Level up!** Earn XP, unlock titles and badges, keep a streak and see your stats.
-- 💪 **Your coach.** Guided Kegel workouts and JOI sessions with a cute companion.
-- 🎁 **Share packs.** Bundle a collection into one `.zip` with a pretty preview card, and open packs from friends.
-- 🎨 **Themes galore.** Rose, Berry night, Lavender, Mint… or design your own.
-- 💾 **Your files, your disk.** One tiny ~6 MB portable `.exe` (or an installer). Keep your vault on your PC, a USB stick, or a synced Google Drive, OneDrive, Dropbox or iCloud folder. No Drive app (it needs admin)? Sign in to Google Drive in your browser and sync straight from the app.
+## 🎬 Viewing
 
-## 📸 Take a peek
+<table>
+<tr>
+<td width="50%" valign="top"><b>Full view</b><br><img src="docs/screenshots/viewer.webp" alt="Full view"></td>
+<td width="50%" valign="top"><b>Player</b><br><img src="docs/screenshots/player.webp" alt="Player"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Slideshow</b><br><img src="docs/screenshots/slideshow.webp" alt="Slideshow"></td>
+<td width="50%" valign="top"><b>Stats</b><br><img src="docs/screenshots/stats.webp" alt="Stats"></td>
+</tr>
+</table>
 
-| ➕ Add & tag | 🎞️ Slideshow |
-| --- | --- |
-| ![Adding and tagging](docs/screenshots/add.webp) | ![Slideshow](docs/screenshots/slideshow.webp) |
-| 🏆 **Your profile & levels** | 💪 **The coach** |
-| ![Profile](docs/screenshots/you.webp) | ![Coach](docs/screenshots/coach.webp) |
-| 🎨 **Themes & settings** | 📊 **Stats** |
-| ![Settings](docs/screenshots/settings.webp) | ![Stats](docs/screenshots/stats.webp) |
-| 🧭 **Pick where it lives** | 🥷 **Untraceable mode** |
-| ![The welcome screen](docs/screenshots/welcome.webp) | ![Untraceable mode](docs/screenshots/untraceable.webp) |
-| 🙈 **The emergency key** (a screensaver, or a cat video) | 🔒 **Untraceable's password screen** |
-| ![The emergency key's screensaver](docs/screenshots/emergency.webp) | ![The password screen](docs/screenshots/password.webp) |
+## 👀 Security
 
-<sub>Screenshots show a demo vault. Artwork is used with permission of its creators.</sub>
+<table>
+<tr>
+<td width="50%" valign="top"><b>Lock screen</b><br><img src="docs/screenshots/lock-clock.webp" alt="Lock screen"></td>
+<td width="50%" valign="top"><b>Calculator</b><br><img src="docs/screenshots/lock-calc.webp" alt="Calculator"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Emergency key</b><br><img src="docs/screenshots/emergency.webp" alt="Emergency key"></td>
+<td width="50%" valign="top"><b>Untraceable</b><br><img src="docs/screenshots/password.webp" alt="Untraceable"></td>
+</tr>
+</table>
 
-## 🚀 Get started
+## 📖 Comics
 
-Grab **[Lewd Vault 1.1](https://github.com/Mousyexp/Lewd-Vault/releases/latest)** from Releases:
+<table>
+<tr>
+<td width="50%" valign="top"><b>Shelf</b><br><img src="docs/screenshots/comics.webp" alt="Shelf"></td>
+<td width="50%" valign="top"><b>Reader</b><br><img src="docs/screenshots/comics-reader.webp" alt="Reader"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>E-Hentai</b><br><img src="docs/screenshots/comics-browse.webp" alt="E-Hentai"></td>
+<td width="50%" valign="top"></td>
+</tr>
+</table>
 
-- 💿 **Lewd.Vault.msi**: the installer. Start menu entry, uninstall from Windows Settings.
-- 🎒 **Lewd.Vault.Portable.zip**: unzip anywhere (a USB stick works too) and run `Lewd Vault.exe`.
+## 🌐 Browser
 
-Then pick where your vault should live (your PC, a cloud folder, Google Drive in your browser, or 🥷 Untraceable), and start adding! 🎉 Both versions can do everything, Untraceable included, and both update themselves from Settings → Updates.
+<table>
+<tr>
+<td width="50%" valign="top"><b>Sections</b><br><img src="docs/screenshots/browser-menu.webp" alt="Sections"></td>
+<td width="50%" valign="top"><b>First-run setup</b><br><img src="docs/screenshots/browser-setup.webp" alt="First-run setup"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Pictures</b><br><img src="docs/screenshots/browser.webp" alt="Pictures"></td>
+<td width="50%" valign="top"><b>Post</b><br><img src="docs/screenshots/browser-view.webp" alt="Post"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Videos</b><br><img src="docs/screenshots/videos.webp" alt="Videos"></td>
+<td width="50%" valign="top"></td>
+</tr>
+</table>
 
-🥷 **Most discreet:** the portable zip, renamed to something dull (say `Notes.exe`). The installer shows up in the Start menu and in Settings → Apps; the portable app leaves no install behind and keeps the encrypted vault right next to itself.
+## ☁️ Sync
 
-You need WebView2, which Windows 10 and 11 already have. 👍
+<table>
+<tr>
+<td width="50%" valign="top"><b>PS Vita</b><br><img src="docs/screenshots/vita.webp" alt="PS Vita"></td>
+<td width="50%" valign="top"><b>Google Drive</b><br><img src="docs/screenshots/drive.webp" alt="Google Drive"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Storage</b><br><img src="docs/screenshots/welcome.webp" alt="Storage"></td>
+<td width="50%" valign="top"><b>Untraceable setup</b><br><img src="docs/screenshots/untraceable.webp" alt="Untraceable setup"></td>
+</tr>
+</table>
 
-🛡️ **"Windows protected your PC"?** The app isn't code-signed (certificates cost money), so
-SmartScreen warns the first time you run it. Click **More info → Run anyway**.
+## ⚙️ Settings
 
-## 🧑‍💻 Build it yourself
+<table>
+<tr>
+<td width="50%" valign="top"><b>Themes</b><br><img src="docs/screenshots/settings.webp" alt="Themes"></td>
+<td width="50%" valign="top"><b>Profile</b><br><img src="docs/screenshots/you.webp" alt="Profile"></td>
+</tr>
+</table>
+
+## 📦 Install
+
+1. Download `Lewd.Vault.msi` (installer) or `Lewd.Vault.Portable.zip` from [Releases](https://github.com/Mousyexp/Lewd-Vault/releases/latest).
+2. On "Windows protected your PC", choose **More info → Run anyway** (the app is not code-signed).
+3. Choose where the vault lives on first start.
+
+Requires WebView2 (included in Windows 10 and 11).
+
+## 🛠️ Build
 
 ```bash
 npm install
 npm run dist
 ```
 
-You need Node.js, Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). 📖 Want every detail? The full guide is in [docs/GUIDE.md](docs/GUIDE.md).
+Requires Node.js, Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). Tests: `npm test`. Full documentation: [docs/GUIDE.md](docs/GUIDE.md).
 
-## 📜 Licence
-
-The code is [MIT](LICENSE). The artwork (in the app and in the screenshots) is used with permission
-of its creators and isn't covered by that licence. Credits are in the [guide](docs/GUIDE.md#credits).
-
----
-
-Made with 💕 and a little bit of mischief.
+<sub>Screenshots show a demo vault; artwork used with permission of its creators. Thumbnails from external sites are blurred.</sub>

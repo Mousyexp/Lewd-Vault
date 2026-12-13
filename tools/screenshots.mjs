@@ -1,7 +1,7 @@
 // The README's screenshots (docs/screenshots/*.webp), taken from the real page and the real Rust
 // backend over a fresh demo vault, so they can be retaken whenever the app changes:
 //
-//   node tools/screenshots.mjs <folder with the 5 demo pictures>
+//   node tools/screenshots.mjs <folder with the demo pictures> [a short video]
 //
 // What it does:
 //   1. builds the page (sync-ui) and starts the backend as a small HTTP server over a new vault in a
@@ -9,11 +9,14 @@
 //   2. opens the page in Chromium (Playwright; the same engine as WebView2) at 1400 x 900, with a
 //      stand-in for Tauri's bridge that sends the page's calls to that server,
 //   3. adds the demo pictures through the Add screen like you would (category, tags, NSFW, rating),
-//      looks at a few, then visits each screen and saves it as lossless WebP.
+//      four of them as a comic book, and the video if given, then visits each screen.
 //
-// The demo pictures aren't in the repository (they're used with permission for the screenshots only).
-// Their order and details are in DEMO below; any 5 pictures work.
-// Needs: Node, Rust, Playwright with Chromium, Python with Pillow (for the WebP files).
+// The Browser's picture site is a stand-in showing the demo pictures (no site is asked); Videos and
+// Comics show the real sites, with every thumbnail from them blurred. Behind a proxy that has its own
+// certificate authority, set LV_TEST_CA to its PEM file.
+//
+// The demo pictures aren't in the repository (they're used with permission for the screenshots only);
+// DEMO below names them. Needs: Node, Rust, Playwright with Chromium, Python with Pillow.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -27,21 +30,42 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
-const pics = args.find(a => !a.startsWith('--'));
-if (!pics) { console.error('usage: node tools/screenshots.mjs <folder with the demo pictures>'); process.exit(2); }
-const files = fs.readdirSync(pics).filter(f => /\.(webp|png|jpe?g)$/i.test(f)).sort();
-if (files.length < 5) { console.error(`need 5 pictures in ${pics}, found ${files.length}`); process.exit(2); }
+const pics = args[0], clip = args[1];
+if (!pics) { console.error('usage: node tools/screenshots.mjs <folder with the demo pictures> [video]'); process.exit(2); }
 
-// the demo vault: added in this order (the last one is the one the Add screenshot shows)
+// the demo vault, added in this order (the last picture is the one the Add screenshot shows)
 const DEMO = [
-  { name: 'dragon-girl.webp', category: 'Spicy', nsfw: 8, q: 3, tags: 'white_hair horns red_eyes underboob crop_top choker' },
-  { name: 'black-bikini.webp', category: 'Beach', nsfw: 6, q: 3, tags: 'black_hair bikini hair_ribbon armpits long_hair' },
-  { name: 'beach-day.webp', category: 'Beach', nsfw: 5, q: 2, tags: 'black_hair bikini hair_flower long_hair' },
-  { name: 'maid-bikini.webp', category: 'Cute', nsfw: 6, q: 3, tags: 'silver_hair bikini maid_headdress braids blue_eyes' },
+  { name: 'horns.webp', category: 'Spicy', nsfw: 8, q: 3, tags: 'white_hair horns red_eyes dress cleavage' },
+  { name: 'cap-bikini.webp', category: 'Beach', nsfw: 7, q: 3, tags: 'brown_hair bikini hat long_hair' },
+  { name: 'mirror-selfie.webp', category: 'Spicy', nsfw: 7, q: 2, tags: 'aqua_hair twintails bikini selfie phone' },
+  { name: 'maid-bikini.webp', category: 'Beach', nsfw: 6, q: 3, tags: 'silver_hair bikini maid_headdress braids blue_eyes' },
+  { name: 'red-top.webp', category: 'Cute', nsfw: 6, q: 2, tags: 'brown_hair orange_eyes crop_top' },
+  { name: 'red-cap.webp', category: 'Cute', nsfw: 5, q: 3, tags: 'silver_hair cap gloves underboob' },
+  { name: 'straw-hat.webp', category: 'Beach', nsfw: 6, q: 3, tags: 'brown_hair straw_hat bikini flower' },
+  { name: 'pink-bikini.webp', category: 'Spicy', nsfw: 7, q: 3, tags: 'pink_hair bikini navel' },
+  { name: 'silver-maid.webp', category: 'Cute', nsfw: 6, q: 3, tags: 'silver_hair maid underboob arms_up' },
+  { name: 'purple-vest.webp', category: 'Cute', nsfw: 5, q: 2, tags: 'purple_hair vest cleavage' },
+  { name: 'beach-braid.webp', category: 'Beach', nsfw: 6, q: 3, tags: 'purple_hair braid bikini sun_hat' },
+  { name: 'parasol.webp', category: 'Beach', nsfw: 6, q: 2, tags: 'brown_hair bikini parasol' },
+  { name: 'blue-dress.webp', category: 'Spicy', nsfw: 7, q: 3, tags: 'black_hair blue_dress gloves' },
+  { name: 'witch.webp', category: 'Cute', nsfw: 5, q: 3, tags: 'blonde_hair witch_hat slime' },
+  { name: 'sky-bikini.webp', category: 'Beach', nsfw: 6, q: 3, tags: 'silver_hair bikini sky' },
+  { name: 'beach-pink.webp', category: 'Beach', nsfw: 7, q: 2, tags: 'pink_hair bikini beach' },
+  { name: 'blue-hair.webp', category: 'Spicy', nsfw: 7, q: 3, tags: 'blue_hair blush cleavage' },
+  { name: 'red-dress.webp', category: 'Spicy', nsfw: 7, q: 3, tags: 'black_hair red_dress thighhighs' },
+  { name: 'nurse.webp', category: 'Cute', nsfw: 6, q: 2, tags: 'purple_hair nurse glasses' },
   { name: 'bear-hoodie.webp', category: 'Cute', nsfw: 5, q: 3, tags: 'pink_hair hoodie wings cleavage fang' }
 ];
-// pictures by file order: 1 bear, 2 dragon, 3 black bikini, 4 beach, 5 maid
-const SOURCE = { 'bear-hoodie.webp': files[0], 'dragon-girl.webp': files[1], 'black-bikini.webp': files[2], 'beach-day.webp': files[3], 'maid-bikini.webp': files[4] };
+// a comic book: four pages, one collection in the Comics category
+const BOOK = { title: 'Summer Sketchbook', pages: ['book-1.webp', 'book-2.webp', 'book-3.webp', 'book-4.webp'], tags: 'sketchbook' };
+// the Browser's stand-in picture site: Danbooru's answer, with the demo pictures in it
+const POSTS = DEMO.map((d, k) => ({
+  id: 7000000 + k, file_url: `https://demo.invalid/${d.name}`, large_file_url: `https://demo.invalid/${d.name}`, preview_file_url: `https://demo.invalid/${d.name}`,
+  image_width: 1000, image_height: 1400, file_ext: 'webp', score: 300 - k * 7, created_at: new Date(Date.now() - k * 36e5).toISOString(), rating: 's', source: '',
+  tag_string_artist: '', tag_string_character: '', tag_string_copyright: 'original', tag_string_general: d.tags, tag_string_meta: ''
+}));
+// thumbnails from these sites are blurred in the screenshots
+const BLUR = /hentaicity|ehgt\.org|e-hentai|hath\.network|rule34video/;
 
 const out = path.join(root, 'docs', 'screenshots');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-shots-'));
@@ -70,13 +94,28 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 });
 await ctx.route('http://vault.localhost/**', async route => {
   const u = new URL(route.request().url());
+  const target = u.pathname === '/web' ? u.searchParams.get('u') || '' : '';
+  // the stand-in site's pictures, from the demo folder
+  if (target.startsWith('https://demo.invalid/')) {
+    return route.fulfill({ status: 200, contentType: 'image/webp', body: fs.readFileSync(path.join(pics, decodeURIComponent(target.slice(21)))) });
+  }
+  // the real sites' thumbnails: blurred
+  if (BLUR.test(target)) {
+    const res = await route.fetch({ url: `http://127.0.0.1:${PORT}/vault${u.pathname}${u.search}` });
+    const raw = path.join(work, 'blur-in'), done = path.join(work, 'blur-out.jpg');
+    fs.writeFileSync(raw, await res.body());
+    try {
+      execFileSync('python3', ['-c', `from PIL import Image, ImageFilter; im = Image.open(r'''${raw}''').convert('RGB'); im.filter(ImageFilter.GaussianBlur(max(im.size) / 22)).save(r'''${done}''', quality=88)`]);
+      return route.fulfill({ status: 200, contentType: 'image/jpeg', body: fs.readFileSync(done) });
+    } catch (e) { return route.fulfill({ status: 404, body: '' }); }
+  }
   const headers = {};
   const range = route.request().headers().range;
   if (range) headers.range = range;
   const res = await route.fetch({ url: `http://127.0.0.1:${PORT}/vault${u.pathname}${u.search}`, headers });
   await route.fulfill({ response: res });
 });
-await ctx.addInitScript(({ port, fake }) => {
+await ctx.addInitScript(({ port, fake, posts }) => {
   const call = async (pathname, body, headers = {}) => {
     const r = await fetch(`http://127.0.0.1:${port}${pathname}`, { method: 'POST', body, headers });
     const v = await r.json();
@@ -92,6 +131,10 @@ await ctx.addInitScript(({ port, fake }) => {
           if (a.name === 'fastLane') return null;
           if (a.name === 'lockState') return window.__lock || { untraceable: false, locked: false };
           if (fake[a.name]) return fake[a.name];
+          // the stand-in picture site
+          const url = a.name === 'webJson' ? String(a.args[0] || '') : '';
+          if (url.includes('danbooru.donmai.us/posts.json')) return /[?&]page=1(&|$)/.test(url) ? JSON.stringify(posts) : '[]';
+          if (url.includes('danbooru.donmai.us')) return '[]';
           return call('/api', JSON.stringify({ name: a.name, args: a.args }), { 'content-type': 'application/json' });
         }
         if (cmd === 'upload') return call('/upload', a, (opts && opts.headers) || {});
@@ -103,16 +146,21 @@ await ctx.addInitScript(({ port, fake }) => {
     event: { listen: async (name, f) => { if (name === 'panic') window.__panic.push(f); return () => {}; } }
   };
 }, {
-  port: PORT,
+  port: PORT, posts: POSTS,
   // what a Windows PC shows on the welcome screen (the server's own paths would be this machine's)
   fake: {
     storageOptions: {
       options: [
         { id: 'gdrive', name: 'Google Drive', found: false, download: 'x' }, { id: 'onedrive', name: 'OneDrive', found: false, download: 'x' },
         { id: 'dropbox', name: 'Dropbox', found: false, download: 'x' }, { id: 'icloud', name: 'iCloud Drive', found: false, download: 'x' },
-        { id: 'local', name: 'This PC', found: true, folder: 'C:\\Users\\you\\Documents\\Image Vault data', current: true, items: 5 },
+        { id: 'local', name: 'This PC', found: true, folder: 'C:\\Users\\you\\Documents\\Image Vault data', current: true, items: 25 },
         { id: 'untraceable', name: 'Untraceable', found: true, folder: 'C:\\Users\\you\\Documents\\data.temp\\vault' }],
-      current: 'C:\\Users\\you\\Documents\\Image Vault data', currentItems: 5
+      current: 'C:\\Users\\you\\Documents\\Image Vault data', currentItems: 25
+    },
+    // a PS Vita on the network, for the Add screen's PS Vita card
+    vitaList: {
+      toGet: [{ category: 'Clips' }, { category: 'Clips' }, { category: 'Spicy' }],
+      toSend: [...Array(12)].map((_, k) => ({ category: ['Beach', 'Cute', 'Spicy'][k % 3] }))
     }
   }
 });
@@ -138,111 +186,232 @@ await page.goto(`http://localhost:${WEB}/index.html`);
 await page.waitForFunction(() => typeof library !== 'undefined' && library !== null, null, { timeout: 30000 });
 await sleep(1500);
 
-// 3. adding the pictures, one by one
-console.log('adding the demo pictures');
-for (const [k, d] of DEMO.entries()) {
-  console.log('  ' + d.name);
+// each screen on its own: one that fails is told and the rest go on
+const step = async (name, run) => { try { await run(); } catch (e) { console.warn(`${name} not taken: ${e.message.split('\n')[0]}`); } };
+const press = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
+const closeAll = () => page.evaluate(() => document.querySelectorAll('.br-menu, .bs-back, .lf-pop:not(.hidden)').forEach(e => e.classList.contains('lf-pop') ? e.classList.add('hidden') : e.remove()));
+
+// 3. adding the pictures, one by one, then the book, then the video
+async function addFiles(names, d) {
   await tab('add');
-  const copy = path.join(work, d.name);
-  fs.copyFileSync(path.join(pics, SOURCE[d.name]), copy);
-  await page.setInputFiles('#fileInput', copy);
+  const copies = names.map(n => { const c = path.join(work, path.basename(n)); fs.copyFileSync(path.isAbsolute(n) ? n : path.join(pics, n), c); return c; });
+  const before = await page.evaluate(() => library.length);
+  await page.setInputFiles('#fileInput', copies);
   await page.waitForSelector('#tagger:not(.hidden)');
   await sleep(600);
   await page.fill('#category', d.category);
   await page.dispatchEvent('#category', 'change');
+  if (d.collection) await page.evaluate(v => { const c = document.getElementById('collection'); c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); }, d.collection);
   const tagInput = page.locator('#tagForm .tagbox input').first();
-  for (const t of d.tags.split(' ')) { await tagInput.type(t + ' ', { delay: 15 }); }
+  for (const t of d.tags.split(' ')) { await tagInput.type(t + ' ', { delay: 10 }); }
   await page.fill('#nsfw', String(d.nsfw));
   await page.click(`#quality [data-q="${d.q}"]`);
   await page.click('body', { position: { x: 5, y: 890 } }); // (closes the tag suggestions)
-  await sleep(500);
-  if (k === DEMO.length - 1) await shot('add');
+  await sleep(400);
+  if (d.shot) await shot(d.shot);
   await page.click('#saveBtn');
-  await page.waitForFunction(n => library && library.length >= n, k + 1, { timeout: 60000 });
-  await sleep(800);
+  await page.waitForFunction(n => library && library.length >= n, before + names.length, { timeout: 120000 });
+  await sleep(600);
 }
-
+console.log('adding the demo pictures');
+for (const d of DEMO.slice(0, -1)) { console.log('  ' + d.name); await addFiles([d.name], d); }
+console.log('  the book');
+for (const p of BOOK.pages) await addFiles([p], { category: 'Comics', collection: BOOK.title, tags: BOOK.tags, nsfw: 4, q: 3 });
+if (clip) { console.log('  the video'); await step('video', () => addFiles([path.resolve(clip)], { category: 'Clips', tags: 'animated', nsfw: 9, q: 3 })); }
+// the last picture, with the PS Vita card showing a connected Vita
+const last = DEMO[DEMO.length - 1];
+await tab('add');
+await page.evaluate(() => {
+  const v = document.querySelector('.add-vita');
+  if (!v) return;
+  const [addr, code] = v.querySelectorAll('input');
+  if (addr) addr.value = '192.168.1.24';
+  if (code) code.value = '482913';
+});
+await addFiles([last.name], { ...last, shot: 'add' });
 // looking at a few, so Stats and You have something to show
 await tab('library');
-for (let k = 0; k < 4; k++) {
-  const cards = page.locator('#grid .card');
-  await cards.nth(k).click();
-  await sleep(2600);
-  if (k < 2) await page.keyboard.press('a').catch(() => {});
+for (let k = 0; k < 6; k++) {
+  await page.locator('#grid .card').nth(k).click();
+  await sleep(1800);
+  if (k < 3) await page.keyboard.press('a').catch(() => {});
   await page.keyboard.press('Escape');
-  await sleep(600);
+  await sleep(500);
 }
 
 // 4. the screens
-await tab('library');
-await page.selectOption('#fLayout', 'rows').catch(() => {});
-await page.dispatchEvent('#fLayout', 'change').catch(() => {});
-await sleep(2000);
-await shot('library');
-
-if (await page.evaluate(() => !!window.vaultCoach)) {
-  await page.evaluate(() => window.vaultCoach.open());
-  await sleep(1200);
-  await shot('coach');
-  await page.click('.coach-x');
+console.log('the screens');
+await step('library', async () => {
+  await tab('library');
+  await page.selectOption('#fLayout', 'rows').catch(() => {});
+  await page.dispatchEvent('#fLayout', 'change').catch(() => {});
+  await sleep(2500);
+  await shot('library');
+});
+await step('filters', async () => {
+  await page.locator('#tab-library button', { hasText: 'Filters' }).first().click();
+  await sleep(700);
+  await shot('filters');
+  await page.keyboard.press('Escape'); await closeAll(); await sleep(300);
+});
+await step('select', async () => {
+  const cards = page.locator('#grid .card');
+  for (const k of [0, 2, 3]) await cards.nth(k).click({ modifiers: ['Control'] });
+  await sleep(700);
+  await shot('select');
+  await page.keyboard.press('Escape'); await sleep(400);
+});
+await step('viewer', async () => {
+  await page.locator('#grid .card').nth(0).click();
+  await sleep(2200);
+  await page.mouse.move(700, 450);
+  await sleep(500);
+  await shot('viewer');
+  await page.keyboard.press('Escape'); await sleep(500);
+});
+// (the video was added just before the last picture: second in the Library)
+if (clip) await step('player', async () => {
+  await page.locator('#grid .card').nth(1).click();
+  await sleep(3500);
+  await page.mouse.move(700, 600); await sleep(400);
+  await shot('player');
+  await page.keyboard.press('Escape'); await sleep(500);
+});
+await step('slideshow', async () => {
+  await tab('slideshow');
+  await page.click('#showStart');
+  await sleep(4500);
+  await page.mouse.move(700, 880);
   await sleep(600);
-}
+  await shot('slideshow');
+  await page.keyboard.press('Escape');
+  await sleep(800);
+});
 
-await tab('stats');
-await sleep(800);
-await shot('stats');
+await step('vita', async () => {
+  await tab('add');
+  await page.evaluate(() => {
+    const v = document.querySelector('.add-vita'), [addr, code] = v.querySelectorAll('input');
+    addr.value = '192.168.1.24'; code.value = '482913';
+    v.querySelector('.vt-go').click();
+  });
+  await sleep(1500);
+  await shot('vita');
+});
 
-await page.evaluate(() => window.vaultProfile && window.vaultProfile.open());
-await sleep(1500);
-await shot('you');
+// the Browser: the first-run setup, the menu, pictures, videos
+await step('browser', async () => {
+  await tab('add');
+  await page.click('nav [data-tab="discover"]');
+  await sleep(1500);
+  await shot('browser-setup');
+  for (let k = 0; k < 4; k++) { await page.click('.bs-acts .primary'); await sleep(400); }
+  await sleep(800);
+  await shot('browser-menu');
+  await page.click('.br-images');
+  await sleep(6000);
+  await shot('browser');
+  await page.locator('#tab-discover .dc-grid > *').nth(2).click();
+  await sleep(2500);
+  await shot('browser-view');
+  await page.keyboard.press('Escape'); await sleep(500);
+});
+await step('videos', async () => {
+  await page.evaluate(() => { vaultVideos.setSite('hentaicity'); document.querySelector('nav [data-tab="videos"]').click(); });
+  await sleep(1200);
+  await page.click('#tab-videos [data-mode="browse"]');
+  await sleep(12000);
+  // the hero plays the site's trailer: shown as its (blurred) picture instead
+  await page.evaluate(() => {
+    const bg = document.querySelector('#tab-videos .vd-hero-bg'), img = document.querySelector('#tab-videos .vd-card img');
+    if (bg && img) { const im = document.createElement('img'); im.src = img.src; bg.replaceChildren(im); }
+    document.querySelectorAll('#tab-videos video').forEach(v => v.remove());
+  });
+  await sleep(1500);
+  await shot('videos');
+});
 
-await tab('settings');
-await shot('settings');
+// Comics: your book, reading it, a site
+await step('comics', async () => {
+  await page.evaluate(() => document.querySelector('nav [data-tab="comics"]').click());
+  await sleep(1500);
+  await shot('comics');
+  await page.locator('#tab-comics .cm-card').first().click();
+  await sleep(2500);
+  await shot('comics-reader');
+  await page.keyboard.press('Escape'); await sleep(600);
+  await page.click('#tab-comics [data-mode="browse"]');
+  await sleep(12000);
+  await shot('comics-browse');
+});
 
-await tab('slideshow');
-await page.click('#showStart');
-await sleep(4500);
-await page.mouse.move(700, 880);
-await sleep(600);
-await shot('slideshow');
-await page.keyboard.press('Escape');
-await sleep(800);
+// privacy: the PIN lock's looks, the emergency key, Untraceable
+await step('lock', async () => {
+  await tab('library');
+  await page.evaluate(async () => {
+    settings.pin = { salt: 'demo', hash: await vaultPin.hash('2468', 'demo'), idle: 0 };
+    settings.pinLook = 'clock'; vaultPin.lock();
+  });
+  await sleep(900);
+  await shot('lock-clock');
+  await page.evaluate(() => vaultPin.unlock());
+  await sleep(300);
+  await page.evaluate(() => { settings.pinLook = 'calc'; vaultPin.lock(); });
+  await sleep(600);
+  await press('1', '2', '*', '3', '.', '5', 'Enter');
+  await sleep(400);
+  await shot('lock-calc');
+  await press('Escape', '2', '4', '6', '8', 'Enter');
+  await sleep(1200);
+  await page.evaluate(() => { delete settings.pin; settings.pinLook = 'pad'; vaultPin.redraw(); });
+});
+await step('emergency', async () => {
+  await page.evaluate(() => window.__panic.forEach(f => f({ payload: { on: true, mode: 'screensaver' } })));
+  await sleep(900);
+  await shot('emergency');
+  await page.evaluate(() => window.__panic.forEach(f => f({ payload: { on: false, mode: 'cover' } })));
+  await sleep(500);
+});
 
-// the emergency key's screensaver
-await page.evaluate(() => window.__panic.forEach(f => f({ payload: { on: true, mode: 'screensaver' } })));
-await sleep(900);
-await shot('emergency');
-await page.evaluate(() => window.__panic.forEach(f => f({ payload: { on: false, mode: 'cover' } })));
-await sleep(500);
+// you, stats, the coach, settings
+await step('stats', async () => { await tab('stats'); await sleep(800); await shot('stats'); });
+await step('you', async () => { await page.evaluate(() => window.vaultProfile && window.vaultProfile.open()); await sleep(1500); await shot('you'); await page.keyboard.press('Escape'); await sleep(500); });
+await step('settings', async () => { await tab('settings'); await shot('settings'); });
+await step('drive', async () => {
+  await tab('settings');
+  await page.evaluate(() => { const h = [...document.querySelectorAll('#tab-settings h3')].find(x => /google drive/i.test(x.textContent)); if (h) { h.click(); h.scrollIntoView({ block: 'start' }); window.scrollBy(0, -20); } });
+  await sleep(900);
+  await shot('drive');
+});
 
 // the welcome screen and Untraceable (Settings → Storage → Change where it lives…)
-await tab('settings');
-await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent === 'Change where it lives…'); b.click(); });
-await sleep(1200);
-await page.evaluate(() => { const w = document.querySelector('#welcome'); w.querySelector('.wl-title').textContent = 'Welcome to Lewd Vault'; w.querySelector('.wl-cancel').classList.add('hidden'); w.scrollTop = 120; });
-await sleep(400);
-await shot('welcome');
-await page.click('.wl-untraceable');
-await sleep(500);
-await page.fill('.wl-pw input >> nth=0', 'correct horse');
-await page.fill('.wl-pw input >> nth=1', 'correct horse');
-await page.evaluate(() => { const w = document.querySelector('#welcome'), h = document.querySelector('.wl-confirm-head'); w.scrollTop = h.getBoundingClientRect().top + w.scrollTop - 30; });
-await sleep(400);
-await shot('untraceable');
-
+await step('welcome', async () => {
+  await tab('settings');
+  await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent === 'Change where it lives…'); b.click(); });
+  await sleep(1200);
+  await page.evaluate(() => { const w = document.querySelector('#welcome'); w.querySelector('.wl-title').textContent = 'Welcome to Lewd Vault'; w.querySelector('.wl-cancel').classList.add('hidden'); w.scrollTop = 120; });
+  await sleep(400);
+  await shot('welcome');
+  await page.click('.wl-untraceable');
+  await sleep(500);
+  await page.fill('.wl-pw input >> nth=0', 'correct horse');
+  await page.fill('.wl-pw input >> nth=1', 'correct horse');
+  await page.evaluate(() => { const w = document.querySelector('#welcome'), h = document.querySelector('.wl-confirm-head'); w.scrollTop = h.getBoundingClientRect().top + w.scrollTop - 30; });
+  await sleep(400);
+  await shot('untraceable');
+});
 // Untraceable's password screen: a fresh page, locked
-const lockPage = await ctx.newPage();
-await lockPage.addInitScript(() => { window.__lock = { untraceable: true, locked: true }; });
-await lockPage.goto(`http://localhost:${WEB}/index.html`);
-await sleep(2500);
-await lockPage.evaluate(() => document.querySelectorAll('#toast, #splash').forEach(e => e.remove()));
-{
+await step('password', async () => {
+  const lockPage = await ctx.newPage();
+  await lockPage.addInitScript(() => { window.__lock = { untraceable: true, locked: true }; });
+  await lockPage.goto(`http://localhost:${WEB}/index.html`);
+  await sleep(2500);
+  await lockPage.evaluate(() => document.querySelectorAll('#toast, #splash').forEach(e => e.remove()));
   const png = path.join(work, 'password.png');
   await lockPage.screenshot({ path: png });
   execFileSync('python3', ['-c', `from PIL import Image; Image.open(r'''${png}''').convert('RGB').save(r'''${path.join(out, 'password.webp')}''', lossless=True, method=6)`]);
   console.log('saved password');
-}
-
+});
 await browser.close();
 site.close();
 backend.kill();
