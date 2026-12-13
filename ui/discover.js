@@ -784,10 +784,10 @@
   navLogo.alt = '';
   navLogo.onload = () => navBtn.classList.add('has-logo');
   navLogo.onerror = () => navBtn.classList.remove('has-logo');
-  navBtn.append(make('span', 'nt-title', 'Browser'), make('span', 'nt-sub', 'Images · Videos · Comics · Audio'), make('span', 'nt-art'), navLogo);
+  navBtn.append(make('span', 'nt-title', 'Browser'), make('span', 'nt-sub', 'Images · Videos · Comics'), make('span', 'nt-art'), navLogo);
   document.querySelector('nav [data-tab="add"]').after(navBtn);
   // ---------- Browser: one big sidebar tile for Images (this page), Videos, Comics and Audio ----------
-  // Videos', Comics' and Audio's own tiles stay in the sidebar, hidden; the menu opens them.
+  // Videos' and Comics' own tiles stay in the sidebar, hidden; the menu opens them.
   {
     let direct = false;
     const otherBtn = id => document.querySelector(`nav [data-tab="${id}"]`);
@@ -797,7 +797,7 @@
       comics: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg>',
       audio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>'
     };
-    const CHOICES = [['images', 'Images', 'Booru sites, Reddit & more'], ['videos', 'Videos', 'Long-form & sites'], ['comics', 'Comics', 'Manga & doujinshi'], ['audio', 'Audio', 'JOI, hypno, ASMR']];
+    const CHOICES = [['images', 'Images', 'Booru sites, Reddit & more'], ['videos', 'Videos', 'Long-form & sites'], ['comics', 'Comics', 'Manga & doujinshi']];
     const openChoice = id => {
       if (id === 'images') { direct = true; try { navBtn.click(); } finally { direct = false; } }
       else { const b = otherBtn(id); if (b) b.click(); }

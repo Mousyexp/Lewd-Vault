@@ -298,7 +298,6 @@ patch(`</body>`, `<script src="/desktop.js"></script>
 <script src="/videos.js"></script>
 <script src="/comics.js"></script>
 <script src="/browsersetup.js"></script>
-<script src="/audio.js"></script>
 <script src="/slideshow.js"></script>
 <script src="/profile.js"></script>
 <script src="/lust.js"></script>
@@ -344,7 +343,7 @@ copy(new URL('ui/player.js', here), new URL('player.js', out));
 copy(new URL('ui/videos.js', here), new URL('videos.js', out));
 copy(new URL('ui/comics.js', here), new URL('comics.js', out));
 copy(new URL('ui/browsersetup.js', here), new URL('browsersetup.js', out));
-copy(new URL('ui/audio.js', here), new URL('audio.js', out));
+// (ui/audio.js, the Audio section, is kept but not built in: Audio is off for now)
 copy(new URL('ui/slideshow.js', here), new URL('slideshow.js', out));
 copy(new URL('ui/profile.js', here), new URL('profile.js', out));
 copy(new URL('ui/lust.js', here), new URL('lust.js', out));

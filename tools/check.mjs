@@ -34,7 +34,8 @@ step('every file the page loads exists', () => {
 });
 
 step('every ui script is copied and loaded', () => {
-  const ui = fs.readdirSync(path.join(root, 'ui')).filter(f => f.endsWith('.js'));
+  const PAUSED = ['audio.js']; // (kept in the repository, not built in)
+  const ui = fs.readdirSync(path.join(root, 'ui')).filter(f => f.endsWith('.js') && !PAUSED.includes(f));
   const notLoaded = ui.filter(f => !page.includes(`src="/${f}"`));
   if (notLoaded.length) throw new Error('not loaded by the page: ' + notLoaded.join(', '));
 });

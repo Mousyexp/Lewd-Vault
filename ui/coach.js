@@ -128,7 +128,7 @@
     const sel = q('.coach-moansel');
     sel.replaceChildren(new Option(moans.length ? 'A moan of yours' : 'Her moan', 'auto'), new Option('Her moan (MagicalMysticVA)', 'builtin'), ...moans.map(m => new Option(m.title.slice(0, 40), m.id)), new Option('No sound', 'off'));
     sel.value = [...sel.options].some(o => o.value === moan) ? moan : 'auto';
-    sel.title = 'The sound when a session starts: your recordings in Audio → Moans, or a built-in one';
+    sel.title = 'The sound when a session starts: your Moans recordings, or a built-in one';
     sel.onchange = () => { moan = sel.value; savePrefs(); startMoan(); };
   };
   q('.coach-click').onchange = e => { clickOn = e.target.checked; savePrefs(); };

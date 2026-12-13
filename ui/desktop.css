@@ -2661,16 +2661,15 @@ html.pin-locked .bg-motion { display: none; }
 .perf-hud.hidden { display: none; }
 .perf-hud b { font-size: 16px; color: #fff; }
 
-/* the Browser menu: Images is the big square; Videos and Comics side by side beside it, Audio below them */
-.br-menu { grid-template-columns: 210px 160px 160px; grid-template-rows: 100px 100px; }
-.br-tile.br-audio { grid-column: span 2; }
+/* the Browser menu: Images is the big square; Videos and Comics stacked beside it */
+.br-menu { grid-template-columns: 210px 200px; grid-template-rows: 100px 100px; }
 .br-tile.br-images { grid-row: span 2; height: auto; }
 .br-tile.br-images b { font-size: 23px; }
 .br-tile.br-images .br-ico { width: 48px; height: 48px; }
-.br-tile:is(.br-videos, .br-comics, .br-audio) { height: 100px; padding: 10px 12px; gap: 2px; }
-.br-tile:is(.br-videos, .br-comics, .br-audio) .br-ico { width: 26px; height: 26px; }
-.br-tile:is(.br-videos, .br-comics, .br-audio) b { font-size: 16px; }
-.br-tile:is(.br-videos, .br-comics, .br-audio) span:not(.br-ico) { font-size: 11px; }
+.br-tile:is(.br-videos, .br-comics) { height: 100px; padding: 10px 12px; gap: 2px; }
+.br-tile:is(.br-videos, .br-comics) .br-ico { width: 26px; height: 26px; }
+.br-tile:is(.br-videos, .br-comics) b { font-size: 16px; }
+.br-tile:is(.br-videos, .br-comics) span:not(.br-ico) { font-size: 11px; }
 
 /* =====================================================================================
    Streamlining (streamline.js): big tiles for what you do every day, icons for the occasional

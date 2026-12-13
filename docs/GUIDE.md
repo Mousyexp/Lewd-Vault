@@ -7,7 +7,7 @@ The short version is in the [README](../README.md).
 - [Adding and tagging](#adding-and-tagging)
 - [The Library](#the-library)
 - [The Browser](#the-browser)
-- [Slideshow, Videos and Audio](#slideshow-videos-and-audio)
+- [Slideshow, Videos and Comics](#slideshow-videos-and-comics)
 - [Privacy](#privacy)
 - [You, Stats and the coach](#you-stats-and-the-coach)
 - [Backups, health and updates](#backups-health-and-updates)
@@ -88,14 +88,14 @@ ones in the chosen category.
 
 ## The Browser
 
-Browse boorus, Reddit, and video and audio sites in tabs inside the app, and save with one click:
+Browse boorus, Reddit, and video and comic sites in tabs inside the app, and save with one click:
 the post's tags and source come along. **Sources** adds sites (most Danbooru-, Gelbooru-, Moebooru-,
 e621-, Philomena- and Shimmie-style sites work) and holds the keys some of them need. A filter list
 that can't be turned off keeps out content involving minors on every source. The first time the
 Browser opens, a small window asks, in four steps, for the site to start with for pictures, videos and
 comics, and the order pictures come in (Latest, Hot, Top or Random).
 
-## Slideshow, Videos, Comics and Audio
+## Slideshow, Videos and Comics
 
 - **Slideshow**: timed stages that climb through your NSFW levels (how long each lasts, how fast the
   slides go, what happens at the end), with motion effects, sound and true full screen.
@@ -105,7 +105,6 @@ comics, and the order pictures come in (Latest, Hot, Top or Random).
 - **Comics**: your books (collections in a comic category) with the page you were on, and E-Hentai
   and MangaDex to browse. The reader shows one page at a time or one long column; **Save to the
   vault** adds a whole book as one collection.
-- **Audio**: your own files and audio sites (JOI, hypno, ASMR, stories), with a queue.
 
 ## Privacy
 
@@ -267,7 +266,7 @@ real page and the real backend (an opt-in test, `screenshot_server`, serves the 
   | `library.js`, `extras.js` | the Library: layouts, menus, editor, duplicates, selection, PIN, maintenance |
   | `disguise.js` | the PIN lock's clock and calculator looks, the decoy PIN |
   | `discover.js`, `sites.js`, `browsersetup.js` | the Browser, its sources, its first-run setup |
-  | `player.js`, `videos.js`, `comics.js`, `audio.js`, `slideshow.js` | playing and reading things |
+  | `player.js`, `videos.js`, `comics.js`, `slideshow.js` | playing and reading things (`audio.js`, Audio, is kept but off) |
   | `profile.js`, `lust.js`, `coach.js`, `share.js` | You, levels, the coach, share packs |
   | `privacy.js`, `drivesync.js`, `look.js` | discreet names, the emergency key, Drive sync, themes |
   | `chat.js`, `fun.js` | Chat's screens; the fun features |
