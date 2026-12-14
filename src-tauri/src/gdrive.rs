@@ -103,10 +103,10 @@ fn token_cell() -> &'static Mutex<Option<(String, Instant)>> {
     T.get_or_init(|| Mutex::new(None))
 }
 fn set_status(v: Value) {
-    *status_cell().lock().unwrap() = v;
+    *status_cell().lock().unwrap_or_else(|e| e.into_inner()) = v;
 }
 fn bump(key: &str) {
-    let mut s = status_cell().lock().unwrap();
+    let mut s = status_cell().lock().unwrap_or_else(|e| e.into_inner());
     s[key] = json!(s[key].as_u64().unwrap_or(0) + 1);
 }
 
@@ -147,7 +147,7 @@ pub fn asked() -> Value {
 
 pub fn status(vault: &Vault) -> Value {
     let a: Account = load(vault, "account.json");
-    let mut s = status_cell().lock().unwrap().clone();
+    let mut s = status_cell().lock().unwrap_or_else(|e| e.into_inner()).clone();
     s["askSignIn"] = json!(ASK.load(Ordering::Relaxed));
     s["hasKey"] = json!(client(&a).is_some());
     s["ownKey"] = json!(!a.client_id.trim().is_empty());
@@ -174,7 +174,7 @@ pub fn set_key(vault: &Vault, id: &str, secret: &str) -> Res<Value> {
         a.email.clear();
         a.root_id.clear();
         let _ = fs::remove_file(dir(vault).join("manifest.json"));
-        *token_cell().lock().unwrap() = None;
+        *token_cell().lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
     a.client_id = id.to_string();
     a.client_secret = secret.trim().to_string();
@@ -200,7 +200,7 @@ pub fn sign_out(vault: &Vault) -> Res<Value> {
     a.last_sync.clear();
     save(vault, "account.json", &a)?;
     let _ = fs::remove_file(dir(vault).join("manifest.json"));
-    *token_cell().lock().unwrap() = None;
+    *token_cell().lock().unwrap_or_else(|e| e.into_inner()) = None;
     set_status(json!({ "state": "idle" }));
     Ok(status(vault))
 }
@@ -252,7 +252,7 @@ pub fn sync_start(vault: Arc<Vault>) -> Res<Value> {
     std::thread::spawn(move || {
         let r = sync(&vault);
         BUSY.store(false, Ordering::SeqCst);
-        let mut s = status_cell().lock().unwrap();
+        let mut s = status_cell().lock().unwrap_or_else(|e| e.into_inner());
         match r {
             Ok(()) => s["state"] = json!("done"),
             Err(e) => {
@@ -338,7 +338,7 @@ fn sign_in_flow(vault: &Vault, in_app: bool) -> Res<()> {
     let enc = |s: &str| percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string();
     let url = format!("{AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={challenge}&code_challenge_method=S256&state={state}&access_type=offline&prompt=consent",
         enc(&id), enc(&redirect), enc(SCOPE));
-    status_cell().lock().unwrap()["authUrl"] = json!(url);
+    status_cell().lock().unwrap_or_else(|e| e.into_inner())["authUrl"] = json!(url);
     if !in_app {
         open_browser(&url)?;
     }
@@ -394,7 +394,7 @@ fn sign_in_flow(vault: &Vault, in_app: bool) -> Res<()> {
     let refresh = tok["refresh_token"].as_str().ok_or("Google sent no lasting sign-in (refresh token); try again")?;
     let access = tok["access_token"].as_str().unwrap_or("").to_string();
     let life = tok["expires_in"].as_u64().unwrap_or(3600);
-    *token_cell().lock().unwrap() = Some((access.clone(), Instant::now() + Duration::from_secs(life.saturating_sub(120))));
+    *token_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some((access.clone(), Instant::now() + Duration::from_secs(life.saturating_sub(120))));
     let about: Value = agent().get(ABOUT_URL).query("fields", "user(emailAddress)").set("Authorization", &format!("Bearer {access}"))
         .call().ok().and_then(|r| r.into_string().ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
     a.refresh_token = refresh.to_string();
@@ -403,7 +403,7 @@ fn sign_in_flow(vault: &Vault, in_app: bool) -> Res<()> {
 }
 
 fn access_token(vault: &Vault) -> Res<String> {
-    if let Some((t, until)) = token_cell().lock().unwrap().clone() {
+    if let Some((t, until)) = token_cell().lock().unwrap_or_else(|e| e.into_inner()).clone() {
         if Instant::now() < until {
             return Ok(t);
         }
@@ -433,7 +433,7 @@ fn access_token(vault: &Vault) -> Res<String> {
     };
     let t = tok["access_token"].as_str().ok_or("Google sent no access token")?.to_string();
     let life = tok["expires_in"].as_u64().unwrap_or(3600);
-    *token_cell().lock().unwrap() = Some((t.clone(), Instant::now() + Duration::from_secs(life.saturating_sub(120))));
+    *token_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some((t.clone(), Instant::now() + Duration::from_secs(life.saturating_sub(120))));
     Ok(t)
 }
 
@@ -450,7 +450,7 @@ fn call(vault: &Vault, make: &dyn Fn(&str) -> Result<ureq::Response, ureq::Error
         match make(&token) {
             Ok(r) => return Ok(r),
             Err(ureq::Error::Status(401, _)) if !refreshed => {
-                *token_cell().lock().unwrap() = None;
+                *token_cell().lock().unwrap_or_else(|e| e.into_inner()) = None;
                 refreshed = true;
                 continue;
             }
@@ -754,7 +754,7 @@ fn conflict_path(p: &Path) -> PathBuf {
 /// and views.csv never cross it; if the file changed here after the scan, Drive's copy goes next to
 /// it as a conflict copy instead. Returns whether it replaced the file.
 fn put_in_place(vault: &Vault, tmp: &Path, dest: &Path, seen: Option<(u64, u64)>) -> Res<bool> {
-    let _g = vault.lock.lock().unwrap();
+    let _g = vault.lock.lock().unwrap_or_else(|e| e.into_inner());
     if stat(dest) != seen {
         fs::rename(tmp, conflict_path(dest)).map_err(err)?;
         return Ok(false);
@@ -823,7 +823,7 @@ fn sync(vault: &Vault) -> Res<()> {
         return Err(format!("Stopped: this would delete {there} of the {} files in Drive because they're gone from this PC. Is the vault folder empty or on a missing drive?", remote.len()));
     }
 
-    status_cell().lock().unwrap()["total"] = json!(plan.len());
+    status_cell().lock().unwrap_or_else(|e| e.into_inner())["total"] = json!(plan.len());
     let mut since_save = 0;
     for (p, act) in plan {
         if CANCEL.load(Ordering::Relaxed) {
@@ -903,7 +903,7 @@ fn sync(vault: &Vault) -> Res<()> {
                 return Err(e);
             }
             // one file that can't be done (open in another program...) doesn't stop the rest
-            let mut s = status_cell().lock().unwrap();
+            let mut s = status_cell().lock().unwrap_or_else(|e| e.into_inner());
             s["failed"] = json!(s["failed"].as_u64().unwrap_or(0) + 1);
             s["message"] = json!(format!("{p}: {e}"));
         }

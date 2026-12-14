@@ -140,14 +140,14 @@ impl Web {
     pub(crate) fn learn(&self, sources: &Value) {
         let mut list = sources["sources"].as_array().cloned().unwrap_or_default();
         list.extend(sources["sites"].as_array().cloned().unwrap_or_default());
-        *self.domains.lock().unwrap() = list.iter().filter_map(|s| s["base"].as_str().and_then(domain_of)).collect();
+        *self.domains.lock().unwrap_or_else(|e| e.into_inner()) = list.iter().filter_map(|s| s["base"].as_str().and_then(domain_of)).collect();
     }
 
     /// A site you're making in the site builder (sites.js), before it's saved: its address may be read
     /// until the sources are next saved.
     pub fn allow(&self, url: &str) -> Res<Value> {
         let d = Self::checked(url)?;
-        let mut list = self.domains.lock().unwrap();
+        let mut list = self.domains.lock().unwrap_or_else(|e| e.into_inner());
         if !list.contains(&d) {
             list.push(d);
         }
@@ -179,7 +179,7 @@ impl Web {
     // API calls: your sources and the app's own services only
     fn allowed_api(&self, url: &str) -> Res<()> {
         let d = Self::checked(url)?;
-        if SERVICES.contains(&d.as_str()) || self.domains.lock().unwrap().iter().any(|s| *s == d) {
+        if SERVICES.contains(&d.as_str()) || self.domains.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|s| *s == d) {
             Ok(())
         } else {
             Err(format!("{d} isn't one of your sources"))
@@ -188,12 +188,12 @@ impl Web {
 
     /// A bot check passed in the app's window: its cookies and browser name, for the site's requests.
     pub fn set_pass(&self, url: &str, cookies: String, ua: &str) {
-        self.passes.lock().unwrap().insert(pass_key(url), (cookies, ua.to_string()));
+        self.passes.lock().unwrap_or_else(|e| e.into_inner()).insert(pass_key(url), (cookies, ua.to_string()));
     }
 
     fn request(&self, method: &str, url: &str, headers: &Value) -> ureq::Request {
         let origin: String = url.split('/').take(3).collect::<Vec<_>>().join("/");
-        let pass = { let key = pass_key(url); let p = self.passes.lock().unwrap(); p.iter().find(|(d, _)| key == **d || key.ends_with(&format!(".{d}"))).map(|(_, v)| v.clone()) };
+        let pass = { let key = pass_key(url); let p = self.passes.lock().unwrap_or_else(|e| e.into_inner()); p.iter().find(|(d, _)| key == **d || key.ends_with(&format!(".{d}"))).map(|(_, v)| v.clone()) };
         let mut r = self.agent.request(method, url).set("User-Agent", pass.as_ref().map(|p| p.1.as_str()).unwrap_or(USER_AGENT)).set("Referer", &(origin + "/")).timeout(Duration::from_secs(40));
         if let Some((cookies, _)) = &pass {
             r = r.set("Cookie", cookies).set("Accept-Language", "en-US,en;q=0.9");
@@ -340,7 +340,7 @@ impl Web {
         fs::create_dir_all(&dir).map_err(err)?;
         let path = dir.join(format!("{id}.part"));
         let d = Arc::new(Download::default());
-        self.downloads.lock().unwrap().insert(id.clone(), d.clone());
+        self.downloads.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), d.clone());
         let req = self.request("GET", url, &Value::Null).timeout(Duration::from_secs(4 * 3600));
         std::thread::spawn(move || {
             let result = (|| -> Res<()> {
@@ -358,13 +358,13 @@ impl Web {
                     }
                     out.write_all(&buf[..n]).map_err(err)?;
                     d.done.fetch_add(n as u64, Ordering::Relaxed);
-                    if d.state.lock().unwrap().as_str() == "cancelled" {
+                    if d.state.lock().unwrap_or_else(|e| e.into_inner()).as_str() == "cancelled" {
                         return Err("cancelled".into());
                     }
                 }
                 Ok(())
             })();
-            let mut state = d.state.lock().unwrap();
+            let mut state = d.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.as_str() != "cancelled" {
                 *state = match result { Ok(()) => "done".into(), Err(e) => e };
             }
@@ -374,23 +374,23 @@ impl Web {
 
     /// How far a download is: { done, total (0 when the site doesn't say), state: "", "done" or the error }.
     pub fn download_progress(&self, id: &str) -> Res<Value> {
-        let d = self.downloads.lock().unwrap().get(id).cloned().ok_or("No such download")?;
-        let state = d.state.lock().unwrap().clone();
+        let d = self.downloads.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or("No such download")?;
+        let state = d.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
         Ok(json!({ "done": d.done.load(Ordering::Relaxed), "total": d.total.load(Ordering::Relaxed), "state": state }))
     }
 
     /// A finished download's file (for vault://dl/<id>).
     pub fn download_path(&self, id: &str) -> Option<PathBuf> {
-        let d = self.downloads.lock().unwrap().get(id).cloned()?;
-        let done = d.state.lock().unwrap().as_str() == "done";
+        let d = self.downloads.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()?;
+        let done = d.state.lock().unwrap_or_else(|e| e.into_inner()).as_str() == "done";
         let path = base_dir().join("downloads").join(format!("{id}.part"));
         (done && id.chars().all(|c| c.is_ascii_hexdigit())).then_some(path)
     }
 
     /// Cancels a download, or forgets a finished one: its file goes.
     pub fn download_drop(&self, id: &str) -> Res<Value> {
-        if let Some(d) = self.downloads.lock().unwrap().remove(id) {
-            let mut state = d.state.lock().unwrap();
+        if let Some(d) = self.downloads.lock().unwrap_or_else(|e| e.into_inner()).remove(id) {
+            let mut state = d.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.is_empty() {
                 *state = "cancelled".into();
             }

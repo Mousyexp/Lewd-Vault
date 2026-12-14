@@ -28,12 +28,12 @@ pub const HIDDEN: &str = "data.temp";
 /// The untraceable vault in use: <somewhere>\data.temp\vault (set at start, see main).
 static HIDDEN_AT: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
 pub fn set_hidden(dir: PathBuf) {
-    *HIDDEN_AT.write().unwrap() = Some(dir);
+    *HIDDEN_AT.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
 }
 /// Untraceable mode's folder ("data.temp"): the one in use, else where a new one goes by default:
 /// next to the app (the portable copy), or in Documents when the app can't write there (installed).
 pub fn hidden_dir() -> PathBuf {
-    HIDDEN_AT.read().unwrap().clone().unwrap_or_else(default_hidden)
+    HIDDEN_AT.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(default_hidden)
 }
 fn default_hidden() -> PathBuf {
     // iOS: an app has one container and no "next to the .exe"; keep the untraceable folder out of
@@ -505,9 +505,9 @@ pub fn use_folder(vault: &Vault, target: &Path, copy: bool, opts: &Value) -> Res
     let has_vault = target.join(INDEX_NAME).exists();
     let mut copied = false;
     if copy && !has_vault && count_items(&vault.root).unwrap_or(0) > 0 {
-        *vault.copy.status.lock().unwrap() = "copying".into();
+        *vault.copy.status.lock().unwrap_or_else(|e| e.into_inner()) = "copying".into();
         if let Err(e) = copy_library(&vault.root, target, &vault.copy, key.as_ref()) {
-            *vault.copy.status.lock().unwrap() = e.clone();
+            *vault.copy.status.lock().unwrap_or_else(|e| e.into_inner()) = e.clone();
             return Err(e);
         }
         copied = true;
@@ -542,14 +542,14 @@ pub fn use_folder(vault: &Vault, target: &Path, copy: bool, opts: &Value) -> Res
         }
     }
     save_config(target, untraceable, &scrub, drive_setup)?;
-    *vault.copy.status.lock().unwrap() = "done".into();
+    *vault.copy.status.lock().unwrap_or_else(|e| e.into_inner()) = "done".into();
     Ok(json!({ "restart": true }))
 }
 
 pub fn copy_progress(vault: &Vault) -> Value {
     json!({
         "done": vault.copy.done.load(Ordering::Relaxed), "total": vault.copy.total.load(Ordering::Relaxed),
-        "status": vault.copy.status.lock().unwrap().clone()
+        "status": vault.copy.status.lock().unwrap_or_else(|e| e.into_inner()).clone()
     })
 }
 

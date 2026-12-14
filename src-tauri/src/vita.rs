@@ -89,7 +89,7 @@ impl Vault {
         let added = iso(&field(info, "added")).unwrap_or_else(vaultsync::now_at);
         let name = field(info, "name");
         let ext = Some(ext_of(&field(info, "file"))).filter(|e| !e.is_empty()).unwrap_or_else(|| ext_of(&name));
-        let uid = { let _g = self.lock.lock().unwrap(); self.format_ok()?; self.reserve_locked(1)?.remove(0) };
+        let uid = { let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner()); self.format_ok()?; self.reserve_locked(1)?.remove(0) };
         let file = file_name(&uid, &added, &kind, &category, nsfw, quality, &ext);
         let dir = self.category_dir(&category);
         fs::create_dir_all(&dir).map_err(err)?;
@@ -127,7 +127,7 @@ impl Vault {
             source: Some(field(info, "source")).filter(|u| (u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 500).unwrap_or_default(),
             ..Default::default()
         };
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (items, prev) = self.load_index()?;
         let mut items = (*items).clone();
         items.push(item.clone());
@@ -369,7 +369,7 @@ impl Vault {
         }
         let vh = arr(&plan["viewsHere"]);
         if !vh.is_empty() {
-            let _g = self.lock.lock().unwrap();
+            let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
             let (mut rows, _) = self.load_views()?;
             let (items, _) = self.load_index()?;
             for v in vh {
@@ -477,7 +477,7 @@ mod tests {
                 } else if path.starts_with("/thumb") {
                     (404, b"No thumbnail".to_vec())
                 } else {
-                    uploads.lock().unwrap().push(format!("{path} {}", String::from_utf8_lossy(&body)));
+                    uploads.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{path} {}", String::from_utf8_lossy(&body)));
                     (200, b"ok".to_vec())
                 };
                 let mut c = c;
@@ -506,7 +506,7 @@ mod tests {
                 let mut body = vec![0u8; len];
                 let _ = r.read_exact(&mut body);
                 let path = line.split(' ').nth(1).unwrap_or("").to_string();
-                if line.starts_with("POST") { posts.lock().unwrap().push(String::from_utf8_lossy(&body).to_string()); }
+                if line.starts_with("POST") { posts.lock().unwrap_or_else(|e| e.into_inner()).push(String::from_utf8_lossy(&body).to_string()); }
                 let out = answers.iter().find(|(p, _)| path.starts_with(p)).map(|(_, a)| a.clone());
                 let (code, out) = match out { Some(o) => (200, o), None => (200, "the picture".to_string()) };
                 let mut c = c;
@@ -555,7 +555,7 @@ mod tests {
         assert_eq!(p["deleteThere"].as_array().unwrap().len(), 1);
         assert_eq!(p["toGet"].as_array().unwrap().len(), 0);
         v.vita_finish(&addr, "123456", &p).unwrap();
-        assert!(posts.lock().unwrap().last().unwrap().contains(r#""delete":["item-000007"]"#));
+        assert!(posts.lock().unwrap_or_else(|e| e.into_inner()).last().unwrap().contains(r#""delete":["item-000007"]"#));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -583,7 +583,7 @@ mod tests {
         assert_eq!(l["toSend"].as_array().unwrap().len(), 0);
         // one sent: its file and its details
         v.vita_send(&addr, "123456", &items[0].id).unwrap();
-        let up = uploads.lock().unwrap();
+        let up = uploads.lock().unwrap_or_else(|e| e.into_inner());
         assert!(up[0].contains("category=Beach") && up[0].contains("tags=sand") && up[0].ends_with(" the picture"), "{}", up[0]);
         let _ = fs::remove_dir_all(&dir);
     }

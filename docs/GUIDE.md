@@ -83,7 +83,7 @@ ones in the chosen category.
 - **Many at once**: Ctrl/Shift-click to select, then re-rate, re-tag, move or bin them together.
 - **Right-click** a tile for everything else: edit the picture, change category or level, find the
   source (SauceNAO, IQDB), collections.
-- **Clean up** finds what you never open, exact duplicates and look-alikes, and can compact videos.
+- **Clean up** finds what you never open, exact duplicates and look-alikes, and can compact videos. Picked items get a floating bar with Clear and Move to trash.
 - **The full view** gives the picture the whole window. Scroll down (or **Details**, or **I**) and the
   details rise from below while the picture shrinks into the space above, as in Photos; scroll up for
   the whole picture again.

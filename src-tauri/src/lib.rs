@@ -549,7 +549,7 @@ impl Vault {
     fn load_index(&self) -> Res<(Arc<Vec<Item>>, String)> {
         let p = self.root.join(INDEX_NAME);
         let stamp = fs::metadata(&p).ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()));
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if let (Some(c), Some(s)) = (cache.as_ref(), stamp) {
             if c.stamp == s {
                 return Ok((c.items.clone(), c.md5.clone()));
@@ -593,7 +593,7 @@ impl Vault {
         self.stamp_format();
         self.backup_daily();
         let text = to_csv(items);
-        *self.cache.lock().unwrap() = None;
+        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
         write_atomic(&self.root.join(INDEX_NAME), text.as_bytes())?;
         Ok(md5_hex(text.as_bytes()))
     }
@@ -613,7 +613,7 @@ impl Vault {
 
     // Applies a change to the index under the lock; returns the checksums before and after.
     fn change_index(&self, change: impl FnOnce(&mut Vec<Item>)) -> Res<Value> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (before, prev) = self.load_index()?;
         let mut items = (*before).clone();
         change(&mut items);
@@ -674,7 +674,7 @@ impl Vault {
     // Drive id. Its size is the end of its last thumbnail, and every slice is a WebP ("RIFF"): that
     // finds the matching local file. Remembered once found.
     fn drive_pack(&self, id: &str, items: &[Item]) -> Option<PathBuf> {
-        if let Some(p) = self.packs.lock().unwrap().get(id) {
+        if let Some(p) = self.packs.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
             return Some(p.clone());
         }
         let prefix = format!("{id}:");
@@ -699,7 +699,7 @@ impl Vault {
                 file.seek(SeekFrom::Start(*o)).and_then(|_| file.read_exact(&mut head)).is_ok() && &head == b"RIFF"
             });
             if webp {
-                self.packs.lock().unwrap().insert(id.to_string(), path.clone());
+                self.packs.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), path.clone());
                 return Some(path);
             }
         }
@@ -840,7 +840,7 @@ impl Vault {
     fn reserve_uids(&self, count: &Value) -> Res<Value> {
         let n = jnum(count).floor();
         let n = if n.is_finite() && n >= 1.0 { (n as u64).min(50) } else { 1 };
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         Ok(json!(self.reserve_locked(n)?))
     }
 
@@ -878,7 +878,7 @@ impl Vault {
     // Adds saved files to index.csv in one rewrite; files already listed (a retry) are skipped.
     fn register_uploads(&self, list: &[Value]) -> Res<Value> {
         let wanted = list.iter().map(Vault::uploaded_item).collect::<Res<Vec<_>>>()?;
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (items, prev) = self.load_index()?;
         let mut items = (*items).clone();
         let mut have: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
@@ -907,7 +907,7 @@ impl Vault {
         let pack = id_or_empty(pack_id.to_string());
         let mut done = Vec::new();
         let result = {
-            let _g = self.lock.lock().unwrap();
+            let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
             let (items, prev) = self.load_index()?;
             let mut items = (*items).clone();
             for i in items.iter_mut() {
@@ -934,7 +934,7 @@ impl Vault {
     // the thumbnails still used, and a pack nothing uses any more goes to the Recycle Bin. Packs
     // changed in the last 10 minutes are left alone (one may be on its way into the index).
     fn compact_packs(&self) -> Res<Value> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (items, prev) = self.load_index()?;
         let mut items = (*items).clone();
         // pack id → its slices (item index, offset, length)
@@ -983,7 +983,7 @@ impl Vault {
         let changed = rewritten > 0;
         let md5 = if changed { self.write_index(&items)? } else { prev.clone() };
         for p in old_files {
-            self.packs.lock().unwrap().retain(|_, v| *v != p);
+            self.packs.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, v| *v != p);
             if !crypt::trash(&p) {
                 let _ = fs::remove_file(&p);
             }
@@ -1026,7 +1026,7 @@ impl Vault {
             .collect();
         let mut old = Vec::new();
         let result = {
-            let _g = self.lock.lock().unwrap();
+            let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
             let (items, prev) = self.load_index()?;
             let mut items = (*items).clone();
             let mut count = 0;
@@ -1060,7 +1060,7 @@ impl Vault {
     }
 
     fn record_views(&self, views: &[Value]) -> Res<Value> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (mut rows, prev) = self.load_views()?;
         let mut at_row: HashMap<String, usize> = rows.iter().enumerate().map(|(k, r)| (r.id.clone(), k)).collect();
         for v in views {
@@ -1088,7 +1088,7 @@ impl Vault {
 
     // Time spent looking at items: [{ id, uid, seconds }], added to views.csv's seconds_viewed.
     fn record_time(&self, list: &[Value]) -> Res<Value> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (mut rows, prev) = self.load_views()?;
         let mut at_row: HashMap<String, usize> = rows.iter().enumerate().map(|(k, r)| (r.id.clone(), k)).collect();
         for t in list {
@@ -1110,7 +1110,7 @@ impl Vault {
     // New category and scores: the file moves to the category's folder and gets its new name.
     fn update_image(&self, id: &str, fields: &Value) -> Res<Value> {
         let (category, nsfw, quality) = clean(fields)?;
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let (items, prev) = self.load_index()?;
         let mut items = (*items).clone();
         let k = items.iter().position(|i| i.id == id).ok_or("That item is not in the index any more.")?;
@@ -1152,7 +1152,7 @@ impl Vault {
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let mut paths = Vec::new();
         let result = {
-            let _g = self.lock.lock().unwrap();
+            let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
             let (items, prev) = self.load_index()?;
             self.format_ok()?;
             let going: Vec<&Item> = items.iter().filter(|i| gone.contains(i.id.as_str())).collect();
@@ -1264,15 +1264,15 @@ impl Vault {
         struct Slot<'a>(&'a (Mutex<usize>, std::sync::Condvar));
         impl Drop for Slot<'_> {
             fn drop(&mut self) {
-                *self.0 .0.lock().unwrap() -= 1;
+                *self.0 .0.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
                 self.0 .1.notify_one();
             }
         }
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
         let (count, freed) = &self.resizing;
-        let mut n = count.lock().unwrap();
+        let mut n = count.lock().unwrap_or_else(|e| e.into_inner());
         while *n >= cores {
-            n = freed.wait(n).unwrap();
+            n = freed.wait(n).unwrap_or_else(|e| e.into_inner());
         }
         *n += 1;
         Slot(&self.resizing)
@@ -2136,6 +2136,18 @@ pub fn run() {
         }
     }
     gdrive::ask_sign_in(start.drive_setup);
+    // a panic anywhere is noted in crash.log (kept short), so a failed action can be traced later
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let log = storage::hidden_dir().join("crash.log");
+        if fs::metadata(&log).map(|m| m.len() > 256 * 1024).unwrap_or(false) { let _ = fs::remove_file(&log); }
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&log) {
+            use std::io::Write;
+            let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let _ = writeln!(f, "[{when}] {info}");
+        }
+        default_hook(info);
+    }));
     let vault = Arc::new(Vault::new(start.root, start.first_run));
     // phones: media goes over loopback HTTP (custom schemes don't feed <img>/<video> on WKWebView,
     // and Android's request interception can't stream a seekable video); desktop: the vault://
@@ -2410,12 +2422,12 @@ item-000124,000124,000124_261016_v013_Clips.mp4,clip.mp4,Clips,video,1,3,2026-10
                 for _ in 0..25 {
                     let ids = v.reserve_uids(&json!(1)).unwrap();
                     let one = ids.as_array().unwrap()[0].as_str().unwrap().to_string();
-                    assert!(seen.lock().unwrap().insert(one), "a uid was handed out twice");
+                    assert!(seen.lock().unwrap_or_else(|e| e.into_inner()).insert(one), "a uid was handed out twice");
                 }
             }));
         }
         for h in handles { h.join().unwrap(); }
-        assert_eq!(seen.lock().unwrap().len(), 200);
+        assert_eq!(seen.lock().unwrap_or_else(|e| e.into_inner()).len(), 200);
         let _ = fs::remove_dir_all(&dir);
     }
 

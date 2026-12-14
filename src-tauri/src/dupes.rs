@@ -39,7 +39,7 @@ fn dhash(bytes: &[u8]) -> Option<u64> {
 
 pub fn start(vault: Arc<Vault>) -> Res<Value> {
     {
-        let mut st = vault.dupes.state.lock().unwrap();
+        let mut st = vault.dupes.state.lock().unwrap_or_else(|e| e.into_inner());
         if st["status"] == "running" {
             return Ok(Value::Bool(true));
         }
@@ -47,7 +47,7 @@ pub fn start(vault: Arc<Vault>) -> Res<Value> {
     }
     std::thread::spawn(move || {
         let result = find(&vault);
-        let mut st = vault.dupes.state.lock().unwrap();
+        let mut st = vault.dupes.state.lock().unwrap_or_else(|e| e.into_inner());
         *st = match result {
             Ok(groups) => json!({ "status": "done", "groups": groups }),
             Err(e) => json!({ "status": e }),
@@ -57,7 +57,7 @@ pub fn start(vault: Arc<Vault>) -> Res<Value> {
 }
 
 pub fn progress(vault: &Vault) -> Value {
-    let mut v = vault.dupes.state.lock().unwrap().clone();
+    let mut v = vault.dupes.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
     v["done"] = json!(vault.dupes.done.load(Ordering::Relaxed));
     v["total"] = json!(vault.dupes.total.load(Ordering::Relaxed));
     v
@@ -80,7 +80,7 @@ fn find(vault: &Vault) -> Res<Vec<Vec<String>>> {
                 let Some(i) = items.get(k) else { break };
                 let h = known.get(&i.thumb).copied().or_else(|| vault.thumb_bytes(&i.thumb).ok().and_then(|b| dhash(&b)));
                 if let Some(h) = h {
-                    hashes.lock().unwrap().insert(i.thumb.clone(), h);
+                    hashes.lock().unwrap_or_else(|e| e.into_inner()).insert(i.thumb.clone(), h);
                 }
                 vault.dupes.done.fetch_add(1, Ordering::Relaxed);
             });

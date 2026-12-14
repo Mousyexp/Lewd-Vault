@@ -531,7 +531,7 @@ fn read_json<T: for<'a> Deserialize<'a> + Default>(p: &Path) -> T {
 
 /// The chat, started (relays and all) the first time it is asked for.
 pub fn get(dir: &Path) -> Arc<Chat> {
-    let mut g = CHAT.lock().unwrap();
+    let mut g = CHAT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = g.as_ref() {
         if c.dir == dir {
             return c.clone();
@@ -586,7 +586,7 @@ impl Chat {
 
     fn shutdown(&self) {
         self.stopped.store(true, Ordering::Relaxed);
-        for l in self.links.lock().unwrap().drain(..) {
+        for l in self.links.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             l.stop.store(true, Ordering::Relaxed);
         }
     }
@@ -614,7 +614,7 @@ impl Chat {
     /// not loaded yet is checked when it loads).
     fn sweep(&self) {
         let t = now_ms();
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         let mut gone: Vec<String> = Vec::new();
         let mut changed: Vec<String> = Vec::new();
         for (cid, list) in st.msgs.iter_mut() {
@@ -646,7 +646,7 @@ impl Chat {
 
     fn flush(&self) {
         let (state, convs) = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let state = if std::mem::take(&mut st.dirty_state) { serde_json::to_vec(&st.saved).ok() } else { None };
             let convs: Vec<(String, Vec<u8>)> = std::mem::take(&mut st.dirty).into_iter()
                 .filter_map(|c| st.msgs.get(&c).and_then(|m| serde_json::to_vec(m).ok()).map(|b| (c, b))).collect();
@@ -675,7 +675,7 @@ impl Chat {
     // ---------- the subscriptions every relay is asked for ----------
 
     fn filters(&self) -> Vec<Value> {
-        let st = self.st.lock().unwrap();
+        let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         // (wraps are back-dated up to 15 minutes, and a phone may be off for a while: two days of margin)
         let mut f = vec![
             json!({ "kinds": [KIND_WRAP], "#p": [st.me], "since": st.saved.since_dm - 2 * 86400 }),
@@ -689,7 +689,7 @@ impl Chat {
     }
 
     fn outbox_events(&self) -> Vec<String> {
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         let cutoff = now() - OUTBOX_HOURS * 3600;
         let (keep, old): (Vec<_>, Vec<_>) = std::mem::take(&mut st.saved.outbox).into_iter().partition(|o| o.at > cutoff);
         st.saved.outbox = keep;
@@ -702,7 +702,7 @@ impl Chat {
     fn publish(&self, cid: &str, mid: &str, events: Vec<Event>) {
         let frames: Vec<String> = events.iter().map(|e| json!(["EVENT", e]).to_string()).collect();
         {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             for ev in events {
                 st.saved.outbox.push(Outgoing { ev, cid: cid.into(), mid: mid.into(), at: now() });
             }
@@ -723,7 +723,7 @@ impl Chat {
     }
 
     fn relay_ok(&self, id: &str) {
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         let Some(pos) = st.saved.outbox.iter().position(|o| o.ev.id == id) else { return };
         let o = st.saved.outbox.remove(pos);
         st.dirty_state = true;
@@ -750,7 +750,7 @@ impl Chat {
         if ev.content.len() > MAX_ENVELOPE * 2 || !matches!(ev.kind, KIND_WRAP | KIND_WRAP_NOW | KIND_ROOM) {
             return false;
         }
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         if st.seen.contains(&ev.id) {
             return false;
         }
@@ -1073,7 +1073,7 @@ impl Chat {
         }
         let id = new_id();
         let events = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let p = self.payload(&st, "msg", json!({ "id": id, "text": text, "reply": reply, "cid": cid }));
             let events = self.seal_for(&st, cid, &[p], true)?;
             let (me, nick) = (st.me.clone(), st.saved.nick.clone());
@@ -1126,7 +1126,7 @@ impl Chat {
         let pieces: Vec<&[u8]> = bytes.chunks(size).collect();
         let n = pieces.len();
         let events = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let payloads: Vec<Value> = pieces.iter().enumerate().map(|(i, d)| {
                 let mut extra = json!({ "id": id, "n": n, "i": i, "d": base64::engine::general_purpose::STANDARD.encode(d) });
                 if i == 0 {
@@ -1158,7 +1158,7 @@ impl Chat {
             return Err("Only in a private chat".into());
         }
         let frame = {
-            let st = self.st.lock().unwrap();
+            let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let p = self.payload(&st, t, extra);
             json!(["EVENT", wrap_kind(&st.key, cid, &p.to_string(), KIND_WRAP_NOW)?]).to_string()
         };
@@ -1169,7 +1169,7 @@ impl Chat {
     /// Read receipts (when you allow them): their messages you have now seen.
     fn send_receipts(&self, cid: &str) {
         let refs: Vec<String> = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             if !st.saved.receipts || !is_pubkey(cid) {
                 return;
             }
@@ -1188,7 +1188,7 @@ impl Chat {
     /// A small stored message with no copy for your other devices (a read receipt).
     fn send_quiet(&self, cid: &str, t: &str, extra: Value) -> Res<()> {
         let events = {
-            let st = self.st.lock().unwrap();
+            let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let p = self.payload(&st, t, extra);
             self.seal_for(&st, cid, &[p], false)?
         };
@@ -1209,7 +1209,7 @@ impl Chat {
         let card = FileCard { fid: id.clone(), name: clip(f["name"].as_str().unwrap_or("file"), 120), size, mime: clip(f["mime"].as_str().unwrap_or(""), 60),
                               kind: clip(f["kind"].as_str().unwrap_or("file"), 12), src: clip(f["src"].as_str().unwrap_or(""), 200), ..Default::default() };
         let events = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let p = self.payload(&st, "file", json!({ "id": id, "name": card.name, "size": size, "mime": card.mime, "kind": card.kind, "cid": cid }));
             let events = self.seal_for(&st, cid, &[p], false)?;
             let (me, nick) = (st.me.clone(), st.saved.nick.clone());
@@ -1225,7 +1225,7 @@ impl Chat {
     /// A piece of a file arriving over the direct link, written to its place here.
     fn file_part(&self, cid: &str, fid: &str, data: &[u8], first: bool) -> Res<Value> {
         let path = {
-            let st = self.st.lock().unwrap();
+            let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let card = st.msgs.get(cid).and_then(|l| l.iter().find(|m| m.id == fid)).and_then(|m| m.file.clone()).ok_or("No such file")?;
             self.media_path(&format!("{fid}.{}", ext_for(&card.mime)))
         };
@@ -1234,7 +1234,7 @@ impl Chat {
     }
 
     fn file_done(&self, cid: &str, fid: &str) -> Res<Value> {
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         let m = st.msgs.get_mut(cid).and_then(|l| l.iter_mut().find(|m| m.id == fid)).ok_or("No such file")?;
         let card = m.file.as_mut().ok_or("No such file")?;
         let mid = format!("{fid}.{}", ext_for(&card.mime));
@@ -1253,7 +1253,7 @@ impl Chat {
 
     fn send_small(&self, cid: &str, t: &str, extra: Value) -> Res<()> {
         let events = {
-            let st = self.st.lock().unwrap();
+            let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             let p = self.payload(&st, t, extra);
             self.seal_for(&st, cid, &[p], true)?
         };
@@ -1266,7 +1266,7 @@ impl Chat {
     fn summary(&self) -> Value {
         // (the links before the state: the two locks are never held together)
         let relays = self.links_view();
-        let st = self.st.lock().unwrap();
+        let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         let t = now();
         let pool = json!({
             "mode": if Chat::manual_relays(&st.saved).is_some() { "manual" } else { "auto" },
@@ -1315,7 +1315,7 @@ impl Chat {
 
     /// A chat's newest `limit` messages (the page asks for more as you scroll up).
     fn messages(&self, cid: &str, limit: usize) -> Value {
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         load_conv(self, &mut st, cid);
         st.open = cid.to_string();
         st.open_at = now_ms();
@@ -1332,7 +1332,7 @@ impl Chat {
     fn react(&self, cid: &str, mid: &str, e: &str) -> Res<Value> {
         let e = clip(e, 8);
         let on = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             load_conv(self, &mut st, cid);
             let me = st.me.clone();
             let m = st.msgs.get_mut(cid).and_then(|l| l.iter_mut().find(|m| m.id == mid)).ok_or("No such message")?;
@@ -1353,7 +1353,7 @@ impl Chat {
 
     fn delete(&self, cid: &str, mid: &str, everyone: bool) -> Res<Value> {
         let mine = {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             load_conv(self, &mut st, cid);
             let list = st.msgs.get_mut(cid).ok_or("No such chat")?;
             let pos = list.iter().position(|m| m.id == mid).ok_or("No such message")?;
@@ -1373,7 +1373,7 @@ impl Chat {
 
     /// A view-once picture was looked at: its file goes, the message stays as "Opened".
     fn opened(&self, cid: &str, mid: &str) -> Res<Value> {
-        let mut st = self.st.lock().unwrap();
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
         load_conv(self, &mut st, cid);
         let m = st.msgs.get_mut(cid).and_then(|l| l.iter_mut().find(|m| m.id == mid)).ok_or("No such message")?;
         if let Some(p) = m.pic.as_mut() {
@@ -1401,7 +1401,7 @@ impl Chat {
             return Err("That isn't a Lewd Vault chat code. It starts with lvchat: and 64 letters and numbers.".into());
         }
         {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             if id == st.me {
                 return Err("That's your own code.".into());
             }
@@ -1427,7 +1427,7 @@ impl Chat {
         }
         let (tag, key) = room_secret(&name, password);
         {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             st.saved.rooms.entry(tag.clone()).or_insert_with(|| Room { name, key: hex(&key), locked: !password.is_empty(), joined: now() });
             let cid = format!("r:{tag}");
             st.saved.meta.entry(cid).or_default().hidden = false;
@@ -1442,7 +1442,7 @@ impl Chat {
 
     fn leave(&self, cid: &str) -> Res<Value> {
         {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(tag) = cid.strip_prefix("r:") {
                 st.saved.rooms.remove(tag);
             } else if let Some(c) = st.saved.contacts.get(cid) {
@@ -1467,7 +1467,7 @@ impl Chat {
 
     fn set(&self, cid: &str, what: &Value) -> Res<Value> {
         {
-            let mut st = self.st.lock().unwrap();
+            let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(c) = st.saved.contacts.get_mut(cid) {
                 if let Some(v) = what["fav"].as_bool() { c.fav = v; }
                 if let Some(v) = what["blocked"].as_bool() { c.blocked = v; c.request = false; }
@@ -1618,7 +1618,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
     let a = |k: usize| args.get(k).cloned().unwrap_or(Value::Null);
     let s = |k: usize| a(k).as_str().unwrap_or("").to_string();
     if name == "chatWipe" {
-        if let Some(c) = CHAT.lock().unwrap().take() {
+        if let Some(c) = CHAT.lock().unwrap_or_else(|e| e.into_inner()).take() {
             c.shutdown();
         }
         let _ = fs::remove_dir_all(dir);
@@ -1632,7 +1632,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
     let chat = get(dir);
     let cid = s(0);
     if !cid.is_empty() && name != "chatAdd" && name != "chatJoin" && name != "chatNick" && name != "chatNearbyTake" {
-        let mut st = chat.st.lock().unwrap();
+        let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
         load_conv(&chat, &mut st, &cid);
     }
     match name {
@@ -1644,7 +1644,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             Ok(chat.summary())
         }
         "chatNick" => {
-            let mut st = chat.st.lock().unwrap();
+            let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             st.saved.nick = clean_nick(&s(0));
             st.dirty_state = true;
             drop(st);
@@ -1652,7 +1652,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             Ok(json!(true))
         }
         "chatQr" => {
-            let code = format!("{CODE_PREFIX}{}", chat.st.lock().unwrap().me);
+            let code = format!("{CODE_PREFIX}{}", chat.st.lock().unwrap_or_else(|e| e.into_inner()).me);
             let qr = qrcode::QrCode::new(code.as_bytes()).map_err(|e| e.to_string())?;
             Ok(json!(qr.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).quiet_zone(true).build()))
         }
@@ -1665,14 +1665,14 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             Ok(list)
         }
         "chatTyping" => {
-            if chat.st.lock().unwrap().saved.typing {
+            if chat.st.lock().unwrap_or_else(|e| e.into_inner()).saved.typing {
                 chat.send_now(&cid, "typing", json!({}))?;
             }
             Ok(json!(true))
         }
         "chatPrefs" => {
             let p = a(0);
-            let mut st = chat.st.lock().unwrap();
+            let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(v) = p["receipts"].as_bool() { st.saved.receipts = v; }
             if let Some(v) = p["typing"].as_bool() { st.saved.typing = v; }
             st.dirty_state = true;
@@ -1690,7 +1690,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             chat.send_now(&cid, "rtc", json!({ "fid": s(1), "sig": a(2) }))?;
             Ok(json!(true))
         }
-        "chatSignals" => Ok(json!(std::mem::take(&mut chat.st.lock().unwrap().signals))),
+        "chatSignals" => Ok(json!(std::mem::take(&mut chat.st.lock().unwrap_or_else(|e| e.into_inner()).signals))),
         "chatFilePart" => {
             let bytes = base64::engine::general_purpose::STANDARD.decode(s(2)).map_err(|_| "Bad piece")?;
             chat.file_part(&cid, &s(1), &bytes, a(3).as_bool().unwrap_or(false))
@@ -1704,7 +1704,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             let ttl = a(1).as_i64().unwrap_or(0).clamp(0, 30 * 86400);
             let id = new_id();
             {
-                let mut st = chat.st.lock().unwrap();
+                let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
                 st.saved.meta.entry(cid.clone()).or_default().ttl = ttl;
                 st.dirty_state = true;
                 let (me, nick) = (st.me.clone(), st.saved.nick.clone());
@@ -1719,18 +1719,18 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             if !is_pubkey(&cid) {
                 return Err("Safety numbers are for private chats.".into());
             }
-            let st = chat.st.lock().unwrap();
+            let st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             let (digits, pics) = safety(&st.me, &cid);
             Ok(json!({ "digits": digits, "pics": pics, "verified": st.saved.contacts.get(&cid).map(|c| c.verified).unwrap_or(false) }))
         }
         // (the sender's page, asked for one of its files: what it is and where it comes from)
         "chatFileInfo" => {
-            let st = chat.st.lock().unwrap();
+            let st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             let card = st.msgs.get(&cid).and_then(|l| l.iter().find(|m| m.id == s(1) && m.mine)).and_then(|m| m.file.clone());
             Ok(card.map(|c| json!(c)).unwrap_or(Value::Null))
         }
         "chatClose" => {
-            chat.st.lock().unwrap().open.clear();
+            chat.st.lock().unwrap_or_else(|e| e.into_inner()).open.clear();
             Ok(json!(true))
         }
         "chatSend" => chat.send_text(&cid, &s(1), &s(2)),
@@ -1757,12 +1757,12 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
                 return Err("Relays need an encrypted address: wss://…".into());
             }
             {
-                let mut st = chat.st.lock().unwrap();
+                let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
                 st.saved.manual = !list.is_empty();
                 st.saved.relays = list;
                 st.dirty_state = true;
             }
-            for l in chat.links.lock().unwrap().iter() {
+            for l in chat.links.lock().unwrap_or_else(|e| e.into_inner()).iter() {
                 l.stop.store(true, Ordering::Relaxed);
             }
             chat.bump();
@@ -1770,7 +1770,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
         }
         "chatRetry" => {
             // (the outbox again, now: for "Not sent, tap to retry")
-            let mut st = chat.st.lock().unwrap();
+            let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             for o in st.saved.outbox.iter_mut() {
                 o.at = now();
             }
@@ -1785,7 +1785,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
         }
         // Nearby (Bluetooth): the native side moves sealed events between phones; these wrap and take them
         "chatNearbyHello" => {
-            let st = chat.st.lock().unwrap();
+            let st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             Ok(json!({ "id": st.me, "nick": st.saved.nick }))
         }
         "chatNearbyWrap" => {
@@ -1795,13 +1795,13 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
                 return Err("Bad key".into());
             }
             {
-                let mut st = chat.st.lock().unwrap();
+                let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
                 st.saved.contacts.entry(to.clone()).or_insert_with(|| Contact { added: now(), nick: clean_nick(&s(3)), ..Default::default() });
                 load_conv(&chat, &mut st, &to);
             }
             let id = if s(2) == "item" { chat.send_picture_sized(&to, &read_item(&s(1))?, false, "", true)? } else { chat.send_text(&to, &s(1), "")? };
             // the same sealed events that went to the relays, for the radio too
-            let st = chat.st.lock().unwrap();
+            let st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
             let evs: Vec<String> = st.saved.outbox.iter().filter(|o| o.cid == to && o.mid == id.as_str().unwrap_or("")).map(|o| o.ev.json()).collect();
             Ok(json!(evs))
         }
@@ -1815,7 +1815,7 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
 
 /// The phone app went to the background (or came back), or low data changed (lib.rs appState).
 pub fn app_state(paused: bool, low_data: bool) {
-    if let Some(c) = CHAT.lock().unwrap().as_ref() {
+    if let Some(c) = CHAT.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         c.low_data.store(low_data, Ordering::Relaxed);
         if c.paused.swap(paused, Ordering::Relaxed) != paused {
             c.bump();
@@ -1825,7 +1825,7 @@ pub fn app_state(paused: bool, low_data: bool) {
 
 /// /chat/<id>: a chat's picture, voice note or file, for the file server (which reads it in ranges).
 pub fn media_file(mid: &str) -> Option<PathBuf> {
-    CHAT.lock().unwrap().as_ref().map(|c| c.media_path(mid)).filter(|p| p.exists())
+    CHAT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|c| c.media_path(mid)).filter(|p| p.exists())
 }
 
 #[cfg(test)]
@@ -1910,7 +1910,7 @@ mod tests {
         let a = Chat::open(da.clone());
         let b = Chat::open(db.clone());
         for c in [&a, &b] {
-            let mut st = c.st.lock().unwrap();
+            let mut st = c.st.lock().unwrap_or_else(|e| e.into_inner());
             st.saved.relays = vec![format!("ws://127.0.0.1:{port}")];
             st.saved.manual = true;
             drop(st);
@@ -1922,7 +1922,7 @@ mod tests {
             let _ = d;
             let args = args.as_array().cloned().unwrap_or_default();
             let cid = args.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if !cid.is_empty() { let mut st = c.st.lock().unwrap(); load_conv(c, &mut st, &cid); }
+            if !cid.is_empty() { let mut st = c.st.lock().unwrap_or_else(|e| e.into_inner()); load_conv(c, &mut st, &cid); }
             match n {
                 "add" => c.add_contact(&cid, "").unwrap(),
                 "send" => c.send_text(&cid, args[1].as_str().unwrap(), "").unwrap(),
@@ -1931,83 +1931,83 @@ mod tests {
                 _ => { let _ = none; Value::Null }
             }
         };
-        let (pa, pb) = (a.st.lock().unwrap().me.clone(), b.st.lock().unwrap().me.clone());
-        a.st.lock().unwrap().saved.nick = "Alice".into();
+        let (pa, pb) = (a.st.lock().unwrap_or_else(|e| e.into_inner()).me.clone(), b.st.lock().unwrap_or_else(|e| e.into_inner()).me.clone());
+        a.st.lock().unwrap_or_else(|e| e.into_inner()).saved.nick = "Alice".into();
         call(&a, &da, "add", json!([format!("lvchat:{pb}")]));
         call(&a, &da, "send", json!([pb, "hello Bob"]));
         let wait = |f: &dyn Fn() -> bool| { for _ in 0..100 { if f() { return true; } std::thread::sleep(Duration::from_millis(100)); } false };
-        assert!(wait(&|| { let mut st = b.st.lock().unwrap(); load_conv(&b, &mut st, &pa); st.msgs[&pa].iter().any(|m| m.text == "hello Bob") }), "Bob got the message");
-        assert_eq!(b.st.lock().unwrap().saved.contacts[&pa].nick, "Alice");
-        assert!(wait(&|| a.st.lock().unwrap().msgs[&pb].iter().any(|m| m.state == "sent")), "Alice's shows sent");
+        assert!(wait(&|| { let mut st = b.st.lock().unwrap_or_else(|e| e.into_inner()); load_conv(&b, &mut st, &pa); st.msgs[&pa].iter().any(|m| m.text == "hello Bob") }), "Bob got the message");
+        assert_eq!(b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.contacts[&pa].nick, "Alice");
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].iter().any(|m| m.state == "sent")), "Alice's shows sent");
         // a picture, in pieces
         let img = image::RgbImage::from_fn(900, 700, |x, y| image::Rgb([(x * 7 % 256) as u8, (y * 3 % 256) as u8, ((x ^ y) % 256) as u8]));
         let mut png = Vec::new();
         image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         b.send_picture(&pa, &png, true, "for you").unwrap();
-        assert!(wait(&|| a.st.lock().unwrap().msgs[&pb].iter().any(|m| m.pic.is_some() && m.loading.is_none())), "Alice got the picture");
-        let pic = a.st.lock().unwrap().msgs[&pb].iter().find_map(|m| m.pic.clone()).unwrap();
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].iter().any(|m| m.pic.is_some() && m.loading.is_none())), "Alice got the picture");
+        let pic = a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].iter().find_map(|m| m.pic.clone()).unwrap();
         assert!(pic.once && a.media(&pic.mid).map(|b| b.len() > 1000).unwrap_or(false));
         // a reaction
-        let mid = b.st.lock().unwrap().msgs[&pa].iter().find(|m| m.text == "hello Bob").unwrap().id.clone();
+        let mid = b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().find(|m| m.text == "hello Bob").unwrap().id.clone();
         b.react(&pa, &mid, "♥").unwrap();
-        assert!(wait(&|| a.st.lock().unwrap().msgs[&pb].iter().any(|m| m.reacts.get("♥").map(|v| v.contains(&pb)).unwrap_or(false))), "the heart arrived");
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].iter().any(|m| m.reacts.get("♥").map(|v| v.contains(&pb)).unwrap_or(false))), "the heart arrived");
         // a room both join
         let room = call(&a, &da, "join", json!(["lounge"])).as_str().unwrap().to_string();
         call(&b, &db, "join", json!(["Lounge"]));
         std::thread::sleep(Duration::from_millis(400));
-        { let mut st = b.st.lock().unwrap(); load_conv(&b, &mut st, &room); }
+        { let mut st = b.st.lock().unwrap_or_else(|e| e.into_inner()); load_conv(&b, &mut st, &room); }
         a.send_text(&room, "hi room", "").unwrap();
-        assert!(wait(&|| b.st.lock().unwrap().msgs[&room].iter().any(|m| m.text == "hi room" && m.nick == "Alice")), "the room message arrived");
+        assert!(wait(&|| b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&room].iter().any(|m| m.text == "hi room" && m.nick == "Alice")), "the room message arrived");
         // read receipts (Bob allows them): Alice's message shows "read"
-        b.st.lock().unwrap().saved.receipts = true;
+        b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.receipts = true;
         let mid2 = a.send_text(&pb, "did you see this?", "").unwrap().as_str().unwrap().to_string();
-        assert!(wait(&|| b.st.lock().unwrap().msgs[&pa].iter().any(|m| m.id == mid2)), "Bob got it");
+        assert!(wait(&|| b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().any(|m| m.id == mid2)), "Bob got it");
         b.messages(&pa, 50);
         b.send_receipts(&pa);
-        assert!(wait(&|| a.st.lock().unwrap().msgs[&pb].iter().any(|m| m.id == mid2 && m.state == "read")), "Alice sees it read");
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].iter().any(|m| m.id == mid2 && m.state == "read")), "Alice sees it read");
         // typing (Bob allows it): ephemeral, nothing kept by the relay's store matters
-        b.st.lock().unwrap().saved.typing = true;
+        b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.typing = true;
         b.send_now(&pa, "typing", json!({})).unwrap();
-        assert!(wait(&|| a.st.lock().unwrap().typing.contains_key(&pb)), "Alice sees Bob typing");
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).typing.contains_key(&pb)), "Alice sees Bob typing");
         // a voice note
         let rec: Vec<u8> = (0..20000u32).map(|i| (i * 7 % 251) as u8).collect();
         a.send_voice(&pb, &rec, "audio/webm;codecs=opus", 3.2).unwrap();
-        assert!(wait(&|| b.st.lock().unwrap().msgs[&pa].iter().any(|m| m.voice.as_ref().map(|v| v.secs == 3.2 && v.mid.ends_with(".webm")).unwrap_or(false))), "Bob got the voice note");
-        let v = b.st.lock().unwrap().msgs[&pa].iter().find_map(|m| m.voice.clone()).unwrap();
+        assert!(wait(&|| b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().any(|m| m.voice.as_ref().map(|v| v.secs == 3.2 && v.mid.ends_with(".webm")).unwrap_or(false))), "Bob got the voice note");
+        let v = b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().find_map(|m| m.voice.clone()).unwrap();
         assert_eq!(b.media(&v.mid).unwrap(), rec);
         // a big file: the card goes through the relay (without the sender's vault item), the bytes don't
         let fid = a.offer_file(&pb, &json!({ "name": "clip.mp4", "size": 3000, "mime": "video/mp4", "kind": "video", "src": "item-000001" })).unwrap().as_str().unwrap().to_string();
-        assert!(wait(&|| b.st.lock().unwrap().msgs[&pa].iter().any(|m| m.file.as_ref().map(|f| f.fid == fid).unwrap_or(false))), "Bob got the offer");
-        let card = b.st.lock().unwrap().msgs[&pa].iter().find_map(|m| m.file.clone()).unwrap();
+        assert!(wait(&|| b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().any(|m| m.file.as_ref().map(|f| f.fid == fid).unwrap_or(false))), "Bob got the offer");
+        let card = b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().find_map(|m| m.file.clone()).unwrap();
         assert!(card.src.is_empty() && card.size == 3000 && card.kind == "video");
         // the handshake for the direct link
         b.send_now(&pa, "rtc", json!({ "fid": fid, "sig": { "kind": "offer", "sdp": "v=0" } })).unwrap();
-        assert!(wait(&|| a.st.lock().unwrap().signals.iter().any(|s| s["fid"] == fid.as_str() && s["sig"]["kind"] == "offer")), "Alice got the handshake");
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).signals.iter().any(|s| s["fid"] == fid.as_str() && s["sig"]["kind"] == "offer")), "Alice got the handshake");
         // the bytes, as the page writes them after the direct link
         let bytes: Vec<u8> = (0..3000u32).map(|i| (i % 256) as u8).collect();
         b.file_part(&pa, &fid, &bytes[..1000], true).unwrap();
         assert!(b.file_done(&pa, &fid).is_err(), "not whole yet");
         b.file_part(&pa, &fid, &bytes[1000..], false).unwrap();
         b.file_done(&pa, &fid).unwrap();
-        let card = b.st.lock().unwrap().msgs[&pa].iter().find_map(|m| m.file.clone()).unwrap();
+        let card = b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().find_map(|m| m.file.clone()).unwrap();
         assert!(card.done && card.mid.ends_with(".mp4"));
         assert_eq!(b.media(&card.mid).unwrap(), bytes);
         // disappearing messages: set by Bob, both sides follow; the relay is told when each ends
-        let mut st = b.st.lock().unwrap(); st.saved.meta.entry(pa.clone()).or_default().ttl = 2; drop(st);
+        let mut st = b.st.lock().unwrap_or_else(|e| e.into_inner()); st.saved.meta.entry(pa.clone()).or_default().ttl = 2; drop(st);
         b.send_small(&pa, "ttl", json!({ "id": new_id(), "ttl": 2 })).unwrap();
-        assert!(wait(&|| a.st.lock().unwrap().saved.meta.get(&pb).map(|m| m.ttl == 2).unwrap_or(false)), "Alice follows the timer");
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).saved.meta.get(&pb).map(|m| m.ttl == 2).unwrap_or(false)), "Alice follows the timer");
         let gone = a.send_text(&pb, "this will vanish", "").unwrap().as_str().unwrap().to_string();
-        let ev = a.st.lock().unwrap().saved.outbox.iter().find(|o| o.mid == gone).map(|o| o.ev.clone()).unwrap();
+        let ev = a.st.lock().unwrap_or_else(|e| e.into_inner()).saved.outbox.iter().find(|o| o.mid == gone).map(|o| o.ev.clone()).unwrap();
         assert!(ev.tag("expiration").is_some(), "the relay is told when it ends");
-        assert!(wait(&|| b.st.lock().unwrap().msgs[&pa].iter().any(|m| m.id == gone && m.exp > 0)), "Bob got it, with its end");
+        assert!(wait(&|| b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().any(|m| m.id == gone && m.exp > 0)), "Bob got it, with its end");
         std::thread::sleep(Duration::from_millis(2100));
         a.sweep();
         b.sweep();
-        assert!(!a.st.lock().unwrap().msgs[&pb].iter().any(|m| m.id == gone) && !b.st.lock().unwrap().msgs[&pa].iter().any(|m| m.id == gone), "gone on both sides");
+        assert!(!a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].iter().any(|m| m.id == gone) && !b.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pa].iter().any(|m| m.id == gone), "gone on both sides");
         // the files are written, and come back
         a.flush();
         let again = Chat::open(da.clone());
-        assert_eq!(again.st.lock().unwrap().me, pa);
+        assert_eq!(again.st.lock().unwrap_or_else(|e| e.into_inner()).me, pa);
         a.shutdown();
         b.shutdown();
         let _ = fs::remove_dir_all(&base);
@@ -2038,29 +2038,29 @@ mod tests {
     fn pictures_show_while_they_arrive() {
         let base = std::env::temp_dir().join(format!("lv-prog-{}", new_id()));
         let (a, b) = (Chat::open(base.join("a")), Chat::open(base.join("b")));
-        let (pa, pb) = (a.st.lock().unwrap().me.clone(), b.st.lock().unwrap().me.clone());
-        { let mut st = b.st.lock().unwrap(); load_conv(&b, &mut st, &pa); }
+        let (pa, pb) = (a.st.lock().unwrap_or_else(|e| e.into_inner()).me.clone(), b.st.lock().unwrap_or_else(|e| e.into_inner()).me.clone());
+        { let mut st = b.st.lock().unwrap_or_else(|e| e.into_inner()); load_conv(&b, &mut st, &pa); }
         let img = image::RgbImage::from_fn(1200, 900, |x, y| image::Rgb([(x * 13 % 256) as u8, (y * 7 % 256) as u8, ((x * y) % 256) as u8]));
         let mut png = Vec::new();
         image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         b.send_picture(&pa, &png, false, "").unwrap();
-        let mut evs: Vec<Event> = b.st.lock().unwrap().saved.outbox.iter().map(|o| o.ev.clone()).collect();
+        let mut evs: Vec<Event> = b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.outbox.iter().map(|o| o.ev.clone()).collect();
         assert!(evs.len() >= 3, "several pieces ({})", evs.len());
-        { let mut st = a.st.lock().unwrap(); load_conv(&a, &mut st, &pb); }
+        { let mut st = a.st.lock().unwrap_or_else(|e| e.into_inner()); load_conv(&a, &mut st, &pb); }
         let last = evs.pop().unwrap();
         a.take(last, "net");
-        assert!(a.st.lock().unwrap().msgs[&pb].is_empty(), "nothing until the first piece");
+        assert!(a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].is_empty(), "nothing until the first piece");
         let first = evs.remove(0);
         a.take(first, "net");
-        let m = a.st.lock().unwrap().msgs[&pb][0].clone();
+        let m = a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb][0].clone();
         let l = m.loading.expect("a preview while it arrives");
         assert!(l.got == 2 && l.thumb.starts_with("data:image/jpeg;base64,") && m.pic.as_ref().unwrap().mid.is_empty());
         for e in evs {
             a.take(e, "net");
         }
-        let m = a.st.lock().unwrap().msgs[&pb][0].clone();
+        let m = a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb][0].clone();
         assert!(m.loading.is_none() && !m.pic.unwrap().mid.is_empty(), "now the picture");
-        assert_eq!(a.st.lock().unwrap().msgs[&pb].len(), 1);
+        assert_eq!(a.st.lock().unwrap_or_else(|e| e.into_inner()).msgs[&pb].len(), 1);
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -2176,7 +2176,7 @@ mod tests {
                     let Ok(mut ws) = tungstenite::accept(stream) else { return };
                     ws.get_ref().set_read_timeout(Some(Duration::from_millis(50))).ok();
                     let (tx, rx) = mpsc::channel::<Event>();
-                    clients.lock().unwrap().push(tx);
+                    clients.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
                     // (subscriptions by id, as relays keep them: a new REQ with another id adds one)
                     let mut subs: HashMap<String, Vec<Value>> = HashMap::new();
                     let matches = |f: &Value, e: &Event| {
@@ -2208,14 +2208,14 @@ mod tests {
                                         let ok = e.verify();
                                         let _ = ws.send(tungstenite::Message::text(json!(["OK", e.id, ok, ""]).to_string()));
                                         if ok {
-                                            store.lock().unwrap().push(e.clone());
-                                            for c in clients.lock().unwrap().iter() { let _ = c.send(e.clone()); }
+                                            store.lock().unwrap_or_else(|e| e.into_inner()).push(e.clone());
+                                            for c in clients.lock().unwrap_or_else(|e| e.into_inner()).iter() { let _ = c.send(e.clone()); }
                                         }
                                     }
                                     Some("REQ") => {
                                         let id = v[1].as_str().unwrap_or("").to_string();
                                         let fs = v.as_array().unwrap()[2..].to_vec();
-                                        for e in store.lock().unwrap().iter() {
+                                        for e in store.lock().unwrap_or_else(|e| e.into_inner()).iter() {
                                             // (ephemeral kinds are never stored: never replayed)
                                             if e.kind < 20000 && fs.iter().any(|f| matches(f, e)) {
                                                 let _ = ws.send(tungstenite::Message::text(json!(["EVENT", id, e]).to_string()));

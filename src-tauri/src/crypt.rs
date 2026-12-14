@@ -55,7 +55,7 @@ pub fn locked() -> bool {
 }
 #[cfg(not(test))]
 fn key() -> Option<[u8; 32]> {
-    *KEY.read().unwrap()
+    *KEY.read().unwrap_or_else(|e| e.into_inner())
 }
 #[cfg(test)]
 fn key() -> Option<[u8; 32]> {
@@ -67,7 +67,7 @@ pub fn current_key() -> Option<[u8; 32]> {
 }
 #[cfg(not(test))]
 pub fn set_key(k: Option<[u8; 32]>) {
-    *KEY.write().unwrap() = k;
+    *KEY.write().unwrap_or_else(|e| e.into_inner()) = k;
 }
 #[cfg(test)]
 pub fn set_key(k: Option<[u8; 32]>) {

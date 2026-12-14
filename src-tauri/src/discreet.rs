@@ -34,7 +34,7 @@ pub fn chosen(vault: &Vault) -> bool {
 
 pub fn start(vault: Arc<Vault>, on: bool) -> Res<Value> {
     {
-        let mut st = vault.moving.state.lock().unwrap();
+        let mut st = vault.moving.state.lock().unwrap_or_else(|e| e.into_inner());
         if st["status"] == "running" {
             return Err("Already moving the files".into());
         }
@@ -42,7 +42,7 @@ pub fn start(vault: Arc<Vault>, on: bool) -> Res<Value> {
     }
     std::thread::spawn(move || {
         let result = run(&vault, on);
-        *vault.moving.state.lock().unwrap() = match result {
+        *vault.moving.state.lock().unwrap_or_else(|e| e.into_inner()) = match result {
             Ok(n) => json!({ "status": "done", "moved": n }),
             Err(e) => json!({ "status": e }),
         };
@@ -51,7 +51,7 @@ pub fn start(vault: Arc<Vault>, on: bool) -> Res<Value> {
 }
 
 pub fn progress(vault: &Vault) -> Value {
-    let mut v = vault.moving.state.lock().unwrap().clone();
+    let mut v = vault.moving.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
     v["done"] = json!(vault.moving.done.load(Ordering::Relaxed));
     v["total"] = json!(vault.moving.total.load(Ordering::Relaxed));
     v["discreet"] = json!(DISCREET.load(Ordering::Relaxed));

@@ -39,7 +39,7 @@ pub fn backup_start(vault: Arc<Vault>, dest: &str) -> Res<Value> {
         return Err("Pick a folder outside the vault (and not one that holds it).".into());
     }
     {
-        let mut s = backup_state().lock().unwrap();
+        let mut s = backup_state().lock().unwrap_or_else(|e| e.into_inner());
         if s["status"] == "running" {
             return Err("A backup is already running.".into());
         }
@@ -51,7 +51,7 @@ pub fn backup_start(vault: Arc<Vault>, dest: &str) -> Res<Value> {
             fs::create_dir_all(&target).map_err(err)?;
             let mut files = Vec::new();
             walk(&vault.root, &mut files);
-            backup_state().lock().unwrap()["total"] = json!(files.len());
+            backup_state().lock().unwrap_or_else(|e| e.into_inner())["total"] = json!(files.len());
             let (mut copied, mut bytes) = (0u64, 0u64);
             for (k, src) in files.iter().enumerate() {
                 let rel = src.strip_prefix(&vault.root).map_err(err)?;
@@ -67,7 +67,7 @@ pub fn backup_start(vault: Arc<Vault>, dest: &str) -> Res<Value> {
                     bytes += meta.len();
                 }
                 if k % 20 == 0 {
-                    let mut s = backup_state().lock().unwrap();
+                    let mut s = backup_state().lock().unwrap_or_else(|e| e.into_inner());
                     s["done"] = json!(k + 1);
                     s["copied"] = json!(copied);
                     s["bytes"] = json!(bytes);
@@ -76,7 +76,7 @@ pub fn backup_start(vault: Arc<Vault>, dest: &str) -> Res<Value> {
             fs::write(target.join("backup-info.txt"), format!("Lewd Vault backup\nMade: {}\nFrom: {}\n", chrono::Local::now().format("%Y-%m-%d %H:%M"), vault.root.display())).map_err(err)?;
             Ok((copied, bytes))
         })();
-        let mut s = backup_state().lock().unwrap();
+        let mut s = backup_state().lock().unwrap_or_else(|e| e.into_inner());
         match result {
             Ok((copied, bytes)) => {
                 let total = s["total"].clone();
@@ -89,7 +89,7 @@ pub fn backup_start(vault: Arc<Vault>, dest: &str) -> Res<Value> {
 }
 
 pub fn backup_progress() -> Value {
-    backup_state().lock().unwrap().clone()
+    backup_state().lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 // ---------- health check ----------
@@ -232,13 +232,13 @@ pub fn update_download(url: &str) -> Res<Value> {
     if !(url.starts_with("https://github.com/Mousyexp/Lewd-Vault/releases/download/")) {
         return Err("That isn't a Lewd Vault release.".into());
     }
-    *update_state().lock().unwrap() = json!({ "status": "running", "done": 0, "total": 0 });
+    *update_state().lock().unwrap_or_else(|e| e.into_inner()) = json!({ "status": "running", "done": 0, "total": 0 });
     let url = url.to_string();
     std::thread::spawn(move || {
         let result = (|| -> Res<()> {
             let r = agent().get(&url).timeout(Duration::from_secs(600)).call().map_err(err)?;
             let total = r.header("content-length").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-            update_state().lock().unwrap()["total"] = json!(total);
+            update_state().lock().unwrap_or_else(|e| e.into_inner())["total"] = json!(total);
             let is_msi = url.ends_with(".msi");
             let is_setup = url.ends_with("Setup.exe");
             let part = if is_msi { new_msi().with_extension("part") } else if is_setup { new_setup().with_extension("part") } else { new_exe().with_extension("part") };
@@ -253,7 +253,7 @@ pub fn update_download(url: &str) -> Res<Value> {
                 }
                 std::io::Write::write_all(&mut out, &buf[..n]).map_err(err)?;
                 done += n as u64;
-                update_state().lock().unwrap()["done"] = json!(done);
+                update_state().lock().unwrap_or_else(|e| e.into_inner())["done"] = json!(done);
             }
             drop(out);
             if done < 1_000_000 {
@@ -295,7 +295,7 @@ pub fn update_download(url: &str) -> Res<Value> {
             }
             Ok(())
         })();
-        *update_state().lock().unwrap() = match result {
+        *update_state().lock().unwrap_or_else(|e| e.into_inner()) = match result {
             Ok(()) => json!({ "status": "ready" }),
             Err(e) => json!({ "status": e }),
         };
@@ -304,7 +304,7 @@ pub fn update_download(url: &str) -> Res<Value> {
 }
 
 pub fn update_progress() -> Value {
-    update_state().lock().unwrap().clone()
+    update_state().lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 // swaps the downloaded app in once this one has closed, then starts it again. Windows only: the

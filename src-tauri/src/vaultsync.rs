@@ -330,7 +330,7 @@ impl Vault {
             })
             .collect();
         copies.sort_by_key(|(_, index)| !*index); // (the index first: views follow its new numbers)
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.format_ok()?;
         let mut files = self.fold_log_copies();
         let tomb = self.tombstones();
