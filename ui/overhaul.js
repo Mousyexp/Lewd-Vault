@@ -280,7 +280,21 @@
         if (cards.length) { const row = make('div', 'sd-row'); row.append(...cards); kids.push(make('h5', '', 'Continue'), row); }
         if (daily) kids.push(daily);
         cont.replaceChildren(...kids);
+        fitDock();
       }
+      // the big tiles above keep their size: when the window is too short, Today folds away first,
+      // then the whole Continue card
+      // (what the dock's parts need, measured, since it fills from the bottom and hides what spills over the top)
+      const need = () => [...dock.children].filter(c => c.offsetParent).reduce((h, c) => h + c.offsetHeight, 0) + 8 * Math.max(0, [...dock.children].filter(c => c.offsetParent).length - 1);
+      function fitDock() {
+        const daily = cont.querySelector('.sd-daily');
+        cont.classList.remove('sd-fold'); if (daily) daily.classList.remove('sd-fold');
+        if (need() <= dock.clientHeight + 1) return;
+        if (daily) { daily.classList.add('sd-fold'); if (need() <= dock.clientHeight + 1) return; }
+        cont.classList.add('sd-fold');
+      }
+      new ResizeObserver(() => fitDock()).observe(dock);
+      addEventListener('resize', fitDock);
       // the pill: only what's happening right now
       const go = tab => { const b = document.querySelector(`nav [data-tab="${tab}"]`); if (b) b.click(); };
       let lastPill = '';

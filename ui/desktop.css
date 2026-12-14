@@ -4826,3 +4826,17 @@ html.dl-ripple::view-transition-new(root) { animation: dl-ripple .6s cubic-bezie
 html.motion-off .dl-fly, html.motion-off .dl-confetti { display: none; }
 html.motion-off .lv-undo, html.motion-off .lv-resume, html.motion-off .dl-level-card, html.motion-off .dl-fan img, html.motion-off .dl-peek span,
 html.motion-off .as-next.as-pulse, html.motion-off #grid .card.lv-crumble, html.motion-off #grid .card.lv-back, html.motion-off .dl-react { animation: none; }
+
+/* ---------- sidebar: the big tiles keep their size; the tool row stays small and quiet; Continue
+   takes what's left at the bottom (and folds away when the window is too short for it) ---------- */
+html.desktop nav, html.desktop nav:has([data-tab="chat"]) { flex: none; overflow: visible; grid-template-rows: clamp(110px, 21vh, 200px) clamp(84px, 17vh, 160px) clamp(60px, 11vh, 106px) clamp(84px, 16vh, 150px) 44px; }
+html.desktop .sd-dock { flex: 1 1 auto; min-height: 0; justify-content: flex-end; overflow: hidden; }
+html.desktop .sd-dock .sd-daily.sd-fold, html.desktop .sd-dock .sd-cont.sd-fold { display: none; }
+html.desktop nav .nav-tool { height: 44px; border-radius: 14px; background: transparent !important; color: var(--dim) !important; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); box-shadow: none; }
+html.desktop nav .nav-tool::before { width: 19px; height: 19px; opacity: .8; }
+html.desktop nav .nav-tool:hover { color: var(--text) !important; background: color-mix(in srgb, var(--text) 6%, transparent) !important; border-color: color-mix(in srgb, var(--text) 18%, transparent); }
+html.desktop nav .nav-tool.on { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; color: var(--accent) !important; border-color: color-mix(in srgb, var(--accent) 50%, transparent); box-shadow: none; }
+@media (max-height: 760px) {
+  html.desktop nav, html.desktop nav:has([data-tab="chat"]) { gap: 7px; margin: 10px 0 8px; grid-template-rows: clamp(104px, 19vh, 200px) clamp(80px, 15.5vh, 160px) clamp(56px, 9.5vh, 106px) clamp(80px, 14.5vh, 150px) 42px; }
+  html.desktop nav .nav-tool { height: 42px; }
+}
