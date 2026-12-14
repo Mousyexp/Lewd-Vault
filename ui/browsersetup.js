@@ -10,7 +10,7 @@
   const navBtn = document.querySelector('nav [data-tab="discover"]');
   if (!navBtn) return;
 
-  const ORDERS = [['latest', 'Latest', 'Newest first'], ['hot', 'Hot', 'What\'s popular now'], ['top', 'Top', 'Best rated'], ['random', 'Random', 'A shuffle each time']];
+  const ORDERS = [['latest', 'Latest', 'Newest first', '🆕'], ['hot', 'Hot', 'What\'s popular now', '🔥'], ['top', 'Top', 'Best rated', '🏆'], ['random', 'Random', 'A shuffle each time', '🎲']];
   let done = null, open = false;
   setupReady.then(async () => { done = await window.vaultDiscover.setupDone().catch(() => true); });
 
@@ -30,7 +30,7 @@
       { title: 'Pictures', lead: 'The site the Browser opens with.', items: pics, pick: (pics[0] || {}).id },
       vids.length && { title: 'Videos', lead: 'The site Videos opens with.', items: vids, pick: window.vaultVideos.site() },
       comics.length && { title: 'Comics', lead: 'Where Comics browses first.', items: comics, pick: window.vaultComics.source() },
-      { title: 'Order', lead: 'How pictures are ordered, on every site that can.', items: ORDERS.map(([id, name, sub]) => ({ id, name, sub })), pick: 'latest' }
+      { title: 'Order', lead: 'How pictures are ordered, on every site that can.', items: ORDERS.map(([id, name, sub, emoji]) => ({ id, name, sub, emoji })), pick: 'latest' }
     ].filter(Boolean);
     let at = 0;
 
@@ -53,7 +53,15 @@
       const pills = make('div', 'bs-pills');
       for (const it of st.items) {
         const p = make('button', 'bs-pill' + (it.id === st.pick ? ' on' : '')); p.type = 'button';
-        if (it.icon) { const img = make('img'); img.alt = ''; img.src = window.vaultDiscover.proxy(it.icon); img.onerror = () => img.remove(); p.append(img); }
+        // every pill has its picture: the site's icon (its first letter if that won't load), or the order's emoji
+        const ico = make('span', 'bs-ico');
+        if (it.emoji) ico.textContent = it.emoji;
+        else {
+          const letter = () => { ico.replaceChildren(); ico.textContent = (it.name || '?').trim()[0].toUpperCase(); ico.classList.add('letter'); };
+          const src = it.iconUrl || (it.icon ? window.vaultDiscover.proxy(it.icon) : '');
+          if (src) { const img = make('img'); img.alt = ''; img.src = src; img.onerror = letter; ico.append(img); } else letter();
+        }
+        p.append(ico);
         p.append(make('span', '', it.name));
         if (it.sub && st.title !== 'Pictures') p.title = it.sub;
         p.onclick = () => { st.pick = it.id; pills.querySelectorAll('.bs-pill').forEach(x => x.classList.toggle('on', x === p)); };

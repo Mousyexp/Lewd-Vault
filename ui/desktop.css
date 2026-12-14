@@ -5176,3 +5176,14 @@ html.motion-off .tb-me.tb-press, html.motion-off .tb-me.tb-press::after { animat
 @keyframes upd-in { from { opacity: 0; transform: translateY(30px) scale(.9); } }
 @keyframes upd-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 html.motion-off .upd-card, html.motion-off .upd-ico { animation: none; }
+
+/* Browser welcome: the window keeps its size whatever is picked; every pill shows its site's icon */
+.bs-card { width: min(560px, calc(100vw - 40px)); }
+.bs-pills { height: 252px; max-height: none; align-content: flex-start; padding: 4px; }
+html.desktop .bs-pill { height: 42px; min-height: 42px; padding: 0 16px 0 6px; font-weight: 800; font-size: 13.5px; transform: none !important; transition: border-color .12s, background .12s, scale .15s cubic-bezier(.3, 1.6, .5, 1); }
+html.desktop .bs-pill:hover { scale: 1.04; }
+html.desktop .bs-pill:active { scale: .95; }
+.bs-ico { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: #fff; font-size: 16px; line-height: 1; }
+.bs-ico img { width: 20px; height: 20px; object-fit: contain; }
+.bs-ico.letter { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); color: var(--text); font-size: 13px; font-weight: 900; }
+.bs-pill.on .bs-ico { box-shadow: 0 0 0 2px rgba(255, 255, 255, .7); }

@@ -2435,7 +2435,7 @@
     config: async () => { if (!cfg) await loadConfig(); return cfg; },
     saveConfig: () => saveConfig(),
     // the Browser's first-run setup: its picks, kept with the sources; the order goes to every source
-    sourceList: async () => { if (!cfg) await loadConfig(); return enabled().filter(ready).map(s => ({ id: s.id, name: s.name, icon: s.icon })); },
+    sourceList: async () => { if (!cfg) await loadConfig(); return enabled().filter(ready).map(s => ({ id: s.id, name: s.name, icon: s.icon, iconUrl: iconOf(s) })); },
     setupDone: async () => { if (!cfg) await loadConfig(); return !!cfg.browserSetup; },
     applySetup: async ({ source, view }) => {
       if (!cfg) await loadConfig();
