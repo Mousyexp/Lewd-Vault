@@ -245,6 +245,67 @@
         };
       }
     },
+    fourchan: {
+      // 4chan boards (/h/ and others): each thread's pictures and clips from its catalogue (the first
+      // post and its latest replies). Words find threads whose subject or text has them.
+      label: '4chan',
+      async fetch(s, st, page) {
+        if (page > 1) return { items: [], next: null };
+        const board = s.board || 'h';
+        const d = JSON.parse(await api('webJson', `https://a.4cdn.org/${board}/catalog.json`));
+        const words = st.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const items = [];
+        for (const pg of d) for (const t of pg.threads || []) {
+          const text = `${t.sub || ''} ${t.com || ''}`.replace(/<[^>]+>/g, ' ').toLowerCase();
+          if (words.length && !words.every(w => text.includes(w))) continue;
+          for (const p of [t, ...(t.last_replies || [])]) if (p.tim && p.ext) items.push({ ...p, board, thread: t.no, subject: (t.sub || '').replace(/<[^>]+>/g, '') });
+        }
+        if (st.view === 'new') items.sort((x, y) => y.time - x.time);
+        return { items, next: null };
+      },
+      map(p) {
+        if (!p.tim || !p.ext || p.filedeleted) return null;
+        const file = `https://i.4cdn.org/${p.board}/${p.tim}${p.ext}`;
+        const video = /\.(webm|mp4)$/i.test(p.ext);
+        return {
+          id: `${p.board}-${p.no}`, title: p.subject || '', preview: `https://i.4cdn.org/${p.board}/${p.tim}s.jpg`, sample: video ? `https://i.4cdn.org/${p.board}/${p.tim}s.jpg` : file, file,
+          width: p.w, height: p.h, ext: p.ext.slice(1).toLowerCase(), score: 0, created: (p.time || 0) * 1000, rating: 'explicit', source: '',
+          page: `https://boards.4chan.org/${p.board}/thread/${p.thread}#p${p.no}`, tags: ['meta:4chan', 'meta:' + p.board]
+        };
+      }
+    },
+    booruorg: {
+      // the boards hosted on booru.org (an old Gelbooru): read from their pages; a picture's file is on
+      // its own page, read when it's opened or saved.
+      label: 'booru.org board',
+      async fetch(s, st, page) {
+        const q = st.query.trim() || 'all';
+        const html = await api('webJson', `${s.base}/index.php?page=post&s=list&tags=${enc(q)}&pid=${(page - 1) * 20}`, { Accept: 'text/html' });
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const items = [...doc.querySelectorAll('span.thumb a[id^="p"]')].map(a => {
+          const img = a.querySelector('img'), title = (img && img.getAttribute('title')) || '';
+          return { id: a.id.slice(1), thumb: img && img.getAttribute('src'), tags: title.replace(/\bscore:\S+|\brating:\S+/g, '').trim().split(/\s+/).filter(Boolean),
+            rating: ((title.match(/rating:(\w+)/) || [])[1] || '').toLowerCase(), score: +((title.match(/score:(-?\d+)/) || [])[1] || 0) };
+        });
+        return { items, next: items.length >= 20 ? page + 1 : null };
+      },
+      map(p, s) {
+        if (!p.id || !p.thumb) return null;
+        return {
+          id: p.id, preview: p.thumb, sample: p.thumb, file: '', width: 0, height: 0, ext: 'jpg', score: p.score, created: 0,
+          rating: { safe: 'general', questionable: 'questionable', explicit: 'explicit' }[p.rating] || 'questionable', source: '',
+          page: `${s.base}/index.php?page=post&s=view&id=${p.id}`, tags: p.tags,
+          resolve: async function () {
+            if (this.file) return;
+            const html = await api('webJson', this.page, { Accept: 'text/html' });
+            const f = (html.match(/<img[^>]*src="([^"]+)"[^>]*id="image"/) || html.match(/id="image"[^>]*src="([^"]+)"/) || [])[1];
+            if (!f) throw new Error('That picture is gone');
+            this.file = this.sample = f;
+            this.ext = extOf(f) || 'jpg';
+          }
+        };
+      }
+    },
     erome: {
       // Erome: amateur albums (pictures and videos) people post; read from its pages. An album is a post:
       // its cover in the grid; opened, its first video or picture; saved, all of it as a collection.
@@ -377,6 +438,8 @@
     e621: [['latest', 'Latest'], ['hot', 'Hot'], ['popular', 'Popular', ['day', 'week', 'month']], ['top', 'Top'], ['random', 'Random']],
     philomena: [['latest', 'Latest'], ['trending', 'Trending'], ['popular', 'Popular', ['day', 'week', 'month']], ['top', 'Top'], ['random', 'Random']],
     shimmie: [['latest', 'Latest'], ['top', 'Top']],
+    fourchan: [['hot', 'Bumped'], ['new', 'Newest']],
+    booruorg: [['latest', 'Latest']],
     redgifs: [['top', 'Top', ['week', 'month', 'all']], ['latest', 'Latest']],
     erome: [['hot', 'Hot'], ['new', 'New']],
     reddit: [['hot', 'Hot'], ['new', 'New'], ['rising', 'Rising'], ['top', 'Top', ['day', 'week', 'month', 'year', 'all']]],
@@ -698,6 +761,14 @@
     // short clips
     { id: 'redgifs', name: 'RedGifs', kind: 'redgifs', base: 'https://api.redgifs.com', cat: 'real', help: 'Short porn clips and GIFs, in RedGifs\' niches. No account needed.' },
     { id: 'erome', name: 'Erome', kind: 'erome', base: 'https://www.erome.com', cat: 'real', help: 'Amateur albums of pictures and videos. No account needed.' },
+    { id: '4chan-h', name: '4chan /h/', kind: 'fourchan', base: 'https://a.4cdn.org', board: 'h', cat: 'hentai', icon: 'https://s.4cdn.org/image/favicon.ico', help: 'The hentai board: the pictures in its threads right now. No account needed.' },
+    { id: 'allgirl-booru', name: 'All Girl (booru.org)', kind: 'booruorg', base: 'https://allgirl.booru.org', cat: 'hentai', help: 'Girls only. No account needed.' },
+    { id: 'hgoon-booru', name: 'HGoon (booru.org)', kind: 'booruorg', base: 'https://hgoon.booru.org', cat: 'hentai', help: 'Hentai for gooning. No account needed.' },
+    { id: 'myfap-booru', name: 'MyFapBooru (booru.org)', kind: 'booruorg', base: 'https://myfapbooru.booru.org', cat: 'hentai', help: 'Hentai. No account needed.' },
+    { id: 'censored-booru', name: 'Censored (booru.org)', kind: 'booruorg', base: 'https://censored.booru.org', cat: 'hentai', help: 'Censored hentai. No account needed.' },
+    { id: 'dominatrix-booru', name: 'Dominatrix (booru.org)', kind: 'booruorg', base: 'https://dominatrix.booru.org', cat: 'hentai', help: 'Femdom. No account needed.' },
+    { id: 'blacked-booru', name: 'Blacked (booru.org)', kind: 'booruorg', base: 'https://blacked.booru.org', cat: 'hentai', help: 'Interracial hentai. No account needed.' },
+    { id: 'drunkenpumken-booru', name: 'DrunkenPumken (booru.org)', kind: 'booruorg', base: 'https://drunkenpumken.booru.org', cat: 'hentai', help: 'An artist\'s board. No account needed.' },
     // the web
     { id: 'bing', name: 'Web images', kind: 'bing', base: 'https://www.bing.com', cat: 'web', icon: 'https://www.bing.com/favicon.ico',
       help: 'Pictures from the whole web, through Bing.' },
@@ -734,8 +805,17 @@
     // what the catalogue says about each source is always the latest (its help, address, category...)
     cfg.sources.forEach(s => {
       const p = CATALOG.find(x => x.id === s.id);
-      if (p) Object.assign(s, { name: p.name, kind: p.kind, base: p.base, help: p.help, needsKey: p.needsKey, userLabel: p.userLabel, pageBase: p.pageBase, cat: p.cat, filter: p.filter, icon: p.icon, sub: p.sub });
+      if (p) Object.assign(s, { name: p.name, kind: p.kind, base: p.base, help: p.help, needsKey: p.needsKey, userLabel: p.userLabel, pageBase: p.pageBase, cat: p.cat, filter: p.filter, icon: p.icon, sub: p.sub, board: p.board });
     });
+    // the hentai picture sites added later: in everyone's list once (they can be removed in Sources)
+    if (!cfg.moreHentai) {
+      cfg.moreHentai = true;
+      for (const id of ['4chan-h', 'allgirl-booru', 'hgoon-booru', 'myfap-booru', 'censored-booru', 'dominatrix-booru', 'blacked-booru', 'drunkenpumken-booru']) {
+        const p = CATALOG.find(x => x.id === id);
+        if (p && !cfg.sources.some(x => x.id === id)) cfg.sources.push({ ...p, user: '', key: '', enabled: true });
+      }
+      saveConfig();
+    }
     cfg.sources = cfg.sources.filter(s => KINDS[s.kind] && (s.kind !== 'recipe' || s.recipe));
     cfg.sites = cfg.sites || []; // (Videos' and Audio's own sites)
     cfg.look = cfg.look || {};

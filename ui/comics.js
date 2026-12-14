@@ -94,6 +94,39 @@
       async chapters(b) { return [{ id: b.id, title: `${b.pages} pages` }]; },
       async pages(b) { return b.files.map((e, k) => async () => `https://i.nhentai.net/galleries/${b.media}/${k + 1}.${e}`); }
     },
+    comicporn: {
+      // ComicPorn.xxx: doujinshi and hentai manga (an IMHentai-style gallery site), read from its pages.
+      // A gallery's page tells where its pages are (server, folder, id) and each page's file type.
+      name: 'ComicPorn', sub: 'Doujinshi & manga', icon: 'https://comicporn.xxx/favicon.ico', home: 'https://comicporn.xxx/',
+      async list(words, page) {
+        const url = words ? `https://comicporn.xxx/search/?key=${enc(words.trim())}&page=${page + 1}` : `https://comicporn.xxx/language/english/?page=${page + 1}`;
+        const doc = new DOMParser().parseFromString(await api('webJson', url, { Accept: 'text/html' }), 'text/html');
+        return [...doc.querySelectorAll('.galleries .thumb')].map(el => {
+          const a = el.querySelector('.gallery_title a') || el.querySelector('a[href*="/gallery/"]'), img = el.querySelector('img');
+          const id = ((a && a.getAttribute('href')) || '').match(/\/gallery\/(\d+)/);
+          const title = ((a && a.textContent) || (img && img.getAttribute('alt')) || '').trim();
+          const pages = +((el.querySelector('.g_pages') || {}).textContent || '').replace(/\D+/g, '') || 0;
+          const left = id && marks[`comicporn:${id[1]}`];
+          return id && { src: 'comicporn', id: id[1], title, tags: [], pages, cover: img ? proxy(img.getAttribute('data-src') || img.getAttribute('src')) : '',
+            sub: (pages ? `${pages} pages` : 'Gallery') + (left ? ` · page ${left.p + 1}` : ''), progress: left && pages ? (left.p + 1) / pages : 0 };
+        }).filter(b => b && b.title && clean(b.title));
+      },
+      async chapters(b) { return [{ id: b.id, title: b.pages ? `${b.pages} pages` : 'All pages' }]; },
+      async pages(b) {
+        const html = await api('webJson', `https://comicporn.xxx/gallery/${b.id}/`, { Accept: 'text/html' });
+        const val = n => (html.match(new RegExp(`id="${n}" value="([^"]*)"`)) || [])[1];
+        const server = val('load_server'), dir = val('load_dir'), id = val('load_id'), count = +val('load_pages') || 0;
+        if (!server || !dir || !id) throw new Error('ComicPorn has no pages for this gallery');
+        let kinds = {};
+        try { kinds = JSON.parse((html.match(/g_th = \$\.parseJSON\('(\{[^']*\})'\)/) || [])[1] || '{}'); } catch (e) {}
+        const ext = t => ({ j: 'jpg', p: 'png', g: 'gif', w: 'webp', b: 'bmp' }[(t || 'j')[0]] || 'jpg');
+        // tags for the save window: the gallery's tag links
+        const tags = [...html.matchAll(/href="\/tag\/([^/"]+)\/"/g)].map(m => decodeURIComponent(m[1]).replace(/-/g, '_')).filter((t, k, all) => all.indexOf(t) === k).slice(0, 30);
+        if (tags.length) b.tags = tags;
+        if (!clean(tags.join(' '))) throw new Error('This gallery is tagged with something never shown here');
+        return Array.from({ length: count }, (_, k) => async () => `https://m${server}.comicporn.xxx/${dir}/${id}/${k + 1}.${ext(kinds[k + 1])}`);
+      }
+    },
     mangadex: {
       name: 'MangaDex', sub: 'Erotica manga', icon: 'https://mangadex.org/favicon.ico',
       async list(words, page) {
@@ -544,7 +577,7 @@
     r.saving = true;
     const save = $r('.cm-save');
     save.disabled = true; save.textContent = 'Saving…';
-    const source = r.book.src === 'ehentai' ? `https://e-hentai.org/g/${r.book.id}/${r.book.token}/` : r.book.src === 'nhentai' ? `https://nhentai.net/g/${r.book.id}/` : `https://mangadex.org/title/${r.book.id}`;
+    const source = r.book.src === 'ehentai' ? `https://e-hentai.org/g/${r.book.id}/${r.book.token}/` : r.book.src === 'nhentai' ? `https://nhentai.net/g/${r.book.id}/` : r.book.src === 'comicporn' ? `https://comicporn.xxx/gallery/${r.book.id}/` : `https://mangadex.org/title/${r.book.id}`;
     const dl = window.vaultDownloads ? window.vaultDownloads.add({ title: opts.title, thumb: r.book.cover, from: 'Comics · ' + (SOURCES[r.book.src] || {}).name }) : null;
     const files = new Array(r.getters.length);
     let got = 0, bad = null;

@@ -366,6 +366,98 @@
         return { file: best, quality: (h(best) || 720) + 'p', tags };
       }
     },
+    hentaimoon: {
+      // Hentai Moon: hentai episodes (the same kind of site as Rule34Video). Its files come in a few
+      // sizes; 720p is played when there is one.
+      name: 'Hentai Moon', icon: 'https://hentai-moon.com/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', `search/${enc(q.trim().replace(/\s+/g, '-'))}/`]] :
+        [['Newest', 'latest-updates/'], ['Most popular', 'most-populars/'], ['Newest, page 2', 'latest-updates/2/'], ['Newest, page 3', 'latest-updates/3/']],
+      async load(path) {
+        const doc = new DOMParser().parseFromString(await api('webJson', 'https://hentai-moon.com/' + path, { Accept: 'text/html' }), 'text/html');
+        return [...doc.querySelectorAll('.item a[href*="/videos/"]')].map(a => {
+          const el = a.closest('.item'), img = el.querySelector('img.thumb') || el.querySelector('img');
+          const url = a.getAttribute('href'), src = img && (img.getAttribute('data-original') || img.getAttribute('srcset') || img.getAttribute('src'));
+          return { site: 'hentaimoon', id: (url.match(/\/videos\/(\d+)\//) || [])[1], title: (a.getAttribute('title') || '').trim(), thumb: src && !/^data:/.test(src) ? proxy(src) : '',
+            duration: secs(((el.querySelector('.duration, .time') || {}).textContent || '').trim()), sub: 'Episode', url, tags: [] };
+        }).filter((v, k, all) => v.id && v.title && all.findIndex(x => x.id === v.id) === k && clean(v.title));
+      },
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const files = [...html.matchAll(/video_(?:alt_)?url\d*:\s*'([^']+)'/g)].map(m => m[1].replace(/^function\/0\//, ''));
+        const q = l => +(l.match(/_(\d{3,4})p\.mp4/) || [])[1] || 480;
+        files.sort((x, y) => q(y) - q(x));
+        const best = files.find(l => q(l) === 720) || files.find(l => q(l) <= 1080) || files[0];
+        if (!best) throw new Error('Hentai Moon has no file for this episode');
+        const tags = [...html.matchAll(/href="https:\/\/hentai-moon\.com\/(?:tags|categories)\/([^/"]+)\/"/g)].map(m => decodeURIComponent(m[1]).replace(/-/g, '_')).filter((t, k, all) => all.indexOf(t) === k).slice(0, 24);
+        if (!clean(tags.join(' '))) throw new Error('This episode is tagged with something never shown here');
+        return { file: best, quality: q(best) + 'p', tags };
+      }
+    },
+    hentaicloud: {
+      // HentaiCloud: hentai episodes, each one file (the HD one is played).
+      name: 'HentaiCloud', icon: 'https://www.hentaicloud.com/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', `search?search_type=videos&search_query=${enc(q.trim())}`]] :
+        [['Newest', 'videos?o=mr'], ['Most viewed', 'videos?o=mv'], ['Top rated', 'videos?o=tr'], ['Newest, page 2', 'videos?o=mr&page=2']],
+      async load(path) {
+        const doc = new DOMParser().parseFromString(await api('webJson', 'https://www.hentaicloud.com/' + path, { Accept: 'text/html' }), 'text/html');
+        return [...doc.querySelectorAll('.video-item')].map(el => {
+          const a = el.querySelector('a[href*="/video/"]'), img = el.querySelector('img');
+          const href = a ? a.getAttribute('href') : '', url = href ? new URL(href, 'https://www.hentaicloud.com/').href : '';
+          const m = href.match(/\/video\/(\d+)\/[^/]+\/episode(\d+)/);
+          const name = (img && (img.getAttribute('alt') || img.getAttribute('title'))) || ((el.querySelector('h3') || {}).textContent || '');
+          return { site: 'hentaicloud', id: m ? `${m[1]}-${m[2]}` : '', title: m ? `${name.trim()} Episode ${m[2]}` : name.trim(), thumb: img ? proxy(img.getAttribute('src')) : '',
+            duration: 0, sub: 'Episode', url, tags: [] };
+        }).filter((v, k, all) => v.id && all.findIndex(x => x.id === v.id) === k && clean(v.title));
+      },
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const hd = (html.match(/https:\/\/www\.hentaicloud\.com\/media\/videos\/hd\/\d+\.mp4/) || [])[0], sd = (html.match(/https:\/\/www\.hentaicloud\.com\/media\/videos\/iphone\/\d+\.mp4/) || [])[0];
+        if (!hd && !sd) throw new Error('HentaiCloud has no file for this episode');
+        return { file: hd || sd, quality: hd ? 'HD' : 'SD', tags: [] };
+      }
+    },
+    hentaiworld: {
+      // HentaiWorld.tv: hentai episodes, with covers; each one MP4 file.
+      name: 'HentaiWorld', icon: 'https://hentaiworld.tv/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', `search?q=${enc(q.trim())}`]] :
+        [['New releases', 'new-releases'], ['Most viewed', 'most-viewed'], ['Most liked', 'most-liked'], ['New releases, page 2', 'new-releases?page=2']],
+      async load(path) {
+        const doc = new DOMParser().parseFromString(await api('webJson', 'https://hentaiworld.tv/' + path, { Accept: 'text/html' }), 'text/html');
+        return [...doc.querySelectorAll('article a[href^="/videos/"]')].map(a => {
+          const img = a.querySelector('img'), href = a.getAttribute('href');
+          const time = [...a.querySelectorAll('span')].map(x => x.textContent.trim()).find(t => /^\d+:\d\d(:\d\d)?$/.test(t)) || '';
+          return { site: 'hentaiworld', id: href.split('/').pop(), title: ((img && img.getAttribute('alt')) || ((a.querySelector('h3') || {}).textContent) || '').trim(),
+            thumb: img ? proxy(img.getAttribute('src')) : '', duration: secs(time), sub: 'Episode', url: 'https://hentaiworld.tv' + href, tags: [] };
+        }).filter((v, k, all) => v.id && v.title && all.findIndex(x => x.id === v.id) === k && clean(v.title));
+      },
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const file = (html.match(/https:\/\/cdn\.hentaiworld\.tv\/videos\/[^"'\s\\]+\/video\.mp4/) || [])[0];
+        if (!file) throw new Error('HentaiWorld has no file for this episode');
+        const tags = [...html.matchAll(/href="\/tags\/([^"/?]+)"/g)].map(m => decodeURIComponent(m[1]).replace(/-/g, '_')).filter((t, k, all) => all.indexOf(t) === k).slice(0, 24);
+        if (!clean(tags.join(' '))) throw new Error('This episode is tagged with something never shown here');
+        return { file, quality: 'HD', tags };
+      }
+    },
+    hentaigasm: {
+      // Hentaigasm: hentai episodes and 3D shorts, read from its pages; each one MP4 file.
+      name: 'Hentaigasm', icon: 'https://hentaigasm.com/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', `?s=${enc(q.trim())}`]] : [['Newest', ''], ['Newest, page 2', 'page/2/'], ['Newest, page 3', 'page/3/'], ['3D', 'genre/3d/']],
+      async load(path) {
+        const doc = new DOMParser().parseFromString(await api('webJson', 'https://hentaigasm.com/' + path, { Accept: 'text/html' }), 'text/html');
+        return [...doc.querySelectorAll('li.item-post')].map(el => {
+          const a = el.querySelector('a.clip-link'), img = el.querySelector('img');
+          return a && { site: 'hentaigasm', id: a.dataset.id || a.getAttribute('href'), title: (a.getAttribute('title') || '').trim(), thumb: img ? proxy(img.getAttribute('src')) : '',
+            duration: 0, sub: /3d/i.test(a.getAttribute('title') || '') ? '3D' : 'Episode', url: a.getAttribute('href'), tags: [] };
+        }).filter(v => v && v.id && v.title && clean(v.title));
+      },
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const file = (html.match(/file:\s*"(https?:\/\/[^"]+\.mp4)"/) || [])[1];
+        if (!file) throw new Error('Hentaigasm has no file for this episode');
+        return { file: encodeURI(file), quality: 'HD', tags: [] };
+      }
+    },
     hypnotube: {
       // Hypnotube: hypno, sissy, gooning and audio videos people make and upload. Read from its pages; its
       // search answers only through a session (the form is sent first: webFormThenGet).
@@ -476,10 +568,17 @@
     // the Browser's first-run setup)
     if (!vcfg.videos.animeFirst) {
       vcfg.videos.animeFirst = true;
-      const first = ['hentaicity', 'hentaimama', 'rule34video'];
+      const first = ['hentaicity', 'hentaimama', 'hentaiworld', 'hentaimoon', 'hentaicloud', 'hentaigasm', 'rule34video'];
       vcfg.videos.order = [...first, ...vcfg.videos.order.filter(id => !first.includes(id))];
       if (!vcfg.browserSetup) { site = 'hentaicity'; try { localStorage.setItem('imageVault.videoSite', site); } catch (e) {} }
       window.vaultDiscover.saveConfig();
+    }
+    // the hentai sites added later join the other hentai sites near the top (once)
+    if (!vcfg.videos.moreHentai) {
+      vcfg.videos.moreHentai = true;
+      const add = ['hentaiworld', 'hentaimoon', 'hentaicloud', 'hentaigasm'], o = vcfg.videos.order.filter(id => !add.includes(id));
+      const at = Math.max(o.indexOf('hentaimama'), o.indexOf('hentaicity')) + 1;
+      if (o.length) { o.splice(at, 0, ...add); vcfg.videos.order = o; window.vaultDiscover.saveConfig(); }
     }
     if (!SITES[site]) site = BUILT_IN[0];
   }

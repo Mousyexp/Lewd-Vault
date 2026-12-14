@@ -37,8 +37,9 @@ pub struct Download {
     state: Mutex<String>, // "" while it runs, "done", or the error
 }
 // services the app talks to on its own (besides your sources): Discover's, Videos', Audio's and Comics'
-const SERVICES: [&str; 20] = ["reddit.com", "redgifs.com", "saucenao.com", "iqdb.org", "bing.com", "eporner.com", "pornhub.com", "soundgasm.net", "rule34video.com",
-    "audiodesires.com", "archive.org", "freesound.org", "hypnotube.com", "hentaicity.com", "mangadex.org", "mangadex.network", "e-hentai.org", "ehgt.org", "hentaimama.io", "nhentai.net"];
+const SERVICES: [&str; 26] = ["reddit.com", "redgifs.com", "saucenao.com", "iqdb.org", "bing.com", "eporner.com", "pornhub.com", "soundgasm.net", "rule34video.com",
+    "audiodesires.com", "archive.org", "freesound.org", "hypnotube.com", "hentaicity.com", "mangadex.org", "mangadex.network", "e-hentai.org", "ehgt.org", "hentaimama.io", "nhentai.net",
+    "comicporn.xxx", "hentai-moon.com", "hentaicloud.com", "hentaiworld.tv", "hentaigasm.com", "4cdn.org"];
 // request headers the page may set
 const HEADERS: [&str; 3] = ["authorization", "accept", "content-type"];
 
