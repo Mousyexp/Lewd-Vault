@@ -14,6 +14,33 @@
   SETTINGS.push({ section: 'Privacy', key: 'pinLook', label: 'The PIN lock looks like', type: 'select', def: 'pad',
     options: [['pad', 'A PIN pad'], ['clock', 'A lock screen with a clock'], ['calc', 'A calculator (type the PIN, then =)']],
     help: 'Needs a PIN. Calculator: type the PIN, then =.' });
+  const PIN_STYLES = [['glass', 'Glass'], ['neon', 'Neon'], ['minimal', 'Minimal'], ['phone', 'Phone'], ['retro', 'Retro']];
+  SETTINGS.push({ section: 'Privacy', key: 'pinStyle', label: 'PIN pad style', type: 'select', def: 'glass', options: PIN_STYLES });
+  try { const v = (JSON.parse(localStorage.getItem('imageVault.settings')) || {}).pinStyle; settings.pinStyle = PIN_STYLES.some(([k]) => k === v) ? v : 'glass'; } catch (e) { settings.pinStyle = 'glass'; }
+  // the pad's style, and dots that fill as you type
+  {
+    const lockEl = document.querySelector('.pin-lock'), input = document.getElementById('pinInput');
+    if (lockEl && input) {
+      const dots = make('div', 'pin-dots');
+      input.after(dots);
+      const drawDots = () => {
+        const n = input.value.length;
+        while (dots.children.length < Math.max(4, n)) dots.append(make('i'));
+        while (dots.children.length > Math.max(4, n)) dots.lastChild.remove();
+        [...dots.children].forEach((d, k) => d.classList.toggle('on', k < n));
+      };
+      input.addEventListener('input', drawDots);
+      new MutationObserver(drawDots).observe(lockEl, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      lockEl.addEventListener('click', () => setTimeout(drawDots, 0));
+      lockEl.addEventListener('keyup', drawDots);
+      drawDots();
+      const style = () => { for (const [k] of PIN_STYLES) lockEl.classList.toggle('ps-' + k, S('pinStyle') === k); };
+      style();
+      const orig = window.saveSettingsSoon;
+      if (typeof orig === 'function') window.saveSettingsSoon = function () { const r = orig.apply(this, arguments); style(); return r; };
+      setupReady.then(st => { const v = st && st.settings && st.settings.pinStyle; if (PIN_STYLES.some(([k]) => k === v)) { settings.pinStyle = v; style(); } });
+    }
+  }
   // (the page fills in defaults before this file adds its setting: this one's start value by hand)
   try { const v = (JSON.parse(localStorage.getItem('imageVault.settings')) || {}).pinLook; settings.pinLook = ['pad', 'clock', 'calc'].includes(v) ? v : 'pad'; } catch (e) { settings.pinLook = 'pad'; }
   

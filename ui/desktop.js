@@ -30,13 +30,18 @@
     el.innerHTML = `
       <div class="sp-float">${hearts}</div>
       <div class="sp-center">
-        <div class="sp-heart"><img class="sp-dim" src="/logo.png" alt=""><img class="sp-full" src="/logo.png" alt=""></div>
+        <div class="sp-heart"><span class="sp-ripple"></span><span class="sp-ripple r2"></span>
+          <svg class="sp-ring" viewBox="0 0 190 190"><defs><linearGradient id="spGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb3cf"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient></defs>
+            <circle class="sp-ring-bg" cx="95" cy="95" r="85"/><circle class="sp-ring-fg" cx="95" cy="95" r="85"/></svg>
+          <img class="sp-dim" src="/logo.png" alt=""><img class="sp-full" src="/logo.png" alt=""></div>
         <div class="sp-title">Lewd Vault</div>
         <div class="sp-bar"><div class="sp-bar-fill"></div></div>
         <div class="sp-status">Unlocking your vault…</div>
+        <div class="sp-pct">0%</div>
       </div>`;
     document.body.append(el);
     const full = el.querySelector('.sp-full'), bar = el.querySelector('.sp-bar-fill'), status = el.querySelector('.sp-status');
+    const ring = el.querySelector('.sp-ring-fg'), pct = el.querySelector('.sp-pct');
     const LINES = ['Unlocking your vault…', 'Setting the mood…', 'Warming up your favourites…', 'Almost ready for you…'];
     const born = performance.now();
     let target = 0.08, shown = 0, finished = false, line = 0;
@@ -47,6 +52,8 @@
       if (target >= 1 && cap >= 1 && shown > 0.985) shown = 1;
       full.style.clipPath = `inset(${(100 - shown * 100).toFixed(1)}% 0 0 0)`;
       bar.style.width = (shown * 100).toFixed(1) + '%';
+      ring.style.strokeDashoffset = (534 * (1 - shown)).toFixed(1);
+      pct.textContent = Math.round(shown * 100) + '%';
       const want = Math.min(LINES.length - 1, Math.floor(shown * LINES.length));
       if (want !== line) { line = want; status.textContent = LINES[line]; }
       if (shown >= 1 && !finished) { finished = true; el.classList.add('done'); setTimeout(() => el.remove(), 650); return; }
@@ -398,32 +405,95 @@
     cancelAnimationFrame(panelTimer);
     panelTimer = requestAnimationFrame(() => setTimeout(() => { if (shownList === list) drawPanel(list); }, 0));
   };
+  // The tags pane: what you're filtering by on top (click to drop), then each kind of tag as a fold of
+  // pills sized by how often they appear. Click a pill to show only items with it (again to drop it),
+  // right-click (or the small –) to leave it out. A box finds a tag in the pane.
+  const GROUP_ICON = { artist: '🎨', character: '👤', series: '📚', general: '🏷️', meta: '⚙️' };
+  const SHOW_N = 14;
+  let paneFind = '';
+  const openGroups = (() => { try { return JSON.parse(localStorage.getItem('imageVault.tagGroups')) || {}; } catch (e) { return {}; } })();
+  const removeFromSearch = t => {
+    searchInput.value = searchInput.value.split(/\s+/).filter(w => w && w.replace(/^[-~]/, '') !== t).join(' ');
+    if (searchInput.value) searchInput.value += ' ';
+    runSearch();
+  };
+  const wordsNow = () => searchInput.value.split(/\s+/).filter(Boolean);
   function drawPanel(list) {
     const counts = new Map();
     for (const i of list) for (const t of tagsOf(i)) counts.set(t, (counts.get(t) || 0) + 1);
-    const top = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 80);
+    const all = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const max = all.length ? all[0][1] : 1;
     panel.replaceChildren();
     const head = make('div', 'panel-head');
-    head.append(make('h3', '', 'Tags'), make('span', 'panel-sub', counts.size ? `${fmtN(counts.size)} in these ${fmtN(list.length)}` : ''));
+    head.append(make('h3', '', 'Tags'), make('span', 'panel-sub', counts.size ? fmtN(counts.size) : ''));
     panel.append(head);
-    if (!top.length) panel.append(make('p', 'panel-empty', library && library.some(i => i.tags) ? 'No tags in these results.' : 'No tags yet. Add them when saving, in an item\'s details, or for everything shown below.'));
-    for (const kind of ORDER) {
-      const rows = top.filter(([t]) => typeOf(t) === kind);
-      if (!rows.length) continue;
-      panel.append(make('h4', 'panel-group t-' + kind, TITLES[kind]));
-      const ul = make('ul', 'tag-list');
-      for (const [t, c] of rows) {
-        const li = make('li', 't-' + kind);
-        const plus = make('button', 'tl-op', '+'), minus = make('button', 'tl-op', '–'), name = make('button', 'tl-name', pretty(t));
-        [plus, minus, name].forEach(b => b.type = 'button');
-        plus.title = 'Also require this tag'; minus.title = 'Leave out this tag'; name.title = 'Show only ' + t;
-        plus.onclick = () => addToSearch(t); minus.onclick = () => addToSearch(t, '-'); name.onclick = () => { searchInput.value = t + ' '; runSearch(); };
-        li.append(plus, minus, name, make('span', 'tl-count', fmtN(c)));
-        ul.append(li);
+    // what you're filtering by
+    const words = wordsNow();
+    if (words.length) {
+      const act = make('div', 'tp-active');
+      for (const w of words) {
+        const ex = w.startsWith('-'), t = w.replace(/^[-~]/, '');
+        const c = make('button', 'tp-chip' + (ex ? ' ex' : ''));
+        c.type = 'button'; c.title = 'Drop this filter';
+        c.append(make('span', '', (ex ? '− ' : '') + pretty(t)), make('i', '', '×'));
+        c.onclick = () => removeFromSearch(t);
+        act.append(c);
       }
-      panel.append(ul);
+      const clr = make('button', 'tp-clear', 'Clear'); clr.type = 'button';
+      clr.onclick = () => { searchInput.value = ''; runSearch(); };
+      act.append(clr);
+      panel.append(act);
     }
-    panel.append(bulkBox);
+    if (counts.size > 12) {
+      const find = make('input', 'tp-find');
+      Object.assign(find, { type: 'search', placeholder: 'Find a tag', value: paneFind, spellcheck: false });
+      find.oninput = () => { paneFind = find.value.trim().toLowerCase(); filterPane(); };
+      panel.append(find);
+    }
+    if (!all.length) panel.append(make('p', 'panel-empty', library && library.some(i => i.tags) ? 'No tags here' : 'No tags yet'));
+    const inc = new Set(words.filter(w => !w.startsWith('-')).map(w => w.replace(/^~/, ''))), exc = new Set(words.filter(w => w.startsWith('-')).map(w => w.slice(1)));
+    for (const kind of ORDER) {
+      const rows = all.filter(([t]) => typeOf(t) === kind);
+      if (!rows.length) continue;
+      const g = make('details', 'tp-group t-' + kind);
+      g.open = openGroups[kind] !== false;
+      g.addEventListener('toggle', () => { openGroups[kind] = g.open; try { localStorage.setItem('imageVault.tagGroups', JSON.stringify(openGroups)); } catch (e) {} });
+      const sum = make('summary');
+      sum.append(make('i', '', GROUP_ICON[kind]), make('b', '', TITLES[kind]), make('em', '', fmtN(rows.length)));
+      g.append(sum);
+      const box = make('div', 'tp-pills');
+      rows.forEach(([t, c], k) => {
+        const pill = make('button', 'tp-pill' + (inc.has(t) ? ' on' : '') + (exc.has(t) ? ' ex' : '') + (k >= SHOW_N ? ' extra' : ''));
+        pill.type = 'button';
+        pill.dataset.t = t;
+        pill.style.setProperty('--w', Math.max(8, c / max * 100).toFixed(0) + '%');
+        pill.title = `${t} · ${fmtN(c)}\nClick: only these · right-click: leave out`;
+        const minus = make('span', 'tp-minus', '–'); minus.title = 'Leave out';
+        minus.onclick = e => { e.stopPropagation(); exc.has(t) ? removeFromSearch(t) : addToSearch(t, '-'); };
+        pill.append(make('span', 'tp-name', pretty(t)), make('span', 'tp-n', fmtN(c)), minus);
+        pill.onclick = () => (inc.has(t) || exc.has(t)) ? removeFromSearch(t) : addToSearch(t);
+        pill.oncontextmenu = e => { e.preventDefault(); exc.has(t) ? removeFromSearch(t) : addToSearch(t, '-'); };
+        box.append(pill);
+      });
+      g.append(box);
+      if (rows.length > SHOW_N) {
+        const more = make('button', 'tp-more', `+ ${fmtN(rows.length - SHOW_N)} more`); more.type = 'button';
+        more.onclick = () => { g.classList.toggle('all'); more.textContent = g.classList.contains('all') ? 'Fewer' : `+ ${fmtN(rows.length - SHOW_N)} more`; };
+        g.append(more);
+      }
+      panel.append(g);
+    }
+    function filterPane() {
+      panel.classList.toggle('tp-finding', !!paneFind);
+      panel.querySelectorAll('.tp-pill').forEach(p => p.classList.toggle('hit', !!paneFind && p.dataset.t.includes(paneFind)));
+    }
+    filterPane();
+    const fold = make('details', 'tp-group tp-bulkfold');
+    fold.open = openGroups.bulk === true;
+    fold.addEventListener('toggle', () => { openGroups.bulk = fold.open; try { localStorage.setItem('imageVault.tagGroups', JSON.stringify(openGroups)); } catch (e) {} });
+    const bs = make('summary'); bs.append(make('i', '', '✍️'), make('b', '', 'Tag all shown'), make('em', '', fmtN(list.length)));
+    fold.append(bs, bulkBox);
+    panel.append(fold);
     bulkCount.textContent = `${fmtN(list.length)} shown ${list.length === 1 ? 'item' : 'items'}`;
     panel.dispatchEvent(new Event('drawn', { bubbles: true }));
   }
@@ -433,12 +503,11 @@
   const bulkCount = make('span');
   const bulkTags = tagBox({ placeholder: 'tags…' });
   const bulkAdd = make('button', 'btn primary', 'Add'), bulkRemove = make('button', 'btn', 'Remove');
-  const bulkHead = make('h4', 'panel-group', 'Tag all shown');
   const bulkSub = make('p', 'panel-sub');
   bulkSub.append(bulkCount);
   const bulkActions = make('div', 'bulk-actions');
   bulkActions.append(bulkAdd, bulkRemove);
-  bulkBox.append(bulkHead, bulkSub, bulkTags.el, bulkActions);
+  bulkBox.append(bulkSub, bulkTags.el, bulkActions);
   async function bulk(mode) {
     bulkTags.flush();
     const tags = bulkTags.get(), ids = shownList.map(i => i.id);

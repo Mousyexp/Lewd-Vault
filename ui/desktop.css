@@ -2757,7 +2757,7 @@ details.fold[open] > summary { margin-bottom: 10px; }
 .tag-panel .bulk > h4 { cursor: pointer; display: flex; align-items: center; gap: 8px; user-select: none; }
 .tag-panel .bulk > h4::after { content: "▾"; color: var(--accent); transition: transform .15s; }
 .tag-panel:not(.bulk-open) .bulk > h4::after { transform: rotate(-90deg); }
-.tag-panel:not(.bulk-open) .bulk > :not(h4) { display: none !important; }
+.tag-panel:not(.bulk-open) .bulk > h4 ~ * { display: none !important; }
 #tab-library .filters > .lf-chips:empty { display: none !important; }
 
 /* =====================================================================================
@@ -4279,3 +4279,144 @@ html.motion-off .nt-dl svg, html.motion-off .nt-dl-line i::after, html.motion-of
 @keyframes cp-up { from { opacity: 0; transform: translateY(10px); } }
 @keyframes cp-stripes { to { background-position: 56px 0; } }
 html.motion-off .ch-profile * , html.motion-off .cp-banner::after { animation: none !important; }
+
+/* =====================================================================================
+   Library tags pane: active filters, folds of pills, a finder
+   ===================================================================================== */
+.tp-active { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 2px 4px; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); animation: tp-in .3s both; }
+.tp-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 12px; border-radius: 999px; border: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700;
+  background: var(--accent); color: #fff; transition: transform .15s cubic-bezier(.2,1.4,.4,1), filter .15s; animation: tp-pop .3s cubic-bezier(.2,1.4,.4,1) both; }
+.tp-chip i { font-style: normal; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: rgba(255,255,255,.22); }
+.tp-chip:hover { filter: brightness(1.1); } .tp-chip:active { transform: scale(.94); }
+.tp-chip.ex { background: color-mix(in srgb, #ff5c7a 22%, var(--panel)); color: #ff8aa0; }
+.tp-chip.ex span { text-decoration: line-through; }
+.tp-clear { border: 0; background: none; color: var(--dim); cursor: pointer; font: inherit; font-size: 12px; padding: 0 6px; }
+.tp-clear:hover { color: var(--text); text-decoration: underline; }
+.tp-find { width: 100%; height: 38px; margin: 8px 0 2px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); font: inherit; font-size: 13px; }
+.tp-find:focus { outline: none; border-color: var(--accent); }
+.tp-group { margin-top: 10px; border-radius: 14px; }
+.tp-group > summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border-radius: 12px; cursor: pointer; user-select: none; transition: background .2s; }
+.tp-group > summary::-webkit-details-marker { display: none; }
+.tp-group > summary:hover { background: var(--softer); }
+.tp-group > summary i { font-style: normal; font-size: 16px; }
+.tp-group > summary b { flex: 1; font-size: 13.5px; color: var(--tc, var(--text)); }
+.tp-group > summary em { font-style: normal; font-size: 11.5px; color: var(--dim); padding: 2px 8px; border-radius: 999px; background: var(--softer); }
+.tp-group > summary::after { content: '›'; font-size: 18px; color: var(--dim); transition: transform .2s; }
+.tp-group[open] > summary::after { transform: rotate(90deg); }
+.tp-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 4px 2px; }
+.tp-group[open] .tp-pills { animation: tp-in .25s both; }
+.tp-pill { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 999px; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text); font: inherit; font-size: 13px; font-weight: 600;
+  transition: transform .15s cubic-bezier(.2,1.4,.4,1), border-color .15s, background .15s; }
+.tp-pill::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); background: color-mix(in srgb, var(--tc, var(--accent)) 16%, transparent); pointer-events: none; }
+.tp-pill > * { position: relative; }
+.tp-pill:hover { border-color: var(--tc, var(--accent)); transform: translateY(-1px); }
+.tp-pill:active { transform: scale(.94); }
+.tp-n { font-size: 11px; color: var(--dim); font-weight: 700; }
+.tp-minus { width: 0; overflow: hidden; display: grid; place-items: center; height: 20px; border-radius: 50%; font-weight: 800; color: #ff8aa0; background: color-mix(in srgb, #ff5c7a 20%, transparent); transition: width .15s, margin .15s; margin-right: -6px; }
+.tp-pill:hover .tp-minus { width: 20px; margin-right: -4px; }
+.tp-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tp-pill.on .tp-n { color: rgba(255,255,255,.8); }
+.tp-pill.ex { opacity: .7; } .tp-pill.ex .tp-name { text-decoration: line-through; }
+.tp-pill.extra { display: none; }
+.tp-group.all .tp-pill.extra, .tag-panel.tp-finding .tp-pill.extra.hit { display: inline-flex; }
+.tag-panel.tp-finding .tp-pill:not(.hit) { display: none; }
+.tag-panel.tp-finding .tp-group:not(:has(.hit)):not(.tp-bulkfold) { display: none; }
+.tp-more { margin: 6px 4px 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 700; }
+.tp-group.t-artist { --tc: #f4a35c; } .tp-group.t-character { --tc: #6fd08c; } .tp-group.t-series { --tc: #c08bff; } .tp-group.t-meta { --tc: #f07a7a; }
+.tp-bulkfold { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tp-bulkfold .bulk { padding: 6px 4px; }
+@keyframes tp-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes tp-pop { from { opacity: 0; transform: scale(.6); } }
+html.motion-off .tp-active, html.motion-off .tp-chip, html.motion-off .tp-pills { animation: none; }
+
+/* ---------- sidebar: the occasional tools as one neat row of icon buttons ---------- */
+html.desktop nav { grid-template-rows: minmax(140px, 1.45fr) minmax(110px, 1.2fr) minmax(76px, .8fr) minmax(96px, 1fr) 50px; }
+html.desktop nav .nav-tool { height: 50px; min-height: 0; border-radius: 16px; background: color-mix(in srgb, var(--text) 7%, transparent) !important; color: var(--text) !important;
+  border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); transition: transform .2s cubic-bezier(.2,1.4,.4,1), background .2s, border-color .2s; }
+html.desktop nav .nav-tool::before { background: currentColor !important; width: 22px; height: 22px; }
+html.desktop nav .nav-tool:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent) !important; }
+html.desktop nav .nav-tool:active { transform: scale(.92); }
+html.desktop nav .nav-tool.on { background: var(--accent) !important; color: #fff !important; border-color: transparent; box-shadow: 0 6px 16px -6px var(--accent); }
+
+/* =====================================================================================
+   PIN pad: dots and five styles (Settings → Privacy → PIN pad style)
+   ===================================================================================== */
+.pin-card { position: relative; }
+.pin-card #pinInput { position: absolute; opacity: 0; pointer-events: none; height: 1px; width: 1px; }
+.pin-dots { display: flex; gap: 14px; height: 22px; align-items: center; margin: 4px 0; }
+.pin-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--text) 45%, transparent); transition: background .15s, transform .2s cubic-bezier(.2,1.6,.4,1), border-color .15s; }
+.pin-dots i.on { background: var(--accent); border-color: var(--accent); transform: scale(1.25); box-shadow: 0 0 12px var(--accent); }
+.pin-card.shake .pin-dots i { border-color: #ff6b81; }
+.pin-key { min-height: 56px; }
+
+/* Glass: frosted card over a soft glow (the default) */
+.pin-lock.ps-glass .pin-card { border-radius: 28px; width: 330px; padding: 30px 26px; background: color-mix(in srgb, var(--panel) 55%, transparent); border: 1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 30px 70px -30px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.16); }
+.pin-lock.ps-glass .pin-key { border-radius: 18px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.06); }
+.pin-lock.ps-glass .pin-key:hover { background: rgba(255,255,255,.12); }
+.pin-lock.ps-glass::before { content: ''; position: absolute; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent), transparent 65%); filter: blur(30px); animation: ps-float 8s ease-in-out infinite; }
+
+/* Neon: black, glowing outlines */
+.pin-lock.ps-neon { background: #07050b; }
+.pin-lock.ps-neon .pin-card { background: transparent; border: 2px solid #ff4fd8; border-radius: 22px; box-shadow: 0 0 24px #ff4fd8, inset 0 0 24px rgba(255,79,216,.25); color: #ffe6fb; }
+.pin-lock.ps-neon .pin-card > b { text-shadow: 0 0 10px #ff4fd8; }
+.pin-lock.ps-neon .pin-key { background: transparent; color: #7df9ff; border: 2px solid #7df9ff; border-radius: 14px; text-shadow: 0 0 8px #7df9ff; box-shadow: 0 0 10px rgba(125,249,255,.35); }
+.pin-lock.ps-neon .pin-key:hover { background: rgba(125,249,255,.12); }
+.pin-lock.ps-neon .pin-key.ok { color: #07050b; background: #7df9ff; }
+.pin-lock.ps-neon .pin-dots i { border-color: #7df9ff; } .pin-lock.ps-neon .pin-dots i.on { background: #ff4fd8; border-color: #ff4fd8; box-shadow: 0 0 14px #ff4fd8; }
+.pin-lock.ps-neon .pin-card { animation: ps-flicker 5s linear infinite; }
+
+/* Minimal: no card, thin type, keys as bare digits */
+.pin-lock.ps-minimal { background: var(--bg); }
+.pin-lock.ps-minimal .pin-card { background: none; border: 0; box-shadow: none; width: 320px; }
+.pin-lock.ps-minimal .pin-heart { width: 36px; height: 36px; opacity: .8; }
+.pin-lock.ps-minimal .pin-card > b { font-weight: 400; font-size: 22px; letter-spacing: .02em; }
+.pin-lock.ps-minimal .pin-key { border: 0; background: none; font-weight: 300; font-size: 26px; border-radius: 50%; }
+.pin-lock.ps-minimal .pin-key:hover { background: var(--softer); }
+.pin-lock.ps-minimal .pin-key.ok { background: none; color: var(--accent); font-weight: 700; font-size: 16px; }
+
+/* Phone: round keys like a phone's passcode screen, over a blurred wallpaper of colour */
+.pin-lock.ps-phone { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 55%, #1b1030), #120a18 70%); }
+.pin-lock.ps-phone .pin-card { background: none; border: 0; width: 300px; color: #fff; }
+.pin-lock.ps-phone .pin-pad { gap: 18px 26px; }
+.pin-lock.ps-phone .pin-key { width: 78px; height: 78px; justify-self: center; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 30px; font-weight: 400;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.pin-lock.ps-phone .pin-key:active { background: rgba(255,255,255,.45); }
+.pin-lock.ps-phone .pin-key.ok { font-size: 15px; font-weight: 700; background: rgba(255,255,255,.28); }
+.pin-lock.ps-phone .pin-dots i { border-color: #fff; } .pin-lock.ps-phone .pin-dots i.on { background: #fff; border-color: #fff; box-shadow: none; }
+
+/* Retro: a chunky arcade keypad */
+.pin-lock.ps-retro { background: repeating-linear-gradient(0deg, #1a1222 0 3px, #150e1c 3px 6px); }
+.pin-lock.ps-retro .pin-card { border-radius: 8px; background: #2b1d38; border: 4px solid #000; box-shadow: 8px 8px 0 #000; font-family: ui-monospace, Consolas, monospace; }
+.pin-lock.ps-retro .pin-card > b { text-transform: uppercase; letter-spacing: .08em; color: #ffd84d; }
+.pin-lock.ps-retro .pin-key { border-radius: 6px; border: 3px solid #000; background: #ffd84d; color: #1a1222; box-shadow: 0 5px 0 #000; font-family: inherit; }
+.pin-lock.ps-retro .pin-key:active { transform: translateY(4px); box-shadow: 0 1px 0 #000; }
+.pin-lock.ps-retro .pin-key.ok { background: #ff5ca8; }
+.pin-lock.ps-retro .pin-dots i { border-radius: 2px; border-color: #ffd84d; } .pin-lock.ps-retro .pin-dots i.on { background: #ffd84d; box-shadow: none; }
+@keyframes ps-float { 50% { transform: translate(40px, -30px) scale(1.1); } }
+@keyframes ps-flicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: .6; } 95% { opacity: 1; } 96% { opacity: .75; } }
+html.motion-off .pin-lock::before, html.motion-off .pin-lock .pin-card { animation: none !important; }
+
+/* =====================================================================================
+   Loading screen: drifting stripes, a progress ring around the heart, ripples, a percentage
+   ===================================================================================== */
+#splash::before { content: ''; position: absolute; inset: -50%; background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 26px, transparent 26px 52px); animation: sp-stripes 14s linear infinite; pointer-events: none; }
+#splash .sp-heart { position: relative; }
+.sp-ring { position: absolute; left: 50%; top: 50%; width: 190px; height: 190px; transform: translate(-50%, -50%) rotate(-90deg); pointer-events: none; overflow: visible; }
+.sp-ring circle { fill: none; stroke-width: 4; }
+.sp-ring .sp-ring-bg { stroke: rgba(255,255,255,.1); }
+.sp-ring .sp-ring-fg { stroke: url(#spGrad); stroke-linecap: round; stroke-dasharray: 534; stroke-dashoffset: 534; filter: drop-shadow(0 0 6px var(--accent, #ff7aa8)); }
+.sp-ripple { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent, #ff7aa8) 60%, transparent);
+  animation: sp-ripple 2.4s ease-out infinite; pointer-events: none; }
+.sp-ripple.r2 { animation-delay: 1.2s; }
+.sp-pct { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; letter-spacing: .1em; opacity: .75; margin-top: 4px; }
+#splash .sp-title { background: linear-gradient(90deg, currentColor 40%, #fff 50%, currentColor 60%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sp-shine 2.6s linear infinite; }
+#splash.done { animation: sp-out .6s cubic-bezier(.6,0,.4,1) forwards; }
+#splash.done .sp-heart { animation: sp-burst .6s ease-in forwards; }
+@keyframes sp-stripes { to { transform: translate(74px, 0); } }
+@keyframes sp-ripple { from { transform: scale(.8); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes sp-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes sp-out { to { opacity: 0; transform: scale(1.04); } }
+@keyframes sp-burst { 40% { transform: scale(.9); } to { transform: scale(1.5); opacity: 0; } }
+#splash .sp-bar { display: none; }

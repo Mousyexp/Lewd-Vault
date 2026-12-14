@@ -79,7 +79,7 @@ ones in the chosen category.
 - **Search** by tags: `blue_hair -sketch ~cat ~dog artist:*` (all of, none of, any of, wildcard).
 - **Filters**: category, type, NSFW up to, rating, sort (including a "For you" order), and five
   layouts (rows, even grid, masonry, big cards, list).
-- **The Tags panel** lists the tags of what is shown; `+` and `−` add or exclude one.
+- **The Tags panel** shows what you're filtering by at the top (click one to drop it), then artists, characters, series, tags and meta as folds of pills sized by how often they appear. Click a pill to show only items with it, right-click it (or its small –) to leave it out, and use **Find a tag** to search the pane. **Tag all shown** is folded at the bottom.
 - **Many at once**: Ctrl/Shift-click to select, then re-rate, re-tag, move or bin them together.
 - **Right-click** a tile for everything else: edit the picture, change category or level, find the
   source (SauceNAO, IQDB), collections.
@@ -120,7 +120,7 @@ and until you choose otherwise the Browser opens on an anime site and Videos on 
 
 - **Discreet names** (Settings → Storage): every file in one neutral folder, `Media`, named by number
   only. Categories, scores and dates stay inside the app.
-- **PIN lock**: covers the app on start, after you've been away, and on Ctrl+L. It is a screen, not
+- **PIN lock** (five pad styles in Settings → Privacy → PIN pad style: Glass, Neon, Minimal, Phone, Retro): covers the app on start, after you've been away, and on Ctrl+L. It is a screen, not
   encryption. It can look like a PIN pad, a lock screen with a big clock, or a calculator that really
   calculates (the PIN, then =, opens it). A **decoy PIN** opens the app onto an empty Library, with
   the Browser, Chat, Slideshow and Stats out of sight, until the real PIN is typed.
