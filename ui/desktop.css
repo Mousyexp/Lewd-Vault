@@ -4624,3 +4624,48 @@ html.desktop #tagForm.as2 { position: absolute !important; top: auto !important;
 html.motion-off #tagForm.as2, html.motion-off .as-pane.on, html.motion-off .as-cat { animation: none; }
 #tagForm.as2 p.hint { display: none !important; }
 .bd-dock .dc-searchrow { flex-basis: 340px; min-width: 260px; }
+
+/* =====================================================================================
+   Thicker text, bigger targets, and the floating menus more solid
+   ===================================================================================== */
+html.desktop body { font-weight: 600; -webkit-font-smoothing: antialiased; }
+html.desktop :is(.btn, button, select, .chip, .tp-pill, .dc-src, .dc-rate, .dc-menu-item, .lf-chip) { font-weight: 700; }
+html.desktop :is(.hint, .nt-sub, .lh-n, .cat-count, .tp-pill small, label.f, .vx-label, .sd-cont h5) { font-weight: 700; }
+html.desktop :is(input[type="text"], input[type="search"], input:not([type]), select) { min-height: 42px; }
+html.desktop :is(.chip, .tp-pill, .lf-chip) { min-height: 34px; }
+/* the dock: everything 52 px tall */
+.bd-dock { padding: 8px; gap: 10px; }
+.bd-site { height: 52px; padding-right: 18px; } .bd-site .bd-ic { width: 42px; height: 42px; } .bd-site b { font-size: 15px; }
+.bd-dock .dc-search { height: 52px; } .bd-dock .dc-search input { font-size: 15px; font-weight: 650; }
+.bd-dock .dc-markbtn { width: 46px; height: 46px; }
+.bd-dock .dc-sortbtn { height: 52px; padding: 0 18px; font-size: 14px; }
+.bd-dock .dc-rate { height: 44px; padding: 0 15px; font-size: 13.5px; }
+.bd-more { width: 52px; height: 52px; font-size: 22px; }
+.bd-sites .dc-src { height: 50px; font-size: 15px; padding: 0 16px; }
+.bd-sites .dc-manage { height: 46px; font-size: 14px; }
+.dc-menu .dc-menu-item { min-height: 44px; font-size: 14.5px; }
+/* the Add panel */
+.as-dot { height: 40px; font-size: 13.5px; }
+.as-title { font-size: 26px; font-weight: 900; }
+.as-cats { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.as-cat span { font-size: 15.5px; font-weight: 900; }
+.as-back { width: 56px; height: 56px; font-size: 20px; }
+.as-next, .as-foot .actions .btn { height: 56px; font-size: 16px; font-weight: 850; }
+#tagForm.as2 .tag-hints :is(button, .chip, span[role="button"]) { min-height: 36px; font-size: 13.5px; font-weight: 750; }
+#tagForm.as2 .tagbox input { min-height: 46px; font-size: 15px; }
+#tagForm.as2 #quality .hop { min-height: 64px; font-size: 15px; }
+/* the sidebar pill and Continue */
+.sd-part { height: 38px; font-size: 13px; font-weight: 800; }
+.sd-cont h5 { font-size: 11.5px; }
+.sd-lab { font-size: 11px; font-weight: 900; }
+/* the category pill */
+#tab-library.lh2 .cat-tile.cat-pill { height: 52px !important; }
+#tab-library.lh2 .cat-pill .cat-mosaic { width: 42px; height: 42px; }
+#tab-library.lh2 .cat-pill .cat-text b { font-size: 16px !important; font-weight: 850; }
+/* more solid: the dock, its windows, the Add panel, the category menu, the sidebar pill, menus */
+.bd-dock { background: color-mix(in srgb, var(--panel) 92%, transparent); border-color: rgba(255, 255, 255, .18); }
+.bd-pop { background: color-mix(in srgb, var(--panel) 95%, transparent); }
+html.desktop #tagForm.as2 { background: color-mix(in srgb, var(--panel) 93%, transparent); border-color: rgba(255, 255, 255, .18); }
+.cat-pop, .dc-menu, .lf-pop { background: color-mix(in srgb, var(--panel) 96%, transparent) !important; }
+.sd-pill { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+.as-dot { background: rgba(255, 255, 255, .1); }
