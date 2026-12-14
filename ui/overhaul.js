@@ -364,4 +364,150 @@
       }
     }
   }
+
+  // =====================================================================================
+  // The Browser's pictures: the controls float as one glass dock at the bottom (site, search, sort,
+  // the site's ratings, more), so the pictures start at the top
+  // =====================================================================================
+  {
+    const tab = document.getElementById('tab-discover');
+    const head = tab && tab.querySelector('.dc-head');
+    if (head) {
+      tab.classList.add('bd2');
+      const q = sel => tab.querySelector(sel);
+      const dock = make('div', 'bd-dock');
+      const site = make('button', 'bd-site'); site.type = 'button'; site.title = 'Pick a site';
+      const sites = make('div', 'bd-pop bd-sites hidden'), moreBtn = make('button', 'bd-more'), more = make('div', 'bd-pop bd-morepop hidden');
+      moreBtn.type = 'button'; moreBtn.title = 'Tile size and more'; moreBtn.textContent = '⋯';
+      sites.append(q('.dc-sources'), q('.dc-manage'));
+      more.append(q('.dc-spans'), q('.dc-size'), q('.dc-lens-end'));
+      dock.append(site, q('.dc-searchrow'), q('.dc-views'), q('.dc-ratings'), moreBtn);
+      tab.append(dock, sites, more);
+      // the back / forward buttons stay at the top, next to the series
+      const hist = q('.dc-history'); if (hist) head.prepend(hist);
+      // the pill: the site now (its icon and name); it updates when the sources redraw
+      const drawSite = () => {
+        const on = q('.dc-sources .dc-src.on') || q('.dc-sources .dc-src');
+        if (!on) return;
+        const ic = on.querySelector('img, svg');
+        site.replaceChildren(make('span', 'bd-ic'), make('b', '', on.textContent.trim()), make('i', '', '▴'));
+        if (ic) site.firstChild.append(ic.cloneNode(true)); else site.firstChild.textContent = '🧭';
+      };
+      new MutationObserver(drawSite).observe(q('.dc-sources'), { childList: true });
+      // picking a site closes the window
+      q('.dc-sources').addEventListener('click', e => { if (e.target.closest('.dc-src')) setTimeout(() => { closeAll(); drawSite(); }, 60); });
+      drawSite();
+      const place = (pop, at) => {
+        const r = at.getBoundingClientRect(), d = dock.getBoundingClientRect();
+        pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left + r.width / 2 - pop.offsetWidth / 2)) + 'px';
+        pop.style.bottom = (innerHeight - d.top + 10) + 'px';
+      };
+      const toggle = (pop, at) => {
+        const open = pop.classList.contains('hidden');
+        closeAll();
+        if (!open) return;
+        pop.classList.remove('hidden'); place(pop, at);
+        pop.classList.remove('bd-in'); void pop.offsetWidth; pop.classList.add('bd-in');
+        at.classList.add('open');
+      };
+      function closeAll() { for (const p of [sites, more]) p.classList.add('hidden'); site.classList.remove('open'); moreBtn.classList.remove('open'); }
+      site.onclick = () => toggle(sites, site);
+      moreBtn.onclick = () => toggle(more, moreBtn);
+      addEventListener('pointerdown', e => { if (![sites, more, site, moreBtn].some(x => x.contains(e.target))) closeAll(); }, true);
+      addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+      // menus the page opens under a button open above it instead, when that button is in the dock
+      new MutationObserver(ms => {
+        for (const m of ms) for (const n of m.addedNodes) {
+          if (!(n instanceof HTMLElement) || !n.classList.contains('dc-menu') || tab.classList.contains('hidden')) continue;
+          requestAnimationFrame(() => {
+            const r = n.getBoundingClientRect();
+            if (r.bottom > innerHeight - 8) { n.style.top = 'auto'; n.style.bottom = (innerHeight - dock.getBoundingClientRect().top + 10) + 'px'; n.classList.add('bd-up'); }
+          });
+        }
+      }).observe(document.body, { childList: true });
+    }
+  }
+
+  // =====================================================================================
+  // Add: one question at a time (category, tags, level, stars) in a glass panel over the picture,
+  // in the middle at the bottom
+  // =====================================================================================
+  const buildAddSteps = () => {
+    const form = document.getElementById('tagForm'), tagger = document.getElementById('tagger');
+    if (!form || !tagger || form.classList.contains('as2')) return;
+    const kids = [...form.children];
+    const $ = id => document.getElementById(id);
+    const labels = kids.filter(k => k.matches('label.f'));
+    const catLabel = labels[0], nsfwLabel = labels.find(l => l.nextElementSibling && l.nextElementSibling.id === 'nsfw'), qLabel = labels.find(l => l.nextElementSibling && l.nextElementSibling.id === 'quality');
+    const tagsLabel = form.querySelector('label.tags-label');
+    if (!catLabel || !nsfwLabel || !qLabel || !tagsLabel) return console.warn('add steps: form not as expected');
+    form.classList.add('as2'); tagger.classList.add('as2');
+    const STEPS = [['Category', 'Where does it go?'], ['Tags', 'What\'s in it?'], ['Level', 'How lewd is it?'], ['Stars', 'How good is it?']];
+    const top = make('div', 'as-top'), dots = make('div', 'as-dots'), title = make('h2', 'as-title');
+    const panes = STEPS.map(() => make('div', 'as-pane'));
+    const foot = make('div', 'as-foot'), back = make('button', 'as-back', '←'), next = make('button', 'as-next', 'Next →');
+    back.type = next.type = 'button';
+    // (in the page first: the parts moved in below are looked up by id, which finds only what's in the page)
+    const body = make('div', 'as-body'); body.append(...panes);
+    form.prepend(top, dots, title, body, foot);
+    top.append($('progress'), $('filename'));
+    // 1: the categories as squares with a picture each; typing a new one stays possible under them
+    const tiles = make('div', 'as-cats');
+    const combo = form.querySelector('.combo');
+    panes[0].append(tiles, combo);
+    if ($('catChips')) $('catChips').classList.add('hidden');
+    catLabel.classList.add('hidden');
+    $('category').placeholder = 'or type a new one';
+    // 2: tags; 3: the level; 4: the stars
+    panes[1].append(form.querySelector('.tagbox'), form.querySelector('.tag-hints'), form.querySelector('details.fold-addMore') || make('span'));
+    tagsLabel.classList.add('hidden'); panes[1].prepend(tagsLabel);
+    panes[2].append($('nsfw'), $('nsfwScale')); nsfwLabel.classList.add('hidden');
+    panes[3].append($('quality')); qLabel.classList.add('hidden');
+    const actions = form.querySelector('.actions'), hint = form.querySelector('p.hint');
+    if (hint) hint.classList.add('hidden');
+    foot.append(back, actions, next);
+    for (const l of [catLabel, nsfwLabel, qLabel]) form.append(l);
+    let step = 0;
+    STEPS.forEach(([name], k) => { const b = make('button', 'as-dot', `${k + 1} ${name}`); b.type = 'button'; b.onclick = () => go(k); dots.append(b); });
+    function go(k, dir) {
+      const was = step; step = Math.max(0, Math.min(STEPS.length - 1, k));
+      panes.forEach((p, i) => p.classList.toggle('on', i === step));
+      [...dots.children].forEach((d, i) => { d.classList.toggle('on', i === step); d.classList.toggle('done', i < step); });
+      title.textContent = STEPS[step][1];
+      const p = panes[step];
+      p.classList.remove('from-l', 'from-r'); void p.offsetWidth; p.classList.add((dir || step - was) >= 0 ? 'from-r' : 'from-l');
+      back.disabled = step === 0;
+      next.classList.toggle('hidden', step === STEPS.length - 1);
+      form.classList.toggle('as-last', step === STEPS.length - 1);
+      if (step === 0) drawTiles();
+      if (step === 1) { const i = form.querySelector('.tagbox input'); if (i) setTimeout(() => i.focus(), 60); }
+    }
+    back.onclick = () => go(step - 1);
+    next.onclick = () => go(step + 1);
+    function drawTiles() {
+      const cur = $('category').value;
+      const cats = [...new Set((library || []).map(i => i.category).filter(Boolean))].sort((a, b) => (library.filter(i => i.category === b).length - library.filter(i => i.category === a).length));
+      tiles.replaceChildren(...cats.map((c, k) => {
+        const items = library.filter(i => i.category === c && i.thumb).sort((a, b) => String(b.added).localeCompare(String(a.added)));
+        const t = make('button', 'as-cat' + (c === cur ? ' on' : '')); t.type = 'button'; t.style.setProperty('--k', k);
+        if (items[0]) { const im = make('img'); im.alt = ''; im.src = thumbSrc(items[0], 240); t.append(im); }
+        t.append(make('span', '', c), make('small', '', String(items.length)));
+        t.onclick = () => {
+          const inp = $('category'); inp.value = c;
+          inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+          [...tiles.children].forEach(x => x.classList.toggle('on', x === t));
+          t.classList.add('picked');
+          setTimeout(() => go(1), 260);
+        };
+        return t;
+      }));
+    }
+    // the stars: picking one is the last answer, so Save glows
+    $('quality').addEventListener('click', () => { const s = $('saveBtn'); if (s) { s.classList.remove('as-glow'); void s.offsetWidth; s.classList.add('as-glow'); } });
+    // a new file starts at the first question
+    const fn = $('filename');
+    if (fn) new MutationObserver(() => go(0, 1)).observe(fn, { childList: true, characterData: true, subtree: true });
+    go(0);
+  };
+  if (document.readyState === 'complete') buildAddSteps(); else addEventListener('load', buildAddSteps);
 })();

@@ -262,12 +262,16 @@ async function addFiles(names, d) {
   await page.setInputFiles('#fileInput', copies);
   await page.waitForSelector('#tagger:not(.hidden)');
   await sleep(600);
-  await page.fill('#category', d.category);
-  await page.dispatchEvent('#category', 'change');
+  // (Add asks one question at a time: category, tags, level, stars)
+  const stepTo = k => page.evaluate(k => { const d = document.querySelectorAll('#tagForm .as-dot')[k]; if (d) d.click(); }, k);
+  await page.evaluate(v => { const c = document.getElementById('category'); c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); }, d.category);
+  await stepTo(1); await sleep(400);
   if (d.collection) await page.evaluate(v => { const c = document.getElementById('collection'); c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); }, d.collection);
   const tagInput = page.locator('#tagForm .tagbox input').first();
   for (const t of d.tags.split(' ')) { await tagInput.type(t + ' ', { delay: 10 }); }
-  await page.fill('#nsfw', String(d.nsfw));
+  await stepTo(2); await sleep(400);
+  await page.fill('#nsfw', String(d.nsfw), { force: true });
+  await stepTo(3); await sleep(400);
   await page.click(`#quality [data-q="${d.q}"]`);
   await page.click('body', { position: { x: 5, y: 890 } }); // (closes the tag suggestions)
   await sleep(400);

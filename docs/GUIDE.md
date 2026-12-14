@@ -57,7 +57,9 @@ Drive's is kept beside it as `<name> (from Drive)`. Use the same key on every PC
 ## Adding and tagging
 
 Drop files on **Add** (or paste links, one per line). Each one gets a category, an NSFW level
-(1–10), a rating (1–3 stars), and as many tags as you like. Pictures are stored as WebP; videos keep
+(1–10), a rating (1–3 stars), and as many tags as you like. A glass panel over the picture asks one
+thing at a time: **Category** (squares with a picture each, or type a new one), **Tags**, **Level** and
+**Stars**; the dots at its top jump to any of them, and **Save** works at any step. Pictures are stored as WebP; videos keep
 their codec when it plays everywhere, and get a short preview clip.
 
 **PS Vita** (beside the drop area): on the Vita, open Settings → Wi-Fi Transfer; Find fills in its
@@ -106,6 +108,10 @@ that can't be turned off keeps out content involving minors on every source. The
 Browser opens, a small window asks, in four steps, for the site to start with for pictures, videos and
 comics, and the order pictures come in (Latest, Hot, Top or Random). Anime and hentai sites come first in the tabs,
 and until you choose otherwise the Browser opens on an anime site and Videos on HentaiCity.
+
+On the pictures page the controls float as one glass dock at the bottom: the site pill (click it for
+every site and **Sources**), the search, Sort, the site's ratings, and **⋯** for the tile size and more.
+Back and forward stay at the top, next to the series.
 
 ## Slideshow, Videos and Comics
 
