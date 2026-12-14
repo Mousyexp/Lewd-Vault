@@ -103,8 +103,33 @@
     video.addEventListener('timeupdate', () => { if (ab && ab.b != null && video.currentTime >= ab.b) video.currentTime = ab.a; });
     video.addEventListener('volumechange', () => { if (!video.muted) pref.volume = video.volume; savePref(); applyLook(); });
     video.addEventListener('emptied', () => { ab = null; $q('.vp-ab').classList.remove('on', 'half'); draw(); });
-    const toggle = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
-    const skip = d => { video.currentTime = Math.max(0, Math.min((video.duration || 0) - 0.05, video.currentTime + d)); say((d > 0 ? '+' : '') + d + ' s'); };
+    // ---------- motion: a big ▶/⏸ blooms when you play or pause, a volume pill while it changes,
+    // a ripple with "+10 s" on the side you skipped to ----------
+    const pop = (cls, html, ms) => {
+      const el = make('div', cls); el.innerHTML = html; ui.append(el);
+      setTimeout(() => el.remove(), ms);
+      return el;
+    };
+    const toggle = () => {
+      if (video.paused) video.play().catch(() => {}); else video.pause();
+      pop('vp-bloom', video.paused ? ICON.pause : ICON.play, 650);
+    };
+    const volPill = make('div', 'vp-volpill'); volPill.innerHTML = `<span class="vp-ico">${ICON.vol}</span><i><b></b></i><em></em>`;
+    ui.append(volPill);
+    let volTimer = 0;
+    video.addEventListener('volumechange', () => {
+      const v = video.muted ? 0 : video.volume;
+      volPill.querySelector('b').style.width = (v * 100) + '%';
+      volPill.querySelector('em').textContent = Math.round(v * 100) + '%';
+      volPill.querySelector('.vp-ico').innerHTML = v ? ICON.vol : ICON.mute;
+      volPill.classList.add('on');
+      clearTimeout(volTimer); volTimer = setTimeout(() => volPill.classList.remove('on'), 900);
+    });
+    const skip = d => {
+      video.currentTime = Math.max(0, Math.min((video.duration || 0) - 0.05, video.currentTime + d));
+      say((d > 0 ? '+' : '') + d + ' s');
+      pop('vp-ripple ' + (d > 0 ? 'right' : 'left'), `<b>${d > 0 ? '»' : '«'}</b><span>${(d > 0 ? '+' : '') + d} s</span>`, 700);
+    };
     p.toggle = toggle; p.skip = skip;
 
     // ---------- seeking: keyframes while dragging, exact on release ----------

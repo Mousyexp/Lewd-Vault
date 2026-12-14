@@ -595,7 +595,8 @@
   // the progress window: bottom right, can be made small; one job at a time
   const tray = make('div', 'lv-tray hidden');
   tray.innerHTML = `<div class="lv-tray-head"><b class="lv-tray-title"></b><button class="lv-tray-min" type="button" title="Make small">–</button></div>
-    <div class="lv-tray-bar"><div></div></div><div class="lv-tray-text"></div><div class="lv-tray-actions"></div>`;
+    <div class="lv-tray-body"><svg class="lv-ring" viewBox="0 0 48 48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20"/></svg><em class="lv-ring-n">0%</em>
+    <div class="lv-tray-bar"><div></div></div><div class="lv-tray-text"></div></div><div class="lv-tray-actions"></div>`;
   document.body.append(tray);
   const tq = sel => tray.querySelector(sel);
   tq('.lv-tray-min').onclick = () => tray.classList.toggle('small');
@@ -606,6 +607,10 @@
     tq('.lv-tray-text').textContent = text;
     tq('.lv-tray-bar > div').style.width = (part * 100).toFixed(1) + '%';
     tq('.lv-tray-bar').classList.toggle('hidden', part < 0);
+    // the ring: fills as the job goes, with the percentage in it (spins while there's no number)
+    tray.classList.toggle('no-part', part < 0);
+    tq('.lv-ring .fg').style.strokeDashoffset = (125.7 * (1 - Math.max(0, Math.min(1, part)))).toFixed(1);
+    tq('.lv-ring-n').textContent = part < 0 ? '' : Math.round(part * 100) + '%';
     tq('.lv-tray-actions').replaceChildren();
   };
   const trayActions = (...btns) => tq('.lv-tray-actions').replaceChildren(...btns);

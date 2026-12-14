@@ -926,6 +926,11 @@ function showCurrent() {
   if (index >= queue.length) {
     $('tagger').classList.add('hidden');
     $('drop').classList.remove('hidden');
+    // the whole batch saved: the drop zone comes back with a little cheer
+    if (queue.length && index > 0) {
+      toast(queue.length === 1 ? 'Added ✨' : `All ${queue.length} added ✨`, 'ok');
+      $('drop').classList.remove('dz-back'); void $('drop').offsetWidth; $('drop').classList.add('dz-back');
+    }
     return;
   }
   const f = queue[index];

@@ -4855,3 +4855,144 @@ html.desktop nav .nav-tool.on { background: color-mix(in srgb, var(--accent) 14%
 .sd-cont.sd-tiny { padding: 6px; }
 .sd-cont.sd-tiny .sd-card { height: 42px; }
 .sd-cont.sd-tiny .sd-card.sd-ph i { display: none; }
+
+/* =====================================================================================
+   Motion round (ui/motion.js and small hooks elsewhere)
+   ===================================================================================== */
+/* the Library count rolls; a picked tag pill swells; a re-rated card bounces; the empty girl shrugs */
+.lh-n.lh-roll { animation: lh-roll .42s cubic-bezier(.2, 1.4, .4, 1); display: inline-block; }
+@keyframes lh-roll { 0% { transform: translateY(-6px); opacity: .4; } 60% { transform: translateY(2px) scale(1.12); opacity: 1; } 100% { transform: none; } }
+.tp-pills > * { animation: tp-glide .26s ease-out both; }
+@keyframes tp-glide { from { opacity: 0; transform: translateY(5px) scale(.92); } }
+.tp-pills > *:active { transform: scale(1.12); transition: transform .12s; }
+.card.lv-bounce { animation: lv-bounce .62s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes lv-bounce { 0% { transform: scale(1); } 30% { transform: scale(1.07) translateY(-6px); } 55% { transform: scale(.97); } 100% { transform: none; } }
+.lv-empty-art { animation: lv-shrug 2.6s ease-in-out 1 .3s both; transform-origin: 50% 100%; }
+@keyframes lv-shrug { 0%, 100% { transform: none; } 20% { transform: rotate(-4deg) translateY(-6px); } 40% { transform: rotate(3deg) translateY(-3px); } 60% { transform: rotate(-2deg); } }
+
+/* the full view: zoomed pictures can be dragged */
+#detailImg.lv-zoomed { cursor: grab; position: relative; z-index: 3; }
+#detailImg.lv-zoomed:active { cursor: grabbing; }
+
+/* the video player: a big ▶/⏸ blooms, a volume pill, a ripple on the side you skipped to */
+.vp-bloom { position: absolute; left: 50%; top: 46%; z-index: 6; width: 86px; height: 86px; margin: -43px 0 0 -43px; border-radius: 50%; display: grid; place-items: center; pointer-events: none;
+  background: rgba(10, 4, 8, .55); color: #fff; animation: vp-bloom .65s ease-out forwards; }
+.vp-bloom svg { width: 40px; height: 40px; }
+@keyframes vp-bloom { 0% { opacity: .95; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.5); } }
+.vp-volpill { position: absolute; top: 18px; left: 50%; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; pointer-events: none;
+  background: rgba(10, 4, 8, .72); color: #fff; font-size: 12.5px; font-weight: 700; opacity: 0; transform: translate(-50%, -14px); transition: opacity .2s, transform .25s cubic-bezier(.2, 1.4, .4, 1); }
+.vp-volpill.on { opacity: 1; transform: translate(-50%, 0); }
+.vp-volpill .vp-ico svg { width: 18px; height: 18px; display: block; }
+.vp-volpill i { width: 110px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.vp-volpill b { display: block; height: 100%; background: var(--accent); transition: width .12s; }
+.vp-volpill em { font-style: normal; min-width: 36px; text-align: right; }
+.vp-ripple { position: absolute; top: 0; bottom: 0; width: 34%; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 2px; pointer-events: none; color: #fff;
+  font-weight: 800; animation: vp-ripple .7s ease-out forwards; }
+.vp-ripple.left { left: 0; border-radius: 0 50% 50% 0 / 0 50% 50% 0; background: radial-gradient(circle at 30% 50%, rgba(255, 255, 255, .22), transparent 70%); }
+.vp-ripple.right { right: 0; border-radius: 50% 0 0 50% / 50% 0 0 50%; background: radial-gradient(circle at 70% 50%, rgba(255, 255, 255, .22), transparent 70%); }
+.vp-ripple b { font-size: 30px; line-height: 1; }
+.vp-ripple span { font-size: 13px; }
+@keyframes vp-ripple { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+
+/* the Browser: a new site cascades in; a save draws its tick; the ↑ button */
+.dc-grid.dc-fresh .dc-tile { animation: dc-cascade .42s cubic-bezier(.2, .8, .2, 1) both; }
+.dc-grid.dc-fresh .jrow:nth-child(2) .dc-tile { animation-delay: .05s; }
+.dc-grid.dc-fresh .jrow:nth-child(3) .dc-tile { animation-delay: .1s; }
+.dc-grid.dc-fresh .jrow:nth-child(4) .dc-tile { animation-delay: .15s; }
+.dc-grid.dc-fresh .jrow:nth-child(n+5) .dc-tile { animation-delay: .2s; }
+@keyframes dc-cascade { from { opacity: 0; transform: translateY(26px) scale(.95); } }
+.dc-tile.just-saved .dc-saved { animation: dc-saved-pop .55s cubic-bezier(.2, 1.6, .4, 1) both; }
+.dc-tile.just-saved::after { content: '✓'; position: absolute; left: 50%; top: 50%; z-index: 4; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-size: 34px; font-weight: 900; pointer-events: none; animation: dc-tick 1.1s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+@keyframes dc-saved-pop { from { transform: translateY(100%); } }
+@keyframes dc-tick { 0% { opacity: 0; transform: scale(.3) rotate(-30deg); clip-path: inset(0 100% 0 0 round 50%); } 30% { opacity: 1; transform: scale(1.1); clip-path: inset(0 0 0 0 round 50%); }
+  75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.8); } }
+.lv-top { position: fixed; right: 26px; bottom: 26px; z-index: 60; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--text); font-size: 22px; font-weight: 900; box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(30px) scale(.8); pointer-events: none; transition: opacity .25s, transform .35s cubic-bezier(.2, 1.5, .4, 1); }
+.lv-top.on { opacity: 1; transform: none; pointer-events: auto; }
+.lv-top:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-3px); }
+.lv-top.shoot { animation: lv-shoot .6s ease-in forwards; }
+@keyframes lv-shoot { 30% { transform: translateY(6px) scale(.92); } 100% { transform: translateY(-120vh); opacity: 0; } }
+
+/* comics: the shelf; a new book bounces in; Finished!; a finished bar fills gold */
+.cm-shelf > * { animation: cm-shelf-in .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--k, 0) * 35ms); }
+@keyframes cm-shelf-in { from { opacity: 0; transform: translateX(-28px) rotate(-3deg); } }
+.cm-shelf > .cm-new { animation: cm-new .8s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes cm-new { 0% { opacity: 0; transform: translateY(-60px) rotate(8deg) scale(.8); } 60% { opacity: 1; transform: translateY(6px) rotate(-2deg); } 100% { transform: none; } }
+.cm-stamp { position: absolute; left: 50%; top: 42%; z-index: 20; padding: 12px 28px; border: 4px solid #f5c84b; border-radius: 14px; color: #f5c84b; font-size: 34px; font-weight: 900;
+  letter-spacing: 2px; text-transform: uppercase; background: rgba(20, 8, 14, .55); pointer-events: none; animation: cm-stamp 2.2s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+@keyframes cm-stamp { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-14deg) scale(2.4); } 18% { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(.9); } }
+.lv-readbar.done .lv-track i { background: linear-gradient(90deg, #f5c84b, #ffe28a); box-shadow: 0 0 8px #f5c84b; transform-origin: left; animation: lv-gold 1s ease-out both; }
+.lv-readbar.done b { background: #c99a1f; }
+@keyframes lv-gold { from { transform: scaleX(0); } }
+
+/* Add: the drop zone breathes while files are dragged over the window and gulps them; Save fills */
+html.drag-files #drop { animation: dz-breathe 1.2s ease-in-out infinite; border-color: var(--accent); }
+@keyframes dz-breathe { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); } 50% { transform: scale(1.015); box-shadow: 0 0 0 14px transparent; } }
+#drop.dz-gulp { animation: dz-gulp .6s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes dz-gulp { 30% { transform: scale(.96); } 70% { transform: scale(1.02); } }
+#drop.dz-back { animation: dz-back .6s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes dz-back { from { opacity: 0; transform: translateY(30px) scale(.96); } }
+#saveBtn { position: relative; overflow: hidden; }
+#saveBtn.sv-fill::before { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .28); transform-origin: left; animation: sv-fill .42s ease-out forwards; }
+@keyframes sv-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+#saveBtn.sv-done { color: transparent !important; }
+#saveBtn.sv-done::after { content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 20px; font-weight: 900; animation: sv-tick .4s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes sv-tick { from { transform: scale(.2) rotate(-40deg); opacity: 0; } }
+
+/* chat: the unread line slides in, then quiets */
+.ch-unread-line { animation: ch-unread-in .4s cubic-bezier(.2, 1.4, .4, 1) both, ch-unread-quiet 1s ease 4s forwards; }
+@keyframes ch-unread-in { from { opacity: 0; transform: translateX(-30px); } }
+@keyframes ch-unread-quiet { to { opacity: .4; } }
+
+/* the PIN: the dots pop as they fill; the right PIN sends them flying; locking slides the screen down */
+.pin-dots i.on { animation: pin-dot-pop .3s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes pin-dot-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.5); } 100% { transform: scale(1.25); } }
+.pin-lock.pin-out .pin-dots i { animation: pin-fly .45s ease-in forwards; }
+.pin-lock.pin-out .pin-dots i:nth-child(odd) { --fx: -1; }
+.pin-lock.pin-out .pin-dots i:nth-child(1) { --fy: -60px; } .pin-lock.pin-out .pin-dots i:nth-child(2) { --fy: 40px; }
+.pin-lock.pin-out .pin-dots i:nth-child(3) { --fy: -30px; } .pin-lock.pin-out .pin-dots i:nth-child(4) { --fy: 60px; }
+@keyframes pin-fly { to { transform: translate(calc(var(--fx, 1) * 120px), var(--fy, -40px)) scale(2); opacity: 0; } }
+.pin-lock:not(.hidden):not(.pin-out) .pin-card { animation: pin-drop .5s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes pin-drop { from { opacity: 0; transform: translateY(-80px); } }
+.pin-lock:not(.hidden):not(.pin-out) { animation: pin-dim .4s ease-out both; }
+@keyframes pin-dim { from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
+
+/* a new accent colour tints in */
+html.tinting, html.tinting * { transition: background-color .35s, color .35s, border-color .35s, fill .35s !important; }
+
+/* toasts: a line counts down; the one before rises away */
+#toast:not(.hidden)::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 4px; height: 2px; border-radius: 2px; background: currentColor; opacity: .45;
+  transform-origin: left; animation: toast-count 3.2s linear forwards; }
+#toast { position: fixed; }
+@keyframes toast-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.toast-ghost { position: fixed !important; z-index: 9998; pointer-events: none; }
+.toast-ghost::after { display: none; }
+
+/* tooltips */
+.lv-tip { position: fixed; z-index: 10001; max-width: 300px; padding: 7px 12px; border-radius: 10px; pointer-events: none; font-size: 12.5px; font-weight: 650; line-height: 1.35;
+  background: color-mix(in srgb, var(--panel) 96%, transparent); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  opacity: 0; transform: translateY(6px); transition: opacity .16s, transform .2s cubic-bezier(.2, 1.4, .4, 1); }
+.lv-tip.on { opacity: 1; transform: none; }
+.lv-tip:not(.on) { visibility: hidden; transition: opacity .16s, transform .2s, visibility 0s .2s; }
+
+/* long jobs: a progress ring with the percentage */
+.lv-tray-body { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 4px 14px; margin-top: 10px; position: relative; }
+.lv-ring { grid-row: 1 / span 2; width: 56px; height: 56px; transform: rotate(-90deg); }
+.lv-ring circle { fill: none; stroke-width: 5; }
+.lv-ring .bg { stroke: var(--softer); }
+.lv-ring .fg { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 125.7; stroke-dashoffset: 125.7; transition: stroke-dashoffset .35s ease; filter: drop-shadow(0 0 4px var(--accent)); }
+.lv-ring-n { position: absolute; left: 0; top: 50%; width: 56px; transform: translateY(-50%); text-align: center; font-style: normal; font-size: 12.5px; font-weight: 800; }
+.lv-tray .lv-tray-bar { display: none; }
+.lv-tray.no-part .lv-ring { animation: lv-ring-spin 1s linear infinite; }
+.lv-tray.no-part .lv-ring .fg { stroke-dashoffset: 90; }
+@keyframes lv-ring-spin { to { transform: rotate(270deg); } }
+.lv-tray.small .lv-tray-body { margin-top: 0; }
+
+html.motion-off :is(.lh-n, .tp-pills > *, .card.lv-bounce, .lv-empty-art, .vp-bloom, .vp-ripple, .dc-tile, .cm-shelf > *, .cm-stamp, .lv-readbar i, #drop,
+  .ch-unread-line, .pin-dots i, .pin-card, .pin-lock, .lv-top) { animation: none !important; }
+html.motion-off .dc-tile::after, html.motion-off #saveBtn::before, html.motion-off #saveBtn::after, html.motion-off #toast::after { animation: none !important; }
+html.motion-off .dc-tile.just-saved::after { display: none; }
+html.motion-off .vp-bloom, html.motion-off .vp-ripple { display: none; }

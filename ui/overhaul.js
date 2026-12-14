@@ -377,7 +377,24 @@
       tile.classList.add('cat-pill');
       // the count in the title: the number of what's shown
       const cnt = document.getElementById('count');
-      const drawN = () => { const m = cnt && cnt.textContent.match(/[\d,.\s]+/); n.textContent = m ? m[0].trim() : ''; };
+      // (the number rolls up or down to its new value)
+      let shownN = null, rollRaf = 0;
+      const drawN = () => {
+        const m = cnt && cnt.textContent.match(/[\d,.\s]+/);
+        const text = m ? m[0].trim() : '';
+        const to = +text.replace(/\D/g, '');
+        cancelAnimationFrame(rollRaf);
+        if (!text || !Number.isFinite(to) || shownN === null || shownN === to || html.classList.contains('motion-off')) { shownN = text ? to : null; n.textContent = text; return; }
+        const from = shownN, t0 = performance.now();
+        shownN = to;
+        n.classList.remove('lh-roll'); void n.offsetWidth; n.classList.add('lh-roll');
+        const step = now => {
+          const k = Math.min(1, (now - t0) / 420), e = 1 - Math.pow(1 - k, 3);
+          n.textContent = k < 1 ? Math.round(from + (to - from) * e).toLocaleString() : text;
+          if (k < 1) rollRaf = requestAnimationFrame(step);
+        };
+        rollRaf = requestAnimationFrame(step);
+      };
       if (cnt) new MutationObserver(drawN).observe(cnt, { childList: true, characterData: true, subtree: true });
       drawN();
       // Refine: the sort, the filters (out of their popover) and the size, as a box at the top of the pane

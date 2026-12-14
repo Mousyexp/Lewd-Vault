@@ -1573,6 +1573,7 @@
   let saved = new Set();
   const pending = new Set(); // saves on their way into the vault
   const refreshSaved = () => { saved = new Set((library || []).map(i => i.source).filter(Boolean)); pending.forEach(u => saved.add(u)); };
+  let lastLook = '', freshTimer = 0;
   function drawGrid() {
     const src = sourceById(state.source);
     status.replaceChildren();
@@ -1584,6 +1585,13 @@
       grid.replaceChildren(make('div', 'empty', finished ? (posts.length ? 'You already have everything here. Turn off "Hide saved" to see it.' : note || 'Nothing found. Try other tags or ratings.') : ''));
       more.textContent = ''; more.classList.remove('loading');
       return;
+    }
+    // a new site (or search): the old tiles fade down and the new ones cascade in
+    const look = [state.source, state.query, state.sub, state.view, state.span, JSON.stringify(state.picks || {})].join('|');
+    if (look !== lastLook) {
+      lastLook = look;
+      grid.classList.remove('dc-fresh'); void grid.offsetWidth; grid.classList.add('dc-fresh');
+      clearTimeout(freshTimer); freshTimer = setTimeout(() => grid.classList.remove('dc-fresh'), 1400);
     }
     const width = grid.clientWidth || 900;
     const rowH = siteOf(src).row || Math.min(320, Math.max(180, width / 4.5)); // (wallpapers bigger, web thumbnails smaller)
@@ -1846,6 +1854,7 @@
     const mark = cls => { p._tile && p._tile.classList.toggle(cls, true); if (viewing === p) drawSide(p); };
     saved.add(p.page); pending.add(p.page);
     mark('saved'); mark('pending');
+    if (p._tile) { p._tile.classList.add('just-saved'); setTimeout(() => p._tile && p._tile.classList.remove('just-saved'), 1200); }
     try {
       if (p.resolve) await p.resolve.call(p);
       const urls = p.gallery && p.gallery.length ? p.gallery : [p.file];

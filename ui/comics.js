@@ -211,8 +211,18 @@
         e.append(go);
         return body.replaceChildren(e);
       }
-      const grid = make('div', 'cm-grid');
-      grid.append(...books.map(b => card(b, () => read({ title: b.title, local: true }, b.items.map(i => async () => i.url), 'v:' + b.title))));
+      // the shelf: the books slide onto it, and one you haven't seen here yet comes in with a bounce
+      const grid = make('div', 'cm-grid cm-shelf');
+      let seen = [];
+      try { seen = JSON.parse(localStorage.getItem('imageVault.shelfSeen')) || []; } catch (e) {}
+      const first = !seen.length;
+      grid.append(...books.map((b, k) => {
+        const c = card(b, () => read({ title: b.title, local: true }, b.items.map(i => async () => i.url), 'v:' + b.title));
+        c.style.setProperty('--k', Math.min(k, 16));
+        if (!first && !seen.includes(b.title)) c.classList.add('cm-new');
+        return c;
+      }));
+      try { localStorage.setItem('imageVault.shelfSeen', JSON.stringify(books.map(b => b.title).slice(0, 500))); } catch (e) {}
       return body.replaceChildren(grid);
     }
     drawSources();
@@ -412,6 +422,13 @@
     $r('.cm-count').textContent = column() || last === R.at + 1 ? `${R.at + 1} / ${n}` : `${R.at + 1}–${last} / ${n}`;
     $r('.cm-zone.prev').classList.toggle('off', R.at <= 0);
     $r('.cm-zone.next').classList.toggle('off', last >= n);
+    // the last page reached: a "Finished!" stamp, once each time the book is open
+    if (n > 1 && last >= n && !R.stamped) {
+      R.stamped = true;
+      const st = make('div', 'cm-stamp', 'Finished!');
+      reader.append(st);
+      setTimeout(() => st.remove(), 2200);
+    }
   }
   const turn = d => {
     if (!R || column()) return;

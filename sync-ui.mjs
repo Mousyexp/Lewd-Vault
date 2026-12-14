@@ -313,6 +313,7 @@ patch(`</body>`, `<script src="/desktop.js"></script>
 <script src="/fun.js"></script>
 <script src="/chat.js"></script>
 <script src="/delight.js"></script>
+<script src="/motion.js"></script>
 <script src="/phone.js"></script>
 <script src="/phone-plus.js"></script>
 </body>`);
@@ -356,6 +357,7 @@ copy(new URL('ui/coach.js', here), new URL('coach.js', out));
 copy(new URL('ui/share.js', here), new URL('share.js', out));
 copy(new URL('ui/chat.js', here), new URL('chat.js', out));
 copy(new URL('ui/delight.js', here), new URL('delight.js', out));
+copy(new URL('ui/motion.js', here), new URL('motion.js', out));
 copy(new URL('ui/extras.js', here), new URL('extras.js', out));
 copy(new URL('ui/disguise.js', here), new URL('disguise.js', out));
 copy(new URL('ui/streamline.js', here), new URL('streamline.js', out));

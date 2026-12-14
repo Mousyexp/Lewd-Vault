@@ -100,7 +100,8 @@ ones in the chosen category.
 - **Clean up** finds what you never open, exact duplicates and look-alikes, and can compact videos. Picked items get a floating bar with Clear and Move to trash.
 - **The full view** gives the picture the whole window. Scroll down (or **Details**, or **I**) and the
   details rise from below while the picture shrinks into the space above, as in Photos; scroll up for
-  the whole picture again.
+  the whole picture again. **Double-click** a picture to zoom in where you clicked (the wheel zooms
+  further, a drag moves it); double-click again or **Escape** to see it whole.
 - **Themes** (Settings → Look): each has two accents of its own, seen in the background's glow, the
   buttons, the sidebar and Chat. Besides the first ones: Ocean, Sunset, Matcha, Cyber, Vaporwave,
   Honey, Noir, Galaxy, and the light Latte, Lilac, Sorbet and Cloud, or Custom.
