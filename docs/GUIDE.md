@@ -176,6 +176,10 @@ for you to confirm you're 18 or over; nothing connects before that.
 
 - **Your code** (`lvchat:` and 64 letters, also as a QR) is how someone adds you: they paste it into
   **New chat → Add someone**. Someone who writes to you first shows up with Accept and Block.
+- **Profiles**: click someone's picture (in the list or a chat's header) or their name in a room to
+  see their profile: picture, name, title, level, their numbers and best badges. Yours goes, end to
+  end encrypted, to each person whose private chat you open (again only when it changes), with a
+  112 px copy of your You picture. No files or other items go with it.
 - **Rooms** are `#name` (and a password if you like): everyone who knows both is in it. Messages
   in a room last a week.
 - **Pictures** come from the vault (the **+** in a chat) or from the device, are made smaller

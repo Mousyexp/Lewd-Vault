@@ -154,6 +154,8 @@ await ctx.addInitScript(({ port, fake, posts }) => {
         setTimeout(() => { c.typing = 0; c.msgs.push({ ...msg(who[0], who[1], replies[(c.msgs.length) % replies.length], 0), at: Date.now() }); rev++; }, 3000);
         return true;
       }
+      if (name === 'chatCard') return c && c.kind === 'dm' ? { nick: c.name, added: Math.floor(t0 / 1000) - 86400 * 40, verified: !!c.extra.verified,
+        card: { name: c.name, title: 'Connoisseur', level: 14, stats: [['🖼️', 'Items', '1,240'], ['👀', 'Time looking', '38 h'], ['🔥', 'Streak', '12 days'], ['💗', 'Appreciations', '410'], ['⭐', 'Favourite', 'Beach'], ['🏅', 'Badges', '18 / 30']], badges: ['First love', 'Night owl', 'Collector'], pic: '' } } : null;
       return name === 'chatSignals' ? [] : true;
     };
   }

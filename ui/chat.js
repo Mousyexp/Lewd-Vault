@@ -228,7 +228,9 @@
     const side = make('span', 'ch-row-side');
     side.append(make('small', '', when(c.at)));
     if (c.unread) side.append(make('em', 'ch-count', c.unread > 99 ? '99+' : String(c.unread)));
-    r.append(avatar(c.id, c.name, 50, c.unread > 0), mid, side);
+    const rav = avatar(c.id, c.name, 50, c.unread > 0);
+    if (c.kind === 'dm') { rav.classList.add('ch-av-click'); rav.title = 'Profile'; rav.addEventListener('click', e => { e.stopPropagation(); showProfile(c.id, c.name); }); }
+    r.append(rav, mid, side);
     r.onclick = () => openChat(c.id);
     r.oncontextmenu = e => { e.preventDefault(); chatMenu(c, e.clientX, e.clientY); };
     hold(r, (x, y) => chatMenu(c, x, y));
@@ -318,6 +320,42 @@
     x.onclick = close;
     back.onclick = e => { if (e.target === back) close(); };
     return { s, body, close };
+  }
+
+  // ---------- someone's profile: the card they sent (name, picture, level, numbers, badges) ----------
+  async function showProfile(id, name) {
+    if (!id || String(id).startsWith('r:')) return;
+    const info = await api('chatCard', id).catch(() => null);
+    const card = (info && info.card && typeof info.card === 'object') ? info.card : null;
+    const nick = (card && card.name) || (info && info.nick) || name || 'Someone';
+    const { s, body } = sheet('', 'ch-profile');
+    const top = make('div', 'cp-top');
+    const av = card && card.pic ? Object.assign(make('img', 'cp-pic'), { src: card.pic, alt: '' }) : avatar(id, nick, 120);
+    av.classList.add('cp-av');
+    top.append(make('span', 'cp-banner'), av);
+    const who = make('div', 'cp-who');
+    who.append(make('h2', '', nick));
+    if (card && card.title) who.append(make('span', 'cp-title', card.title));
+    if (card && card.level) {
+      const lv = make('span', 'cp-level'); lv.append(make('b', '', String(card.level)), make('span', '', 'Level')); who.append(lv);
+    }
+    body.append(top, who);
+    if (card && card.stats && card.stats.length) {
+      const list = make('div', 'cp-stats');
+      card.stats.forEach(([i, k, v], n) => { const r = make('div', 'cp-stat'); r.style.animationDelay = (n * 50 + 120) + 'ms'; r.append(make('i', '', i), make('span', '', k), make('b', '', v)); list.append(r); });
+      body.append(list);
+    }
+    if (card && card.badges && card.badges.length) {
+      const b = make('div', 'cp-badges');
+      card.badges.forEach(x => b.append(make('span', 'cp-badge', '🏅 ' + x)));
+      body.append(b);
+    }
+    const foot = make('div', 'cp-foot');
+    if (info && info.added) foot.append(make('span', '', `In your chats since ${new Date(info.added * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`));
+    if (info && info.verified) foot.append(make('span', 'cp-ok', '✓ Verified'));
+    if (!card) foot.append(make('span', '', 'Their profile shows once they open your chat with the newest app'));
+    body.append(foot);
+    s.classList.add('in');
   }
 
   function chatMenu(c, x, y) {
@@ -530,6 +568,11 @@
     if (openId && openId !== id) api('chatClose').catch(() => {});
     if (openId && C) keepDraft(openId, C.text.value);
     unreadAtOpen = (conv(id) && conv(id).unread) || 0;
+    if (conv(id).kind === 'dm') {
+      // your profile card goes to them (once per version), so they can see who you are
+      Promise.resolve(window.vaultProfile && window.vaultProfile.card && window.vaultProfile.card())
+        .then(card => card && api('chatSetCard', card)).then(() => api('chatSendCard', id)).catch(() => {});
+    }
     openId = id;
     msgSig = '';
     replyTo = null;
@@ -625,6 +668,9 @@
     const c = conv(openId);
     if (!c || !C) return;
     C.av.replaceChildren(avatar(c.id, c.name, 38));
+    C.av.classList.toggle('ch-av-click', c.kind === 'dm');
+    C.av.title = c.kind === 'dm' ? 'Profile' : '';
+    C.av.onclick = c.kind === 'dm' ? () => showProfile(c.id, c.name) : null;
     C.title.textContent = c.name;
     if (c.kind === 'room') {
       const people = new Set(msgs.filter(m => !m.mine && Date.now() - m.at < 7 * 86400000).map(m => m.from));
@@ -762,6 +808,8 @@
     w.dataset.id = m.id;
     if (room && !m.mine && !same) {
       const n = make('span', 'ch-who', m.nick || 'Someone');
+      n.title = 'Profile';
+      n.onclick = () => showProfile(m.from, m.nick);
       let h = 0; for (const ch of m.from) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
       n.style.setProperty('--h', String(h % 360));
       w.append(n);

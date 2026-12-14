@@ -502,6 +502,27 @@
       fab.classList.toggle('busy', !!run);
       const fr = active().filter(d => d.frac != null);
       fab.style.setProperty('--p', run ? String(Math.round((fr.length ? fr.reduce((a, d) => a + d.frac, 0) / fr.length : 0) * 100)) : '0');
+      // the Browser tile shows it too: a chip with the count and a bar that fills along its bottom
+      const tileBtn = document.querySelector('nav [data-tab="discover"]');
+      if (tileBtn) {
+        let chip = tileBtn.querySelector('.nt-dl');
+        if (!chip) {
+          chip = make('span', 'nt-dl');
+          chip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v10M7.5 11l4.5 4.5 4.5-4.5M6 20h12"/></svg><b></b>';
+          const line = make('span', 'nt-dl-line'); line.append(make('i'));
+          tileBtn.append(chip, line);
+        }
+        const pct = run ? (fr.length ? fr.reduce((a, d) => a + d.frac, 0) / fr.length : 0) : 1;
+        chip.querySelector('b').textContent = run ? String(run) : '✓';
+        const line = tileBtn.querySelector('.nt-dl-line');
+        line.firstChild.style.width = (pct * 100).toFixed(1) + '%';
+        line.classList.toggle('on', !!run);
+        line.classList.toggle('busy', !!run && !fr.length);
+        const was = chip.classList.contains('on');
+        chip.classList.toggle('on', !!run);
+        chip.classList.toggle('busy', !!run && !fr.length);
+        if (was && !run) { chip.classList.add('done'); clearTimeout(chip.t); chip.t = setTimeout(() => chip.classList.remove('done'), 1800); }
+      }
       if (panel.classList.contains('hidden')) return;
       const head = make('div', 'dl-head');
       head.append(make('b', '', 'Downloads'), make('span', '', run ? `${run} going` : 'All done'),

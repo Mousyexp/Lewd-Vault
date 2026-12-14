@@ -396,7 +396,40 @@
     checkBadges().then(() => { if (!tab.classList.contains('hidden')) drawProfile(); });
     if (focus === 'sessions') setTimeout(() => { const d = tab.querySelector('.pf-sessions'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } }, 50);
   }
-  window.vaultProfile = { open: openProfile, get: () => profile, save: saveProfile, ready: loaded };
+  // your card for Chat: what the people you chat with see (never your files: a small copy of your picture)
+  let picCache = ['', ''];
+  async function smallPic(it) {
+    if (!it) return '';
+    if (picCache[0] === it.id + JSON.stringify(profile.avatarPos || {})) return picCache[1];
+    try {
+      const blob = await (await fetch(thumbSrc(it, 240))).blob();
+      const bmp = await createImageBitmap(blob);
+      const N = 112, c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'), pos = { x: 50, y: 40, z: 1, ...(profile.avatarId === it.id ? profile.avatarPos : {}) };
+      const side = Math.min(bmp.width, bmp.height) / (pos.z || 1);
+      const sx = (bmp.width - side) * pos.x / 100, sy = (bmp.height - side) * pos.y / 100;
+      g.drawImage(bmp, sx, sy, side, side, 0, 0, N, N);
+      let url = c.toDataURL('image/webp', 0.72);
+      if (url.length > 24000) url = c.toDataURL('image/jpeg', 0.6);
+      picCache = [it.id + JSON.stringify(profile.avatarPos || {}), url.length <= 24000 ? url : ''];
+    } catch (e) { picCache = ['', '']; }
+    return picCache[1];
+  }
+  async function myCard() {
+    await loaded;
+    const S = statsNow(), L = levelOf(xpOf(S)), lib = library || [];
+    const loved = lib.filter(i => i.kind === 'image').sort((a, b) => likesOf(b.id) * 10 + viewsOf(b.id) - likesOf(a.id) * 10 - viewsOf(a.id));
+    const it = (profile.avatarId && lib.find(i => i.id === profile.avatarId)) || loved[0];
+    const got = BADGES.filter(b => profile.unlocked[b.id]);
+    const best = BADGES.map((b, k) => ({ b, k, on: profile.unlocked[b.id] })).filter(x => x.on).sort((a, c) => c.k - a.k).slice(0, 4).map(x => x.b.name);
+    return {
+      name: profile.name || 'My vault', title: profile.title || '', level: L.level,
+      stats: [['🖼️', 'Items', fmtN(S.items)], ['👀', 'Time looking', fmtLen(S.look)], ['🔥', 'Streak', `${S.streak} ${S.streak === 1 ? 'day' : 'days'}`],
+        ['💗', 'Appreciations', fmtN(S.likes)], ['⭐', 'Favourite', S.favourite || '–'], ['🏅', 'Badges', `${got.length} / ${BADGES.length}`]],
+      badges: best, pic: await smallPic(it)
+    };
+  }
+  window.vaultProfile = { open: openProfile, get: () => profile, save: saveProfile, ready: loaded, card: myCard };
   // any sidebar tile leaves it
   document.querySelector('nav').addEventListener('click', () => tab.classList.add('hidden'), true);
   function media(it, moving, cls) {

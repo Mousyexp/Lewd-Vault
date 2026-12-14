@@ -261,6 +261,18 @@ fn unwrap_checked(me: &SigningKey, ev: &Event, checked: bool) -> Res<(String, i6
     Ok((seal.pubkey, rumor.created_at, rumor.content))
 }
 
+/// A profile card as it may be kept: known fields only, short strings, a small picture.
+fn sanitize_card(c: &Value) -> Value {
+    let st = |k: &str, n: usize| -> String { c[k].as_str().unwrap_or("").chars().filter(|ch| !ch.is_control()).take(n).collect() };
+    let pic = c["pic"].as_str().filter(|p| p.len() <= 24_000 && p.starts_with("data:image/") && !p.contains('"')).unwrap_or("");
+    let stats: Vec<Value> = c["stats"].as_array().map(|a| a.iter().take(8).map(|x| json!([
+        x[0].as_str().unwrap_or("").chars().take(4).collect::<String>(),
+        x[1].as_str().unwrap_or("").chars().take(24).collect::<String>(),
+        x[2].as_str().unwrap_or("").chars().take(24).collect::<String>()])).collect()).unwrap_or_default();
+    let badges: Vec<Value> = c["badges"].as_array().map(|a| a.iter().take(6).filter_map(|x| x.as_str()).map(|x| json!(x.chars().take(40).collect::<String>())).collect()).unwrap_or_default();
+    json!({ "name": st("name", 40), "title": st("title", 40), "level": c["level"].as_u64().unwrap_or(0).min(9999), "stats": stats, "badges": badges, "pic": pic })
+}
+
 /// A payload padded up to the next size bucket (256 bytes, then doubling): what travels says little
 /// about how long the message is (Signal and bitchat pad the same way).
 fn padded(p: &Value) -> String {
@@ -348,6 +360,11 @@ struct Contact {
     request: bool,
     /// you compared safety numbers with them
     verified: bool,
+    /// their profile card (name, title, level, numbers, best badges, a small picture), as they sent it
+    card: Value,
+    card_at: i64,
+    /// the version of your own card they last got from you
+    card_sent: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -396,6 +413,8 @@ struct Saved {
     /// send read receipts / show that you are typing (both off unless you say so)
     receipts: bool,
     typing: bool,
+    /// your own profile card, shown to the people you chat with
+    my_card: Value,
     /// the relays: what we know of each, whether you use your own list (`relays`) instead, when the
     /// public lists were last fetched, other people's inbox relays, and our own last announcement
     pool: BTreeMap<String, pool::Stat>,
@@ -931,6 +950,19 @@ impl Chat {
                 st.saved.meta.entry(cid.clone()).or_default().ttl = ttl;
                 st.dirty_state = true;
                 add_msg(st, &cid, Msg { id, from: from.into(), nick, at: at_ms, sys: format!("ttl:{ttl}"), mine, state: "received".into(), ..Default::default() })
+            }
+            // their profile card (private chats only; not a message)
+            "card" => {
+                if room.is_some() || mine {
+                    return false;
+                }
+                let card = sanitize_card(&p["card"]);
+                if let Some(c) = st.saved.contacts.get_mut(from) {
+                    c.card = card;
+                    c.card_at = now();
+                    st.dirty_state = true;
+                }
+                true
             }
             // someone typing (private chats only; ephemeral)
             "typing" => {
@@ -1664,6 +1696,47 @@ pub fn api(dir: &Path, name: &str, args: &[Value], read_item: &dyn Fn(&str) -> R
             }
             Ok(list)
         }
+        // your own card: kept, and sent to whoever you open a private chat with (once per version)
+        "chatSetCard" => {
+            let card = sanitize_card(&a(0));
+            let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
+            if st.saved.my_card != card {
+                st.saved.my_card = card;
+                st.dirty_state = true;
+            }
+            Ok(json!(true))
+        }
+        "chatSendCard" => {
+            if !is_pubkey(&cid) {
+                return Ok(json!(false));
+            }
+            let (card, ver) = {
+                let st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
+                let card = st.saved.my_card.clone();
+                if card.is_null() || st.saved.contacts.get(&cid).map(|c| c.blocked || c.request).unwrap_or(true) {
+                    return Ok(json!(false));
+                }
+                let ver = format!("{:x}", Sha256::digest(card.to_string().as_bytes()));
+                if st.saved.contacts.get(&cid).map(|c| c.card_sent == ver).unwrap_or(false) {
+                    return Ok(json!(false));
+                }
+                (card, ver)
+            };
+            chat.send_small(&cid, "card", json!({ "card": card }))?;
+            let mut st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = st.saved.contacts.get_mut(&cid) {
+                c.card_sent = ver;
+                st.dirty_state = true;
+            }
+            Ok(json!(true))
+        }
+        "chatCard" => {
+            let st = chat.st.lock().unwrap_or_else(|e| e.into_inner());
+            Ok(match st.saved.contacts.get(&cid) {
+                Some(c) => json!({ "nick": c.nick, "card": c.card, "cardAt": c.card_at, "added": c.added, "verified": c.verified, "fav": c.fav }),
+                None => Value::Null,
+            })
+        }
         "chatTyping" => {
             if chat.st.lock().unwrap_or_else(|e| e.into_inner()).saved.typing {
                 chat.send_now(&cid, "typing", json!({}))?;
@@ -1969,6 +2042,16 @@ mod tests {
         b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.typing = true;
         b.send_now(&pa, "typing", json!({})).unwrap();
         assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).typing.contains_key(&pb)), "Alice sees Bob typing");
+        // a profile card: kept on the contact, not shown as a message; anything unknown is dropped
+        b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.contacts.get_mut(&pa).unwrap().request = false;
+        b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.my_card = sanitize_card(&json!({ "name": "Bob", "level": 7, "stats": [["🔥", "Streak", "3 days"]], "evil": "x", "pic": "javascript:x" }));
+        let card = b.st.lock().unwrap_or_else(|e| e.into_inner()).saved.my_card.clone();
+        b.send_small(&pa, "card", json!({ "card": card })).unwrap();
+        assert!(wait(&|| a.st.lock().unwrap_or_else(|e| e.into_inner()).saved.contacts[&pb].card["level"] == 7), "Alice got Bob's card");
+        let got = a.st.lock().unwrap_or_else(|e| e.into_inner()).saved.contacts[&pb].card.clone();
+        assert_eq!(got["name"], "Bob");
+        assert_eq!(got["pic"], "");
+        assert!(got.get("evil").is_none());
         // a voice note
         let rec: Vec<u8> = (0..20000u32).map(|i| (i * 7 % 251) as u8).collect();
         a.send_voice(&pb, &rec, "audio/webm;codecs=opus", 3.2).unwrap();
