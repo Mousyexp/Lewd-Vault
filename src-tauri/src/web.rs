@@ -37,9 +37,9 @@ pub struct Download {
     state: Mutex<String>, // "" while it runs, "done", or the error
 }
 // services the app talks to on its own (besides your sources): Discover's, Videos', Audio's and Comics'
-const SERVICES: [&str; 26] = ["reddit.com", "redgifs.com", "saucenao.com", "iqdb.org", "bing.com", "eporner.com", "pornhub.com", "soundgasm.net", "rule34video.com",
+const SERVICES: [&str; 27] = ["reddit.com", "redgifs.com", "saucenao.com", "iqdb.org", "bing.com", "eporner.com", "pornhub.com", "soundgasm.net", "rule34video.com",
     "audiodesires.com", "archive.org", "freesound.org", "hypnotube.com", "hentaicity.com", "mangadex.org", "mangadex.network", "e-hentai.org", "ehgt.org", "hentaimama.io", "nhentai.net",
-    "comicporn.xxx", "hentai-moon.com", "hentaicloud.com", "hentaiworld.tv", "hentaigasm.com", "4cdn.org"];
+    "comicporn.xxx", "hentai-moon.com", "hentaicloud.com", "hentaiworld.tv", "hentaigasm.com", "4cdn.org", "miohentai.com"];
 // request headers the page may set
 const HEADERS: [&str; 3] = ["authorization", "accept", "content-type"];
 
@@ -53,6 +53,10 @@ pub struct Web {
     // as a browser would, until the app is closed (the window keeps its cookies, so the next check is
     // usually a moment).
     passes: Mutex<HashMap<String, (String, String)>>,
+    // the cookies sites set on the app's own reads of their pages (domain → name → value), sent back to
+    // them as a browser would: a video's file that only answers with its page's cookie (Hentai Moon's
+    // kt_acctoken). Kept until the app is closed; never sent to another site.
+    jar: Mutex<HashMap<String, HashMap<String, String>>>,
 }
 
 /// The browser name the bot-check window uses, and every request to a site passed there after it.
@@ -128,7 +132,7 @@ fn private_host(host: &str) -> bool {
 
 impl Web {
     pub fn new() -> Web {
-        let w = Web { domains: Mutex::new(Vec::new()), writes: AtomicU64::new(0), agent: agent(), downloads: Mutex::new(HashMap::new()), passes: Mutex::new(HashMap::new()) };
+        let w = Web { domains: Mutex::new(Vec::new()), writes: AtomicU64::new(0), agent: agent(), downloads: Mutex::new(HashMap::new()), passes: Mutex::new(HashMap::new()), jar: Mutex::new(HashMap::new()) };
         // what was left from a download the app didn't finish (it was closed)
         let _ = fs::remove_dir_all(base_dir().join("downloads"));
         if let Some(v) = w.load_sources() {
@@ -196,8 +200,16 @@ impl Web {
         let origin: String = url.split('/').take(3).collect::<Vec<_>>().join("/");
         let pass = { let key = pass_key(url); let p = self.passes.lock().unwrap_or_else(|e| e.into_inner()); p.iter().find(|(d, _)| key == **d || key.ends_with(&format!(".{d}"))).map(|(_, v)| v.clone()) };
         let mut r = self.agent.request(method, url).set("User-Agent", pass.as_ref().map(|p| p.1.as_str()).unwrap_or(USER_AGENT)).set("Referer", &(origin + "/")).timeout(Duration::from_secs(40));
-        if let Some((cookies, _)) = &pass {
-            r = r.set("Cookie", cookies).set("Accept-Language", "en-US,en;q=0.9");
+        let kept = {
+            let key = pass_key(url);
+            let jar = self.jar.lock().unwrap_or_else(|e| e.into_inner());
+            jar.get(&key).map(|c| c.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ")).unwrap_or_default()
+        };
+        match (&pass, kept.is_empty()) {
+            (Some((cookies, _)), true) => r = r.set("Cookie", cookies).set("Accept-Language", "en-US,en;q=0.9"),
+            (Some((cookies, _)), false) => r = r.set("Cookie", &format!("{cookies}; {kept}")).set("Accept-Language", "en-US,en;q=0.9"),
+            (None, false) => r = r.set("Cookie", &kept),
+            (None, true) => {}
         }
         if let Some(h) = headers.as_object() {
             for (k, v) in h {
@@ -207,6 +219,23 @@ impl Web {
             }
         }
         r
+    }
+
+    // a page's answer: the cookies it sets kept for its site
+    fn keep_cookies(&self, url: &str, r: &ureq::Response) {
+        let set = r.all("set-cookie");
+        if set.is_empty() {
+            return;
+        }
+        let mut jar = self.jar.lock().unwrap_or_else(|e| e.into_inner());
+        let site = jar.entry(pass_key(url)).or_default();
+        for c in set {
+            if let Some((k, v)) = c.split(';').next().and_then(|kv| kv.split_once('=')) {
+                let (k, v) = (k.trim(), v.trim());
+                // (a cookie the site deletes: gone here too)
+                if v.is_empty() || v == "deleted" || c.to_lowercase().contains("max-age=0") { site.remove(k); } else if site.len() < 40 { site.insert(k.to_string(), v.to_string()); }
+            }
+        }
     }
 
     fn answer(result: Result<ureq::Response, ureq::Error>) -> Res<ureq::Response> {
@@ -233,6 +262,7 @@ impl Web {
     pub fn json(&self, url: &str, headers: &Value) -> Res<Value> {
         self.allowed_api(url)?;
         let r = Self::answer(self.request("GET", url, headers).call())?;
+        self.keep_cookies(url, &r);
         Ok(Value::String(r.into_string().map_err(err)?))
     }
 

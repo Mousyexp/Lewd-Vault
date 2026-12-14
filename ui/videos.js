@@ -422,9 +422,18 @@
       rows: q => q ? [['Results', `search?q=${enc(q.trim())}`]] :
         [['New releases', 'new-releases'], ['Most viewed', 'most-viewed'], ['Most liked', 'most-liked'], ['New releases, page 2', 'new-releases?page=2']],
       async load(path) {
-        const doc = new DOMParser().parseFromString(await api('webJson', 'https://hentaiworld.tv/' + path, { Accept: 'text/html' }), 'text/html');
+        const html = await api('webJson', 'https://hentaiworld.tv/' + path, { Accept: 'text/html' });
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        // (the cards past the first few draw their covers with script: the page's data names them all,
+        //  ,slug:"...",title:"...", ... coverSmallUrl:"...")
+        const covers = {};
+        for (const part of html.split(',slug:"').slice(1)) {
+          const slug = part.slice(0, part.indexOf('"')), cover = (part.match(/coverSmallUrl:"([^"]+)"/) || part.match(/thumbSmallUrl:"([^"]+)"/) || [])[1];
+          if (slug && cover && !covers[slug]) covers[slug] = cover.replace(/\\u002F/g, '/');
+        }
         return [...doc.querySelectorAll('article a[href^="/videos/"]')].map(a => {
-          const img = a.querySelector('img'), href = a.getAttribute('href');
+          const href = a.getAttribute('href'), slug = href.split('/').pop();
+          const img = a.querySelector('img') || (covers[slug] ? { getAttribute: k => k === 'src' ? covers[slug] : ((a.querySelector('h3') || {}).textContent || '') } : null);
           const time = [...a.querySelectorAll('span')].map(x => x.textContent.trim()).find(t => /^\d+:\d\d(:\d\d)?$/.test(t)) || '';
           return { site: 'hentaiworld', id: href.split('/').pop(), title: ((img && img.getAttribute('alt')) || ((a.querySelector('h3') || {}).textContent) || '').trim(),
             thumb: img ? proxy(img.getAttribute('src')) : '', duration: secs(time), sub: 'Episode', url: 'https://hentaiworld.tv' + href, tags: [] };
@@ -456,6 +465,29 @@
         const file = (html.match(/file:\s*"(https?:\/\/[^"]+\.mp4)"/) || [])[1];
         if (!file) throw new Error('Hentaigasm has no file for this episode');
         return { file: encodeURI(file), quality: 'HD', tags: [] };
+      }
+    },
+    miohentai: {
+      // MioHentai: hentai episodes, its lists from the site's own JSON (WordPress); each episode's page names
+      // its MP4 (data-video-src).
+      name: 'MioHentai', icon: 'https://miohentai.com/favicon.ico', own: true, hentai: true,
+      rows: q => q ? [['Results', { q, page: 1 }], ['More results', { q, page: 2 }]] : [['Newest', { page: 1 }], ['Newest, page 2', { page: 2 }], ['Newest, page 3', { page: 3 }]],
+      async list({ q = '', page = 1 }) {
+        const url = `https://miohentai.com/wp-json/wp/v2/posts?per_page=24&page=${page}${q ? '&search=' + enc(q.trim()) : ''}&_fields=id,link,title,class_list,yoast_head_json.og_image`;
+        let list = [];
+        try { list = JSON.parse(await api('webJson', url, { Accept: 'application/json' })); } catch (e) { list = []; }
+        const txt = h => new DOMParser().parseFromString(h || '', 'text/html').documentElement.textContent.trim();
+        return (Array.isArray(list) ? list : []).map(p => {
+          const tags = (p.class_list || []).filter(c => c.startsWith('tag-')).map(c => c.slice(4).replace(/-/g, ' '));
+          const img = ((p.yoast_head_json || {}).og_image || [])[0];
+          return { site: 'miohentai', id: String(p.id), title: txt((p.title || {}).rendered), thumb: img ? proxy(img.url) : '', duration: 0, sub: 'Episode', url: p.link, tags };
+        }).filter(v => v.id && v.title && v.url && clean(v.title + ' ' + v.tags.join(' ')));
+      },
+      async resolve(v) {
+        const html = await api('webJson', v.url, { Accept: 'text/html' });
+        const file = (html.match(/data-video-src="(https:\/\/[^"]+)"/) || [])[1];
+        if (!file) throw new Error('MioHentai has no file for this episode');
+        return { file: file.replace(/&amp;/g, '&'), quality: 'HD', tags: v.tags || [] };
       }
     },
     hypnotube: {
@@ -579,6 +611,11 @@
       const add = ['hentaiworld', 'hentaimoon', 'hentaicloud', 'hentaigasm'], o = vcfg.videos.order.filter(id => !add.includes(id));
       const at = Math.max(o.indexOf('hentaimama'), o.indexOf('hentaicity')) + 1;
       if (o.length) { o.splice(at, 0, ...add); vcfg.videos.order = o; window.vaultDiscover.saveConfig(); }
+    }
+    if (!vcfg.videos.moreHentai2) {
+      vcfg.videos.moreHentai2 = true;
+      const o = vcfg.videos.order.filter(id => id !== 'miohentai'), at = o.indexOf('hentaigasm');
+      if (o.length) { o.splice(at >= 0 ? at + 1 : 0, 0, 'miohentai'); vcfg.videos.order = o; window.vaultDiscover.saveConfig(); }
     }
     if (!SITES[site]) site = BUILT_IN[0];
   }
