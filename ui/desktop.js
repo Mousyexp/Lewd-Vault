@@ -578,7 +578,7 @@
   infoBtn.type = 'button';
   const detailEl = $('detail'), stage = document.querySelector('#detail .big'), aside = document.querySelector('#detail aside');
   const sheetMode = () => !document.documentElement.classList.contains('phone');
-  const shownInfo = () => detailEl.scrollTop > 40;
+  const shownInfo = () => !detailEl.classList.contains('hidden') && detailEl.scrollTop > 40;
   const drawInfoBtn = () => {
     if (!sheetMode()) return; // (phones: their own details, phone.js)
     const on = shownInfo();
@@ -854,8 +854,11 @@
   // It starts hidden in the theme's colour (no white flash). With the heart loading screen it's
   // shown at once and the heart fills as things load; without it, when the first section is in
   // place (at most 1.5 s; the backend shows it after 3 s regardless).
+  // (at most 0.8 s: the cards show their blurred placeholders meanwhile, and the loading screen
+  // waiting for every last picture made start-up seconds longer in a big vault)
   const firstScreen = async () => {
-    for (let i = 0; i < 150; i++) {
+    const until = performance.now() + 800;
+    for (let i = 0; performance.now() < until; i++) {
       // (only the first screenful: reading the place of every picture in a big vault took most of a second)
       const imgs = [];
       for (const im of document.querySelectorAll('#grid img, #cleanGrid img')) {
@@ -864,9 +867,9 @@
         if (r.width && r.bottom > 0) imgs.push(im);
         if (imgs.length > 60) break;
       }
-      if (!imgs.length && !$('tab-library').classList.contains('hidden') && library && library.length && i < 40) { await sleep(10); continue; }
+      if (!imgs.length && !$('tab-library').classList.contains('hidden') && library && library.length && i < 10) { await sleep(40); continue; }
       if (imgs.every(im => im.complete)) return;
-      await sleep(10);
+      await sleep(40);
     }
   };
   if (splash) {

@@ -1,6 +1,6 @@
 // Small things that make the app feel good to use: things fly where they go (an appreciation to the
 // Library, a save into it), big buttons lean toward the mouse, sliders tick and bounce at their ends,
-// the Library's cards glide to their new places, a drag on empty space picks cards, colour dots find
+// a drag on empty space picks cards, colour dots find
 // pictures by their main colour, the Browser peeks a tile's tags and remembers searches, chat
 // messages take a ♥ on double-click, a pack shows its pictures as a fan, the streak flame grows, a
 // new level gets its moment, and the theme changes in a ripple. Optional soft sounds (Settings →
@@ -110,40 +110,8 @@
     if (v === lo || v === hi) { r.classList.remove('rg-end-lo', 'rg-end-hi'); void r.offsetWidth; r.classList.add(v === lo ? 'rg-end-lo' : 'rg-end-hi'); }
   }, true);
 
-  // ---------- the Library: cards glide to their new places when sorting or filtering changes ----------
-  const grid = document.getElementById('grid');
-  const rl = window.renderLibrary;
-  if (grid && typeof rl === 'function') {
-    window.renderLibrary = function () {
-      const before = new Map();
-      if (!calm()) {
-        const top = grid.getBoundingClientRect().top;
-        for (const c of grid.querySelectorAll('.card')) {
-          if (!c._item) continue;
-          const r = c.getBoundingClientRect();
-          if (r.bottom < 0 || r.top > innerHeight) continue;
-          before.set(c._item.id, { x: r.left, y: r.top - top });
-          if (before.size > 160) break;
-        }
-      }
-      const out = rl.apply(this, arguments);
-      if (before.size) requestAnimationFrame(() => {
-        const top = grid.getBoundingClientRect().top;
-        for (const c of grid.querySelectorAll('.card')) {
-          const was = c._item && before.get(c._item.id);
-          if (!was) continue;
-          const r = c.getBoundingClientRect();
-          if (r.bottom < 0 || r.top > innerHeight) continue;
-          const dx = was.x - r.left, dy = was.y - (r.top - top);
-          if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue;
-          c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
-        }
-      });
-      return out;
-    };
-  }
-
   // ---------- drag on empty space in the Library to pick many cards ----------
+  const grid = document.getElementById('grid');
   if (grid) {
     let box = null, start = null, base = [];
     // from anywhere in the Library page that isn't a card or a control

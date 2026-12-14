@@ -1035,13 +1035,17 @@
     const grid = $('grid');
     let was = new Map(), ghosts = [];
     const idOf = c => c._item && c._item.id;
+    // (cards are in reading order: the first one well below the window ends the look; nothing is
+    // read while the Library is hidden. It ran over every card on every scrolled frame.)
     const remember = () => {
-      const g = grid.getBoundingClientRect();
       was = new Map();
+      if (!grid.getClientRects().length) return;
+      const g = grid.getBoundingClientRect();
       for (const c of grid.querySelectorAll(':scope > .card')) {
         const id = idOf(c); if (!id) continue;
         const r = c.getBoundingClientRect();
-        if (r.bottom < -400 || r.top > innerHeight + 400) continue;
+        if (r.top > innerHeight + 400) break;
+        if (r.bottom < -400) continue;
         was.set(id, { x: r.left - g.left, y: r.top - g.top, w: r.width, h: r.height, el: c });
       }
     };
@@ -1056,12 +1060,14 @@
         pending = false;
         const g = grid.getBoundingClientRect();
         const now = new Set();
-        let moved = 0, fresh = 0;
+        let moved = 0, fresh = 0, below = false;
         for (const c of grid.querySelectorAll(':scope > .card')) {
           const id = idOf(c); if (!id) continue;
           now.add(id);
+          if (below) continue;
           const r = c.getBoundingClientRect();
-          if (r.bottom < 0 || r.top > innerHeight) continue;
+          if (r.top > innerHeight) { below = true; continue; }
+          if (r.bottom < 0) continue;
           const o = was.get(id);
           if (o) {
             const dx = o.x - (r.left - g.left), dy = o.y - (r.top - g.top);

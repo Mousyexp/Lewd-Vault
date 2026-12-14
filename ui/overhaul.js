@@ -298,7 +298,14 @@
       // then the whole Continue card
       // (what the dock's parts need, measured, since it fills from the bottom and hides what spills over the top)
       const need = () => [...dock.children].filter(c => c.offsetParent).reduce((h, c) => h + c.offsetHeight, 0) + 8 * Math.max(0, [...dock.children].filter(c => c.offsetParent).length - 1);
+      // (once a frame at most: Continue redraws several times while the app starts)
+      let fitQueued = false;
       function fitDock() {
+        if (fitQueued) return;
+        fitQueued = true;
+        requestAnimationFrame(() => { fitQueued = false; fitNow(); });
+      }
+      function fitNow() {
         const daily = cont.querySelector('.sd-daily');
         // short windows: Today folds away first, then the cards get flatter; Continue itself always stays
         cont.classList.remove('sd-compact', 'sd-tiny'); if (daily) daily.classList.remove('sd-fold');
