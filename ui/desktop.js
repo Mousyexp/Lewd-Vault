@@ -357,7 +357,7 @@
   const search = make('div', 'searchbar');
   const searchInput = make('input');
   Object.assign(searchInput, { type: 'search', id: 'tagSearch', spellcheck: false, autocomplete: 'off',
-                               placeholder: 'Search tags…  blue_hair -sketch ~cat ~dog artist:*' });
+                               placeholder: 'Search' });
   const searchHelp = make('button', 'search-help', '?');
   searchHelp.type = 'button';
   searchHelp.title = 'tag1 tag2: both · -tag: without · ~a ~b: either · blue_*: wildcard · category:x collection:x name:x kind:video tagcount:0 · a: c: s: m: = artist, character, series, meta';

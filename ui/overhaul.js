@@ -168,4 +168,20 @@
     tiles.classList.add('ov-tiles');
     box.prepend(tiles);
   });
+
+  // ==================== A calm start ====================
+  // fewer words on the sidebar, and the app comes in piece by piece
+  const html = document.documentElement;
+  html.classList.add('lv-calm');
+  if (!html.classList.contains('motion-off')) {
+    html.classList.add('lv-intro');
+    setTimeout(() => html.classList.remove('lv-intro'), 2400);
+  }
+  // the Slideshow tile only says something while a session runs
+  const slSub = document.querySelector('nav [data-tab="slideshow"] .nt-sub');
+  if (slSub) {
+    const mark = () => slSub.parentElement.classList.toggle('nt-live', /running/i.test(slSub.textContent));
+    new MutationObserver(mark).observe(slSub, { childList: true, characterData: true, subtree: true });
+    mark();
+  }
 })();

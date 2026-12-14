@@ -437,34 +437,30 @@
     const lib = library || [], byId = id => lib.find(i => i.id === id);
     const titles = TITLES.filter(([lv]) => lv <= L.level).map(([, t]) => t);
     if (!profile.title || !titles.includes(profile.title)) profile.title = titles[titles.length - 1];
+    const loved = lib.filter(i => i.kind !== 'video' || i.previewId).sort((a, b) => likesOf(b.id) * 10 + viewsOf(b.id) - likesOf(a.id) * 10 - viewsOf(a.id));
     tab.replaceChildren();
-    // banner
+    tab.classList.add('pf-v2');
+    // ---- banner ----
     const banner = make('div', 'pf-banner');
     const bItem = profile.bannerId && byId(profile.bannerId);
     if (bItem) banner.append(media(bItem, profile.bannerMoving, 'pf-banner-media'));
     else banner.style.background = (BANNERS.find(b => b[0] === profile.banner) || BANNERS[0])[1];
     const bBtn = make('button', 'pf-edit', '✎'); bBtn.title = 'Change banner'; bBtn.onclick = () => chooseBanner(L.level);
-    banner.append(make('span', 'pf-banner-shine'));
-    banner.append(bBtn);
-    // who
-    const who = make('div', 'pf-who');
-    const pictureOpen = L.level >= UNLOCKS.picture;
-    const av = make('button', 'pf-avatar' + (pictureOpen ? '' : ' locked'));
-    av.title = pictureOpen ? 'Change your picture' : `Your own picture comes at level ${UNLOCKS.picture}`;
-    const aItem = profile.avatarId && byId(profile.avatarId);
-    if (aItem) { const m = media(aItem, profile.avatarMoving); place(m); av.append(m); }
+    banner.append(make('span', 'pf-banner-shine'), bBtn);
+    // ---- left: who you are ----
+    const side = make('aside', 'pf-side');
+    const av = make('button', 'pf-avatar');
+    av.title = 'Change your picture';
+    const aItem = (profile.avatarId && byId(profile.avatarId)) || loved.find(i => i.kind === 'image') || loved[0];
+    if (aItem) { const m = media(aItem, profile.avatarId === aItem.id && profile.avatarMoving); if (profile.avatarId === aItem.id) place(m); av.append(m); }
     else av.append(make('span', 'pf-avatar-heart', '♥'));
-    if (!pictureOpen) av.append(make('span', 'pf-lock', `🔒 Level ${UNLOCKS.picture}`));
-    av.onclick = () => {
-      if (!pictureOpen) return toast(`Your own picture comes at level ${UNLOCKS.picture}. Keep going!`, 'ok');
-      pick('Your picture', (it, moving) => {
-        if (moving && L.level < UNLOCKS.moving) { toast(`Moving pictures come at level ${UNLOCKS.moving}: a still one for now`, 'ok'); moving = false; }
-        positionPicture(it, moving, pos => { profile.avatarId = it.id; profile.avatarMoving = moving; profile.avatarPos = pos; saveProfile(); drawProfile(); drawMe(); });
-      }, { moving: L.level >= UNLOCKS.moving });
-    };
-    const names = make('div', 'pf-names');
-    const name = make('input', 'pf-name'); Object.assign(name, { value: profile.name || 'My vault', spellcheck: false, title: 'Your vault\'s name' });
-    name.onchange = () => { profile.name = name.value.trim().slice(0, 40) || 'My vault'; saveProfile(); };
+    av.append(make('span', 'pf-avatar-cam', '📷'));
+    av.onclick = () => pick('Your picture', (it, moving) => {
+      if (moving && L.level < UNLOCKS.moving) { toast(`Moving pictures come at level ${UNLOCKS.moving}`, 'ok'); moving = false; }
+      positionPicture(it, moving, pos => { profile.avatarId = it.id; profile.avatarMoving = moving; profile.avatarPos = pos; saveProfile(); drawProfile(); drawMe(); });
+    }, { moving: L.level >= UNLOCKS.moving });
+    const name = make('input', 'pf-name'); Object.assign(name, { value: profile.name || 'My vault', spellcheck: false, title: 'Your name' });
+    name.onchange = () => { profile.name = name.value.trim().slice(0, 40) || 'My vault'; saveProfile(); drawMe(); };
     const title = make('select', 'pf-title');
     titles.forEach(t => title.add(new Option(t, t))); title.value = profile.title;
     title.onchange = () => { profile.title = title.value; saveProfile(); };
@@ -473,37 +469,73 @@
     ring.append(make('b', '', String(L.level)));
     const xpText = make('div', 'pf-xp');
     const xpBar = make('div', 'pf-xpbar'); xpBar.append(make('i')); xpBar.firstChild.style.width = (L.into / L.need * 100).toFixed(1) + '%';
-    xpText.append(make('b', '', `Level ${L.level}`), make('span', '', `${fmtN(L.into)} / ${fmtN(L.need)} XP to level ${L.level + 1} · ${fmtN(xp)} XP in all`), xpBar);
+    xpText.append(make('b', '', `Level ${L.level}`), make('span', '', `${fmtN(L.need - L.into)} XP to go`), xpBar);
     lvl.append(ring, xpText);
-    names.append(name, title, lvl);
-    who.append(av, names);
-    // the overview: one strip of numbers, your time as a graph, and your best badges
+    const first = lib.length ? lib.reduce((m, i) => i.added < m ? i.added : m, lib[0].added) : '';
     const got = BADGES.filter(b => profile.unlocked[b.id]).length;
-    const ov = make('section', 'pf-overview pf-compact');
-    const heads = make('div', 'pf-ov-heads');
-    for (const [k, v, i] of [['Items', fmtN(S.items), '🖼️'], ['Time looking', fmtLen(S.look), '👀'], ['Streak', `${S.streak} ${S.streak === 1 ? 'day' : 'days'}`, '🔥'],
-      ['Appreciations', fmtN(S.likes), '💗'], ['Favourite', S.favourite || '–', '⭐'], ['Badges', `${got} / ${BADGES.length}`, '🏅']]) {
-      const h = make('div', 'pf-ov-head'); h.append(make('i', '', i), make('span', '', k), make('b', '', v)); heads.append(h);
+    const about = make('div', 'pf-about');
+    about.append(make('h4', '', 'About'));
+    for (const [i, k, v] of [['🖼️', 'Items', fmtN(S.items)], ['👀', 'Time looking', fmtLen(S.look)], ['🔥', 'Streak', `${S.streak} ${S.streak === 1 ? 'day' : 'days'}`],
+      ['💗', 'Appreciations', fmtN(S.likes)], ['⭐', 'Favourite', S.favourite || '–'], ['🏅', 'Badges', `${got} / ${BADGES.length}`],
+      ['📅', 'Since', first ? new Date(first).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '–']]) {
+      const r = make('div', 'pf-about-row'); r.append(make('i', '', i), make('span', '', k), make('b', '', v)); about.append(r);
     }
-    const main = make('div', 'pf-ov-main');
-    main.append(timeGraph());
-    const earned = BADGES.map((b, k) => ({ b, k, on: profile.unlocked[b.id] })).filter(x => x.on).sort((a, c) => c.k - a.k).slice(0, 3);
+    side.append(av, name, title, lvl, about);
+    // ---- right ----
+    const body = make('div', 'pf-body');
+    const card = (h, extra) => { const c = make('section', 'pf-card2'); const hd = make('div', 'pf-card2-head'); hd.append(make('h3', '', h)); if (extra) hd.append(extra); c.append(hd); body.append(c); return c; };
+    // pinned: your most loved
+    const pins = make('div', 'pf-pins');
+    for (const it of loved.slice(0, 4)) {
+      const b = make('button', 'pf-pin');
+      const im = make('img'); im.src = thumbSrc(it, 480); im.alt = '';
+      const meta = make('span', 'pf-pin-meta'); meta.append(make('b', '', it.category || ''), make('span', '', `👀 ${fmtN(viewsOf(it.id))} · 💗 ${fmtN(likesOf(it.id))}`));
+      b.append(im, meta);
+      b.onclick = () => openDetail(it);
+      pins.append(b);
+    }
+    const pinned = card('Pinned', make('span', 'pf-card2-sub', 'Your most loved'));
+    pinned.append(loved.length ? pins : make('p', 'pf-none', 'Appreciate something to pin it here'));
+    // the half year, GitHub style
+    const total = Object.values(daily).reduce((n, d) => n + ((d && d.secs) || 0), 0);
+    card(`${fmtLen(total)} in the last half year`).append(heatmap());
+    // activity: what you did, month by month
+    const act = card('Activity');
+    const months = new Map();
+    for (const i of lib) { const k = (i.added || '').slice(0, 7); if (!k) continue; const m = months.get(k) || new Map(); m.set(i.category, (m.get(i.category) || 0) + 1); months.set(k, m); }
+    const tl = make('div', 'pf-timeline');
+    for (const [k, cats] of [...months].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 4)) {
+      const n = [...cats.values()].reduce((a, b) => a + b, 0);
+      const d = new Date(k + '-01T12:00:00');
+      const g = make('div', 'pf-tl-month');
+      g.append(make('h5', '', d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })));
+      const row = make('div', 'pf-tl-row');
+      row.append(make('i', '', '➕'), make('b', '', `Added ${fmtN(n)} ${n === 1 ? 'item' : 'items'}`));
+      const chips = make('div', 'pf-tl-chips');
+      const most = Math.max(...cats.values());
+      for (const [c, v] of [...cats].sort((a, b) => b[1] - a[1]).slice(0, 5)) {
+        const ch = make('span', 'pf-tl-chip'); ch.append(make('span', '', c), make('em', '', fmtN(v)));
+        ch.style.setProperty('--w', (v / most * 100).toFixed(0) + '%');
+        chips.append(ch);
+      }
+      g.append(row, chips);
+      tl.append(g);
+    }
+    act.append(months.size ? tl : make('p', 'pf-none', 'Nothing yet'));
+    // badges: the best three, then all of them folded
+    const earned = BADGES.map((b, k) => ({ b, k, on: profile.unlocked[b.id] })).filter(x => x.on).sort((a, c) => c.k - a.k).slice(0, 4);
     const top = make('div', 'pf-topbadges');
-    top.append(make('span', 'pf-ov-label', 'Best badges'));
     if (!earned.length) top.append(make('span', 'pf-topbadge-none', 'None yet'));
     for (const { b, on } of earned) {
-      const c = make('div', 'pf-topbadge'); c.title = `${b.desc} · earned ${new Date(on).toLocaleDateString()}`;
+      const c = make('div', 'pf-topbadge'); c.title = `${b.desc} · ${new Date(on).toLocaleDateString()}`;
       const ico = make('span', 'pf-badge-ico'); ico.innerHTML = badgeArt(b.id, true);
       c.append(ico, make('b', '', b.name));
       top.append(c);
     }
-    main.append(top);
-    ov.append(heads, main);
-    // every badge, folded away (it remembers if you left it open)
     const all = make('details', 'pf-allbadges');
     try { all.open = localStorage.getItem('imageVault.fold.badges') === '1'; } catch (e) {}
     all.addEventListener('toggle', () => { try { localStorage.setItem('imageVault.fold.badges', all.open ? '1' : '0'); } catch (e) {} });
-    all.append(make('summary', '', `All badges · ${got} of ${BADGES.length}`));
+    all.append(make('summary', '', `All ${BADGES.length}`));
     const badges = make('div', 'pf-badges');
     for (const b of BADGES) {
       const on = profile.unlocked[b.id], p = Math.min(1, b.test(S));
@@ -511,18 +543,20 @@
       const ico = make('span', 'pf-badge-ico'); ico.innerHTML = badgeArt(b.id, !!on);
       c.append(ico, make('b', '', b.name), make('span', 'pf-badge-desc', b.desc));
       if (!on) { const pb = make('div', 'pf-badge-bar'); pb.append(make('i')); pb.firstChild.style.width = (p * 100).toFixed(0) + '%'; c.append(pb); }
-      else c.title = 'Earned ' + new Date(on).toLocaleDateString();
       badges.append(c);
     }
     all.append(badges);
-    tab.append(banner, who, ov, road(L.level, L), all);
-    // share packs (also in Chat's + menu), folded like the badges
+    card('Badges', make('span', 'pf-card2-sub', `${got} of ${BADGES.length}`)).append(top, all);
+    body.append(road(L.level, L));
     if (window.vaultShare) {
       const fold = make('details', 'pf-allbadges pf-sharefold');
       fold.append(make('summary', '', 'Share packs'));
-      tab.append(fold);
+      body.append(fold);
       window.vaultShare.section(fold, { name: profile.name || 'My vault', level: L.level, title: profile.title, avatarId: profile.avatarId });
     }
+    const cols = make('div', 'pf-cols');
+    cols.append(side, body);
+    tab.append(banner, cols);
   }
   function chooseBanner(level) {
     const box = make('div', 'dc-sheet');

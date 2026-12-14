@@ -4137,3 +4137,89 @@ html.motion-off .ov-dock { transition: none; }
 #tab-stats:not(.hidden) { display: flex; flex-direction: column; }
 #stats { display: contents; }
 #stats > .ov-tiles { order: -1; }
+
+/* =====================================================================================
+   You page, two columns (GitHub/Jira profile style)
+   ===================================================================================== */
+.pf-v2 .pf-banner { height: 200px; animation: pf2-in .4s ease-out both; }
+.pf-cols { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; padding: 0 32px; align-items: start; }
+.pf-side { position: sticky; top: 12px; margin-top: -96px; z-index: 2; display: flex; flex-direction: column; gap: 10px; animation: pf2-up .45s .05s cubic-bezier(.2,.8,.2,1) both; }
+.pf-v2 .pf-avatar { position: relative; width: 210px; height: 210px; border-width: 6px; outline-width: 3px; box-shadow: 0 18px 40px -16px rgba(0,0,0,.7); transition: transform .25s cubic-bezier(.2,1.4,.4,1); }
+.pf-v2 .pf-avatar:hover { transform: scale(1.03) rotate(-1.5deg); }
+.pf-v2 .pf-avatar img, .pf-v2 .pf-avatar video { width: 100%; height: 100%; object-fit: cover; }
+.pf-avatar-cam { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; font-size: 18px;
+  background: var(--panel); border: 2px solid var(--accent); opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s cubic-bezier(.2,1.4,.4,1); }
+.pf-v2 .pf-avatar:hover .pf-avatar-cam { opacity: 1; transform: none; }
+.pf-v2 .pf-name { font-size: 30px; width: 100%; margin-top: 6px; }
+.pf-v2 .pf-title { align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 999px; }
+.pf-v2 .pf-level { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, var(--panel) 85%, transparent); border: 1px solid var(--line); }
+.pf-v2 .pf-xp { flex: 1; display: grid; gap: 4px; min-width: 0; max-width: none; }
+.pf-v2 .pf-xp span { color: var(--muted); font-size: 12px; }
+.pf-about { padding: 14px 6px 6px; border-top: 1px solid var(--line); margin-top: 4px; }
+.pf-about h4, .pf-tl-month h5 { margin: 0 0 8px 8px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pf-about-row { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 12px; transition: background .2s, transform .2s; animation: pf2-up .4s both; }
+.pf-about-row:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); transform: translateX(3px); }
+.pf-about-row i { font-style: normal; font-size: 19px; text-align: center; }
+.pf-about-row span { color: var(--muted); }
+.pf-about-row:nth-child(2) { animation-delay: .08s; } .pf-about-row:nth-child(3) { animation-delay: .12s; } .pf-about-row:nth-child(4) { animation-delay: .16s; }
+.pf-about-row:nth-child(5) { animation-delay: .2s; } .pf-about-row:nth-child(6) { animation-delay: .24s; } .pf-about-row:nth-child(7) { animation-delay: .28s; } .pf-about-row:nth-child(8) { animation-delay: .32s; }
+.pf-body { display: flex; flex-direction: column; gap: 18px; padding-top: 22px; min-width: 0; }
+.pf-card2 { padding: 18px 20px; border-radius: 20px; background: color-mix(in srgb, var(--panel) 85%, transparent); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); animation: pf2-up .45s both; }
+.pf-card2:nth-child(2) { animation-delay: .08s; } .pf-card2:nth-child(3) { animation-delay: .16s; } .pf-card2:nth-child(4) { animation-delay: .24s; }
+.pf-card2-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.pf-card2-head h3 { margin: 0; font-size: 18px; }
+.pf-card2-sub, .pf-none { color: var(--muted); font-size: 13px; }
+.pf-pins { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pf-pin { position: relative; padding: 0; border: 0; border-radius: 16px; overflow: hidden; aspect-ratio: 3 / 4; cursor: pointer; background: var(--bg); transition: transform .25s cubic-bezier(.2,1.3,.4,1), box-shadow .25s; }
+.pf-pin img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
+.pf-pin:hover { transform: translateY(-5px); box-shadow: 0 16px 30px -14px var(--accent); }
+.pf-pin:hover img { transform: scale(1.06); }
+.pf-pin:active { transform: scale(.97); }
+.pf-pin-meta { position: absolute; inset: auto 0 0; display: grid; gap: 2px; padding: 26px 10px 9px; text-align: left; font-size: 12px; color: #fff;
+  background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.pf-v2 .pf-heat { --c: 15px; }
+.pf-v2 .pf-heat .pf-cell { animation: pf2-pop .3s both; }
+.pf-timeline { position: relative; padding-left: 26px; }
+.pf-timeline::before { content: ''; position: absolute; left: 9px; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: var(--line); }
+.pf-tl-month { position: relative; margin-bottom: 16px; animation: pf2-up .4s both; }
+.pf-tl-month::before { content: ''; position: absolute; left: -22px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+.pf-tl-month h5 { margin-left: 0; }
+.pf-tl-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pf-tl-row i { font-style: normal; }
+.pf-tl-chips { display: grid; gap: 6px; }
+.pf-tl-chip { position: relative; display: flex; justify-content: space-between; padding: 7px 12px; border-radius: 10px; overflow: hidden; font-size: 13px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.pf-tl-chip::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); background: color-mix(in srgb, var(--accent) 28%, transparent); animation: pf2-grow .8s .2s cubic-bezier(.2,.8,.2,1) both; transform-origin: left; }
+.pf-tl-chip > * { position: relative; }
+.pf-tl-chip em { font-style: normal; font-weight: 700; }
+.pf-v2 .pf-topbadges { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.pf-v2 .pf-road { margin: 0; }
+@media (max-width: 1100px) { .pf-cols { grid-template-columns: 1fr; } .pf-side { position: static; } }
+@keyframes pf2-up { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pf2-in { from { opacity: 0; } }
+@keyframes pf2-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes pf2-grow { from { transform: scaleX(0); } }
+html.motion-off .pf-v2 *, html.motion-off .pf-v2 *::before { animation: none !important; }
+
+/* A calm start: less text, fewer controls until you reach for them, then a gentle entrance */
+html.lv-calm nav button:not([data-tab="library"]):not(.nt-live) .nt-sub { display: none; }
+html.lv-calm #tab-library .zoom, html.lv-calm #tab-library #count { opacity: 0; transition: opacity .25s; }
+html.lv-calm #tab-library .filters:hover .zoom, html.lv-calm #tab-library .filters:focus-within .zoom,
+html.lv-calm #tab-library .filters:hover #count { opacity: 1; }
+html.lv-intro nav > * { animation: lv-in-tile .5s cubic-bezier(.2,1.2,.4,1) both; }
+html.lv-intro nav > :nth-child(1) { animation-delay: .1s; } html.lv-intro nav > :nth-child(2) { animation-delay: .22s; }
+html.lv-intro nav > :nth-child(3) { animation-delay: .34s; } html.lv-intro nav > :nth-child(4) { animation-delay: .46s; }
+html.lv-intro nav > :nth-child(5) { animation-delay: .58s; } html.lv-intro nav > :nth-child(6) { animation-delay: .7s; }
+html.lv-intro nav > :nth-child(n+7) { animation-delay: .8s; }
+html.lv-intro .topbar, html.lv-intro .tb-title { animation: lv-in-top .45s .05s ease-out both; }
+html.lv-intro #tab-library .searchbar { animation: lv-in-up .45s .5s cubic-bezier(.2,.8,.2,1) both; }
+html.lv-intro #tab-library .filters { animation: lv-in-up .45s .75s cubic-bezier(.2,.8,.2,1) both; }
+html.lv-intro #grid { animation: lv-in-up .6s 1s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes lv-in-tile { from { opacity: 0; transform: translateX(-24px) scale(.92); } }
+@keyframes lv-in-top { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes lv-in-up { from { opacity: 0; transform: translateY(16px); } }
+/* bigger, easier targets (Fitts): every button and menu at least 40 px tall, with a springy press */
+.btn { min-height: 40px; padding: 10px 18px; transition: transform .15s cubic-bezier(.2,1.4,.4,1), filter .15s, box-shadow .2s; }
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:active:not(:disabled) { transform: scale(.95); }
+main select { min-height: 40px; }
+html.motion-off .btn { transition: none; }

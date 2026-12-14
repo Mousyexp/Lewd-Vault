@@ -147,7 +147,7 @@ Five groups, picked with the pills at the top: **Look**, **Vault & privacy**, **
 
 ## You, Stats and the coach
 
-**You** is your profile: XP, levels with unlocks, one strip of your numbers, badges and your time. **Stats** charts
+**You** is your profile: your picture (any item from your vault, your most loved by default), name, level, an About list, your four most loved items pinned, a calendar of your time, what you added month by month, and badges. **Stats** charts
 your viewing. **Share packs** (folded at the bottom of You) bundle a collection into one `.zip` with a preview card, and open
 packs from friends, and Chat's + menu sends a pack straight to a contact, who adds it to their
 vault in one click. **The coach** is a small companion for Kegel workouts and JOI sessions (text
