@@ -141,6 +141,7 @@
       try { pack = await tauriInvoke('open_pack'); }
       catch (e) { if (!/Cancelled/.test(String(e))) toast(String(e), 'err'); return; }
     }
+    window.vaultShare.lastPack = pack;
     const back = make('div', 'dc-sheet');
     const box = make('div', 'dc-sheet-card');
     box.innerHTML = '<div class="dc-sheet-head"><h2></h2><button class="btn" type="button">Close</button></div><div class="dc-sheet-body"></div>';

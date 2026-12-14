@@ -53,7 +53,18 @@
     openDetail(item, list);
     const r = resume[item.id];
     if (r && r.t) {
-      const go = () => { if (current === item && dv.duration > r.t) dv.currentTime = r.t; };
+      const go = () => {
+        if (current !== item || !(dv.duration > r.t)) return;
+        dv.currentTime = r.t;
+        // "Picking up at 12:40", with a way back to the start
+        document.querySelectorAll('.lv-resume').forEach(x => x.remove());
+        const pill = make('div', 'lv-resume');
+        const over = make('button', 'lv-resume-btn', 'Start over'); over.type = 'button';
+        over.onclick = () => { dv.currentTime = 0; delete resume[item.id]; saveResume(); pill.remove(); };
+        pill.append(make('span', '', `▶ Picking up at ${fmt(r.t)}`), over, make('i', 'lv-undo-bar'));
+        (document.getElementById('detail') || document.body).append(pill);
+        setTimeout(() => { pill.classList.add('out'); setTimeout(() => pill.remove(), 300); }, 4000);
+      };
       dv.addEventListener('loadedmetadata', go, { once: true });
     }
   }

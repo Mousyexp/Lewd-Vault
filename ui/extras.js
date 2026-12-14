@@ -104,7 +104,7 @@
   for (const [id, label, icon] of GROUPS) {
     const b = make('button', 'st-group-pill'); b.type = 'button'; b.dataset.group = id;
     b.append(make('i', '', icon), make('span', '', label));
-    b.onclick = () => { group = id; try { localStorage.setItem('imageVault.settingsGroup', id); } catch (e) {} findInput.value = ''; applyFind(); settingsTab.scrollTop = 0; };
+    b.onclick = () => { showAllSt = false; group = id; try { localStorage.setItem('imageVault.settingsGroup', id); } catch (e) {} findInput.value = ''; applyFind(); settingsTab.scrollTop = 0; };
     groups.append(b);
   }
   settingsTab.prepend(search, groups, index);
@@ -161,6 +161,10 @@
     h.dataset.name = h.textContent.trim();
     h.insertAdjacentHTML('afterbegin', stIcon(h.dataset.name));
   };
+  // each group shows its four most opened sections; More shows the rest
+  const USE_KEY = 'imageVault.settingsUse';
+  let use = {}, showAllSt = false;
+  try { use = JSON.parse(localStorage.getItem(USE_KEY)) || {}; } catch (e) {}
   function applyFind() {
     const q = findInput.value.trim().toLowerCase();
     let head = null, headText = '', shownInSection = 0, open = true, inGroup = true;
@@ -170,12 +174,14 @@
     for (const b of groups.children) b.classList.toggle('on', !q && b.dataset.group === cur);
     groups.classList.toggle('st-searching', !!q);
     const heads = [];
+    const inCur = blocks().filter(n => n.tagName === 'H3' && groupOf(headName(n)) === cur);
+    const top = new Set(inCur.map((h, k) => [h, k]).sort((a, b) => ((use[headName(b[0])] || 0) - (use[headName(a[0])] || 0)) || a[1] - b[1]).slice(0, 4).map(x => x[0]));
     const finish = () => { if (head) head.classList.toggle('st-hide', !!q && !shownInSection); };
     for (const n of blocks()) {
       if (n.tagName === 'H3') {
         iconize(n);
         finish(); head = n; headText = n.textContent.toLowerCase(); shownInSection = 0;
-        inGroup = !!q || groupOf(headName(n)) === cur;
+        inGroup = !!q || (groupOf(headName(n)) === cur && (showAllSt || top.has(n)));
         n.classList.toggle('st-out', !inGroup);
         if (inGroup) heads.push(n);
         open = opened.has(headName(n));
@@ -183,7 +189,11 @@
         n.tabIndex = 0; n.setAttribute('role', 'button'); n.setAttribute('aria-expanded', String(open || !!q));
         if (!n.dataset.acc) {
           n.dataset.acc = '1';
-          const flip = () => { const k = headName(n); opened.has(k) ? opened.delete(k) : opened.add(k); keepOpened(); applyFind(); };
+          const flip = () => {
+            const k = headName(n);
+            if (!opened.has(k)) { use[k] = (use[k] || 0) + 1; try { localStorage.setItem(USE_KEY, JSON.stringify(use)); } catch (e) {} }
+            opened.has(k) ? opened.delete(k) : opened.add(k); keepOpened(); applyFind();
+          };
           n.addEventListener('click', flip);
           n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
         }
@@ -201,6 +211,12 @@
       b.onclick = () => { opened.add(headName(h)); keepOpened(); applyFind(); h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       return b;
     }));
+    if (!q && inCur.length > 4) {
+      const m = make('button', 'st-jump st-moreall'); m.type = 'button';
+      m.textContent = showAllSt ? 'Fewer' : `More (${inCur.length - 4})`;
+      m.onclick = () => { showAllSt = !showAllSt; applyFind(); };
+      index.append(m);
+    }
   }
   findInput.addEventListener('input', applyFind);
   findInput.addEventListener('keydown', e => { if (e.key === 'Escape') { findInput.value = ''; applyFind(); } });
@@ -345,6 +361,7 @@
     msBar.append(end);
   }
   function clearPick() { picked.clear(); anchor = null; markCards(); drawBar(); }
+  window.vaultPick = { add: it => picked.add(it), has: it => picked.has(it), clear: clearPick, draw: () => { markCards(); drawBar(); } };
   grid.addEventListener('click', e => {
     const card = e.target.closest('.card');
     if (!card || !card._item || !(e.ctrlKey || e.metaKey || e.shiftKey || picked.size)) return;

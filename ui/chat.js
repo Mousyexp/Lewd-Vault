@@ -1602,5 +1602,5 @@
     if (local(ON) === '1' && !started) start();
   }, 1200));
 
-  window.vaultChat = { open: () => navBtn.click(), openChat, refresh, nearby };
+  window.vaultChat = { open: () => navBtn.click(), openChat, refresh, nearby, current: () => openId, react: async (id, text) => { await api('chatSend', openId, text, id); await loadMsgs(true); } };
 })();

@@ -1482,7 +1482,7 @@
     if (!src || !ready(src)) { status.replaceChildren(needKeyNote(src)); return; }
     const kind = KINDS[src.kind], cur = current(), my = ticket = ticket + 1;
     loading = true;
-    more.textContent = pageNo ? 'Loading more…' : '';
+    more.textContent = pageNo ? 'Loading more…' : ''; more.classList.toggle('loading', !!pageNo);
     if (!pageNo) status.textContent = `Looking on ${cur.name}…`;
     try {
       let raw, last;
@@ -1527,7 +1527,7 @@
       finished = true;
       if (!/^\s*(401|403)|api key|authentication|2 tags|tag limit/i.test(errMsg(e))) setHealth(src.id, 'down');
       status.replaceChildren(errorNote(cur, errMsg(e)));
-      more.textContent = '';
+      more.textContent = ''; more.classList.remove('loading');
     } finally {
       if (my === ticket) loading = false;
     }
@@ -1576,7 +1576,7 @@
     status.append(line, calm);
     if (!list.length) {
       grid.replaceChildren(make('div', 'empty', finished ? (posts.length ? 'You already have everything here. Turn off "Hide saved" to see it.' : note || 'Nothing found. Try other tags or ratings.') : ''));
-      more.textContent = '';
+      more.textContent = ''; more.classList.remove('loading');
       return;
     }
     const width = grid.clientWidth || 900;
@@ -1592,7 +1592,7 @@
       }
       return div;
     }));
-    more.textContent = finished ? (posts.length ? 'That\'s all.' : '') : '';
+    more.textContent = finished ? (posts.length ? 'That\'s all.' : '') : ''; more.classList.remove('loading');
   }
   let enterSeq = 0;
   function tileFor(p) {
@@ -1632,7 +1632,7 @@
     badge.append(make('i', 'dc-spin'), make('b', 'dc-check', '✓'), make('span', '', 'Added'));
     t.append(heart, badge);
     t.onclick = () => openView(p);
-    p._tile = t;
+    p._tile = t; t._post = p;
     return t;
   }
   // what a tile says on hover: a Reddit post's title and community, a web picture's site and size,

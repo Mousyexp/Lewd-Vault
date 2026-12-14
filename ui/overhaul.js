@@ -198,8 +198,17 @@
       dock.append(cont, pill);
       nav.after(dock);
       const KEY = 'imageVault.recent';
-      let recent = [];
+      let recent = [], pinned = [];
       try { recent = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+      try { pinned = JSON.parse(localStorage.getItem('imageVault.pinned')) || []; } catch (e) {}
+      // "Keep in Continue" (the Library's item menu): a pinned item stays first until unpinned
+      addEventListener('vault-pin', e => {
+        const id = e.detail;
+        pinned = pinned.includes(id) ? pinned.filter(x => x !== id) : [id, ...pinned].slice(0, 2);
+        try { localStorage.setItem('imageVault.pinned', JSON.stringify(pinned)); } catch (e2) {}
+        toast(pinned.includes(id) ? 'Kept in Continue' : 'Unpinned', 'ok');
+        drawCont();
+      });
       const remember = r => {
         recent = [r, ...recent.filter(x => !(x.k === r.k && x.id === r.id))].slice(0, 3);
         try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch (e) {}
@@ -223,7 +232,8 @@
       function drawCont() {
         if (!library) return;
         const cards = [];
-        for (const r of recent) {
+        const list = [...pinned.map(id => ({ k: 'i', id, pin: true })), ...recent.filter(x => !(x.k === 'i' && pinned.includes(x.id)))].slice(0, 3);
+        for (const r of list) {
           let item, label, frac = 0, open;
           if (r.k === 'b') {
             item = library.find(i => i.collection === r.id);
@@ -248,13 +258,28 @@
           const im = make('img'); im.alt = ''; im.src = thumbSrc(item, 200); b.append(im);
           if (label) b.append(make('span', 'sd-lab', label));
           if (frac > 0) { const bar = make('i', 'sd-bar'); bar.style.width = Math.min(100, frac * 100).toFixed(0) + '%'; b.append(bar); }
+          if (r.pin) { b.classList.add('pinned'); b.append(make('span', 'sd-pin', '📌')); }
           b.onclick = open;
           cards.push(b);
         }
-        cont.classList.toggle('hidden', !cards.length);
-        if (!cards.length) return;
-        const row = make('div', 'sd-row'); row.append(...cards);
-        cont.replaceChildren(make('h5', '', 'Continue'), row);
+        // today's pick: one picture from the vault, the same all day
+        const pics = library.filter(i => i.kind === 'image' && !i.collection);
+        let daily = null;
+        if (pics.length) {
+          const d = new Date(), seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+          const sorted = pics.slice().sort((a, b) => (a.id > b.id ? 1 : -1));
+          const item = sorted[(seed * 2654435761 >>> 0) % sorted.length];
+          daily = make('button', 'sd-daily'); daily.type = 'button'; daily.title = item.name || '';
+          const im = make('img'); im.alt = ''; im.src = thumbSrc(item, 360);
+          daily.append(im, make('span', 'sd-lab', '✨ Today'));
+          daily.onclick = () => openDetail(item, [item]);
+        }
+        cont.classList.toggle('hidden', !cards.length && !daily);
+        if (!cards.length && !daily) return;
+        const kids = [];
+        if (cards.length) { const row = make('div', 'sd-row'); row.append(...cards); kids.push(make('h5', '', 'Continue'), row); }
+        if (daily) kids.push(daily);
+        cont.replaceChildren(...kids);
       }
       // the pill: only what's happening right now
       const go = tab => { const b = document.querySelector(`nav [data-tab="${tab}"]`); if (b) b.click(); };
@@ -501,12 +526,42 @@
         };
         return t;
       }));
+      // the category of the last file is already picked: Next (or Enter) is enough
+      next.classList.toggle('as-pulse', !!cur && cats.includes(cur));
+    }
+    // keys: 1-9 pick a category square, ← → move between questions, Enter goes on
+    addEventListener('keydown', e => {
+      if (tagger.classList.contains('hidden') || e.ctrlKey || e.metaKey || e.altKey) return;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+      if (step === 0 && /^[1-9]$/.test(e.key) && !typing) { const t = tiles.children[+e.key - 1]; if (t) { e.preventDefault(); t.click(); } }
+      else if (e.key === 'ArrowRight' && !typing && step < STEPS.length - 1) { e.preventDefault(); go(step + 1); }
+      else if (e.key === 'ArrowLeft' && !typing && step > 0) { e.preventDefault(); go(step - 1); }
+      else if (e.key === 'Enter' && step === 0 && !typing && next.classList.contains('as-pulse')) { e.preventDefault(); go(1); }
+    });
+    // many files: a strip of them along the top, the ones done ticked
+    const strip = make('div', 'as-strip');
+    top.after(strip);
+    const urls = new WeakMap();
+    function drawStrip() {
+      const q = typeof queue !== 'undefined' ? queue : [], at = typeof index !== 'undefined' ? index : 0;
+      strip.classList.toggle('hidden', q.length < 2);
+      if (q.length < 2) return strip.replaceChildren();
+      const from = Math.max(0, Math.min(at - 3, q.length - 9));
+      strip.replaceChildren(...q.slice(from, from + 9).map((f, k) => {
+        const n = from + k, b = make('span', 'as-sf' + (n < at ? ' done' : n === at ? ' now' : ''));
+        if (f.type && f.type.startsWith('image/')) {
+          let u = urls.get(f); if (!u) { u = URL.createObjectURL(f); urls.set(f, u); }
+          const im = make('img'); im.alt = ''; im.src = u; b.append(im);
+        } else b.append(make('i', '', '▶'));
+        if (n < at) b.append(make('b', '', '✓'));
+        return b;
+      }));
     }
     // the stars: picking one is the last answer, so Save glows
     $('quality').addEventListener('click', () => { const s = $('saveBtn'); if (s) { s.classList.remove('as-glow'); void s.offsetWidth; s.classList.add('as-glow'); } });
     // a new file starts at the first question
     const fn = $('filename');
-    if (fn) new MutationObserver(() => go(0, 1)).observe(fn, { childList: true, characterData: true, subtree: true });
+    if (fn) new MutationObserver(() => { go(0, 1); drawStrip(); }).observe(fn, { childList: true, characterData: true, subtree: true });
     go(0);
   };
   if (document.readyState === 'complete') buildAddSteps(); else addEventListener('load', buildAddSteps);

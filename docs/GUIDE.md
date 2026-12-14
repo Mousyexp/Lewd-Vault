@@ -59,7 +59,9 @@ Drive's is kept beside it as `<name> (from Drive)`. Use the same key on every PC
 Drop files on **Add** (or paste links, one per line). Each one gets a category, an NSFW level
 (1–10), a rating (1–3 stars), and as many tags as you like. A glass panel over the picture asks one
 thing at a time: **Category** (squares with a picture each, or type a new one), **Tags**, **Level** and
-**Stars**; the dots at its top jump to any of them, and **Save** works at any step. Pictures are stored as WebP; videos keep
+**Stars**; the dots at its top jump to any of them, and **Save** works at any step. Keys: 1–9 pick a
+category square, ← → move between questions, Enter keeps the category already picked. With many
+files, a strip along the top shows them, the ones done ticked. Pictures are stored as WebP; videos keep
 their codec when it plays everywhere, and get a short preview clip.
 
 **PS Vita** (beside the drop area): on the Vita, open Settings → Wi-Fi Transfer; Find fills in its
@@ -82,13 +84,17 @@ ones in the chosen category.
 - **The top row**: the title with how many items are shown, the **category pill** (click it: every
   category pops open as a square with its pictures) and the search.
 - **Refine** (the right pane, over the tags): sort (including a "For you" order), type, NSFW up to,
-  rating, layout (rows, even grid, masonry, big cards, list) and the picture size. A dot on its
-  folded tab means a filter is on.
+  rating, layout (rows, even grid, masonry, big cards, list), the picture size and **Colour** (dots
+  that find pictures by their main colour; worked out once, the first time a dot is used). A dot on
+  its folded tab means a filter is on.
 - **The sidebar's foot**: **Continue** shows the last three things you opened (a video where you
-  stopped, a book on its page); a click picks up there. Under it, a small pill shows only what's going
-  on: Google Drive, downloads, a slideshow session, unread chats.
+  stopped, a book on its page); a click picks up there. **Keep in Continue** (right-click) pins an item
+  there. **Today** is one picture from your vault, a new one each day. Under it, a small pill shows
+  only what's going on: Google Drive, downloads, a slideshow session, unread chats.
 - **The Tags panel** shows what you're filtering by at the top (click one to drop it), then artists, characters, series, tags and meta as folds of pills sized by how often they appear. Click a pill to show only items with it, right-click it (or its small –) to leave it out, and use **Find a tag** to search the pane. **Tag all shown** is folded at the bottom.
-- **Many at once**: Ctrl/Shift-click to select, then re-rate, re-tag, move or bin them together.
+- **Many at once**: Ctrl/Shift-click to select, or drag across cards to pick them all, then re-rate,
+  re-tag, move or bin them together.
+- **Deleting** shows **Undo** for five seconds before the items go to the Recycle Bin.
 - **Right-click** a tile for everything else: edit the picture, change category or level, find the
   source (SauceNAO, IQDB), collections.
 - **Clean up** finds what you never open, exact duplicates and look-alikes, and can compact videos. Picked items get a floating bar with Clear and Move to trash.
@@ -102,7 +108,8 @@ ones in the chosen category.
 ## The Browser
 
 Browse boorus, Reddit, and video and comic sites in tabs inside the app, and save with one click:
-the post's tags and source come along. **Sources** adds sites (most Danbooru-, Gelbooru-, Moebooru-,
+the post's tags and source come along. Hover a tile for a second to see its top tags; the search
+remembers your last searches. **Sources** adds sites (most Danbooru-, Gelbooru-, Moebooru-,
 e621-, Philomena- and Shimmie-style sites work) and holds the keys some of them need. A filter list
 that can't be turned off keeps out content involving minors on every source. The first time the
 Browser opens, a small window asks, in four steps, for the site to start with for pictures, videos and
@@ -155,7 +162,8 @@ Back and forward stay at the top, next to the series.
 ## Settings
 
 Five groups, picked with the pills at the top: **Look**, **Vault & privacy**, **Sync**, **Browser** and
-**Advanced**. The search box looks through all of them.
+**Advanced**. Each group first shows the settings you change most; **More** shows the rest. The search
+box looks through all of them. **Look → Sounds** adds soft clicks and pops (off unless turned on).
 
 ## You, Stats and the coach
 
@@ -184,7 +192,7 @@ the same either way. **Settings → Look → Fun features** turns them on or off
 
 **Chat** (in the sidebar) is private messages, pictures from your vault and
 rooms with other Lewd Vault users, with no account. The first time, it asks for a nickname and
-for you to confirm you're 18 or over; nothing connects before that.
+for you to confirm you're 18 or over; nothing connects before that. Double-click a message to send a ♥ back.
 
 - **Your code** (`lvchat:` and 64 letters, also as a QR) is how someone adds you: they paste it into
   **New chat → Add someone**. Someone who writes to you first shows up with Accept and Block.

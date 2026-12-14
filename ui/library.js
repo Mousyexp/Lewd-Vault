@@ -393,12 +393,42 @@
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': await c.convertToBlob({ type: 'image/png' }) })]);
     toast('Copied. Paste it anywhere.', 'ok');
   }
-  async function deleteItems(items) {
-    if (!confirm(items.length === 1 ? 'Delete this? It goes to the Recycle Bin.' : `Delete these ${items.length}? They go to the Recycle Bin.`)) return;
-    const ids = items.map(i => i.id);
-    trashedHere(await api('trashImages', ids), ids);
-    toast(items.length === 1 ? 'Moved to the Recycle Bin' : `${items.length} moved to the Recycle Bin`, 'ok');
+  // Delete: the cards crumble away at once, and an Undo pill waits five seconds before they really go
+  // to the Recycle Bin (closing the app sends them right away)
+  const goingAway = new Set();
+  // filters other files add to the Library (window.vaultFilters), all combined into the one hook
+  window.vaultFilters = window.vaultFilters || [];
+  window.vaultLibraryFilter = i => window.vaultFilters.every(f => f(i));
+  window.vaultFilters.push(i => !goingAway.has(i.id));
+  let pendingDel = null;
+  async function flushDelete() {
+    const p = pendingDel; if (!p) return;
+    pendingDel = null; clearTimeout(p.timer); p.pill.remove();
+    try { trashedHere(await api('trashImages', p.ids), p.ids); }
+    catch (e) { toast(errMsg(e), 'err'); }
+    p.ids.forEach(id => goingAway.delete(id));
     renderLibrary();
+  }
+  addEventListener('beforeunload', () => { if (pendingDel) api('trashImages', pendingDel.ids).catch(() => {}); });
+  async function deleteItems(items) {
+    await flushDelete();
+    const ids = items.map(i => i.id);
+    for (const c of grid.querySelectorAll('.card')) if (c._item && ids.includes(c._item.id)) c.classList.add('lv-crumble');
+    await sleep(document.documentElement.classList.contains('motion-off') ? 0 : 380);
+    ids.forEach(id => goingAway.add(id));
+    renderLibrary();
+    const pill = make('div', 'lv-undo');
+    const undo = make('button', 'lv-undo-btn', 'Undo'); undo.type = 'button';
+    pill.append(make('span', '', items.length === 1 ? 'Deleted' : `${items.length} deleted`), undo, make('i', 'lv-undo-bar'));
+    document.body.append(pill);
+    pendingDel = { ids, pill, timer: setTimeout(flushDelete, 5000) };
+    undo.onclick = () => {
+      const p = pendingDel; if (!p) return;
+      pendingDel = null; clearTimeout(p.timer); pill.classList.add('out'); setTimeout(() => pill.remove(), 300);
+      ids.forEach(id => goingAway.delete(id));
+      renderLibrary();
+      requestAnimationFrame(() => { for (const c of grid.querySelectorAll('.card')) if (c._item && ids.includes(c._item.id)) c.classList.add('lv-back'); });
+    };
   }
   const ask = (q, def = '') => { const v = prompt(q, def); return v == null ? null : v.trim(); };
   function itemMenu(item, card) {
@@ -419,6 +449,7 @@
       { icon: '❒', label: 'Collection', sub: [...cols.map(c => ({ label: c, on: c === item.collection, run: async () => { await setCollectionOf([item.id], c); renderLibrary(); } })),
         '-', { label: 'New collection…', run: async () => { const c = ask('New collection name'); if (c) { await setCollectionOf([item.id], c); renderLibrary(); } } },
         ...(item.collection ? [{ label: 'Take out of "' + item.collection + '"', run: async () => { await setCollectionOf([item.id], ''); renderLibrary(); } }] : [])] },
+      { icon: '📌', label: 'Keep in Continue', run: () => dispatchEvent(new CustomEvent('vault-pin', { detail: item.id })) },
       { icon: '♥', label: oc ? 'Not original content' : 'Mark as original content', run: async () => { await setTagOn(item, OC_TAG, !oc); renderLibrary(); } },
       '-',
       { icon: '🗑', label: 'Delete', hint: 'Del', danger: true, run: () => deleteItems([item]) }
