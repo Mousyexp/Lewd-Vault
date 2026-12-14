@@ -840,13 +840,43 @@
     }
     window.vaultBrowserMenu = browserMenu; // (browsersetup.js opens it once the setup is done)
     // a click on the tile opens the menu (the page itself opens only through it, or on start-up)
+    // (and its Resume chip, shown while you're elsewhere, goes straight back to where you were)
+    const PLACE = 'imageVault.browserPlace';
+    let place = '';
+    try { place = localStorage.getItem(PLACE) || ''; } catch (e) {}
+    const resume = make('span', 'nt-resume');
+    resume.setAttribute('role', 'button');
+    resume.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg><b>Resume</b>';
+    navBtn.append(resume);
+    // the chip goes on press-and-release over it (not the tile's click: that opens the menu)
+    let armed = false;
+    resume.addEventListener('pointerdown', e => { if (e.button === 0) { armed = true; e.stopPropagation(); } });
+    resume.addEventListener('pointerleave', () => { armed = false; });
+    resume.addEventListener('pointerup', e => {
+      if (!armed || !place) return;
+      armed = false; e.stopPropagation();
+      const m = document.querySelector('.br-menu'); if (m) m.remove();
+      const p = place; setTimeout(() => openChoice(p));
+    });
     navBtn.addEventListener('click', e => {
       if (direct || !e.isTrusted) return;
       e.stopImmediatePropagation(); e.preventDefault();
+      if (e.target.closest('.nt-resume')) return; // (the chip acts on its own press, below)
       browserMenu();
     }, true);
-    // the tile shows as chosen while Videos or Audio is open too
-    const mark = () => navBtn.classList.toggle('br-on', ['videos', 'comics', 'audio'].some(id => { const b = otherBtn(id); return b && b.classList.contains('on'); }));
+    // the tile shows as chosen while Videos or Audio is open too; away from all of them it shows
+    // the Browser's own icon and the Resume chip
+    const mark = () => {
+      const now = current();
+      if (now && now !== place) { place = now; try { localStorage.setItem(PLACE, place); } catch (e) {} }
+      navBtn.classList.toggle('br-on', ['videos', 'comics', 'audio'].some(id => { const b = otherBtn(id); return b && b.classList.contains('on'); }));
+      const away = !now;
+      navBtn.classList.toggle('br-away', away);
+      navBtn.classList.toggle('can-resume', away && !!place);
+      resume.dataset.tip = 'Back to ' + (place === 'images' ? (window.vaultSiteName || 'Images') : place === 'videos' ? 'Videos' : 'Comics');
+      navBtn.querySelector('.nt-sub').textContent = away ? 'Images · Videos · Comics' : (now === 'images' ? (window.vaultSiteName || 'Images') : now === 'videos' ? 'Videos' : 'Comics');
+    };
+    window.vaultBrowserMark = mark;
     new MutationObserver(mark).observe(document.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['class'] });
   }
   const tab = make('section', 'hidden');
@@ -1059,7 +1089,8 @@
     q('.dc-back').disabled = !back.length; q('.dc-fwd').disabled = !fwd.length;
     q('.dc-back').title = back.length ? 'Back to ' + describe(back[back.length - 1].state) : 'Back';
     q('.dc-fwd').title = fwd.length ? 'Forward to ' + describe(fwd[fwd.length - 1].state) : 'Forward';
-    navBtn.querySelector('.nt-sub').textContent = cur ? cur.name : 'Gelbooru & more';
+    window.vaultSiteName = cur ? cur.name : '';
+    if (window.vaultBrowserMark) window.vaultBrowserMark();
   }
   let dragId = null;
   function placeholderFor(src, cur) {
@@ -1700,6 +1731,7 @@
       const card = make('div', 'ask-card');
       back.append(card);
       const audio = !!o.audio;
+      if (!audio) card.classList.add('ask-wide');
       const ans = { category: '', nsfw: 0, quality: 0 };
       // the item: its picture, title and source
       const head = make('div', 'ask-head');

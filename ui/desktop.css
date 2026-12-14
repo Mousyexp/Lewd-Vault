@@ -5069,3 +5069,110 @@ html.desktop #tab-add .vt-fields input { height: 48px; border-radius: 14px; font
 html.desktop #tab-add .vt-acts { display: flex; gap: 10px; }
 html.desktop #tab-add .vt-acts .btn { flex: 1; }
 html.motion-off #drop::before { animation: none; }
+
+/* Add: Paste links shrinks; Sync a folder sits between it and the PS Vita */
+html.desktop #tab-add .add-side > .add-links:not(.add-vita):not(.add-folder) { flex: 0 0 auto; }
+html.desktop #tab-add .add-side > .add-links:not(.add-vita):not(.add-folder) textarea { flex: none; height: 92px; min-height: 0; }
+html.desktop #tab-add .add-side > .add-folder { flex: 1 1 auto; }
+.add-folder .fs-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.add-folder .fs-pick { align-self: stretch; }
+.add-folder .fs-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--bg); border: 2px solid var(--line); }
+.add-folder .fs-name { min-width: 0; display: flex; flex-direction: column; }
+.add-folder .fs-name strong { font-size: 16px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.add-folder .fs-name small { font-size: 11.5px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.add-folder .fs-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74, 222, 128, .6); animation: fs-live 2s ease-out infinite; }
+.add-folder .fs-dot.busy { background: #facc15; animation-duration: .8s; }
+@keyframes fs-live { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .55); } 100% { box-shadow: 0 0 0 10px transparent; } }
+.add-folder .fs-acts { display: flex; gap: 10px; }
+.add-folder .fs-acts .btn { flex: 1; }
+.add-folder .fs-stop:hover { border-color: #f87171; color: #fca5a5; }
+html.motion-off .add-folder .fs-dot { animation: none; }
+
+/* "Add to your vault": two columns, so it fits without scrolling */
+.ask-card.ask-wide { width: min(940px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 26px; row-gap: 14px; align-items: start; }
+.ask-card.ask-wide > .ask-head, .ask-card.ask-wide > .ask-foot { grid-column: 1 / -1; }
+.ask-card.ask-wide > :nth-child(2) { grid-column: 1; grid-row: 2; }
+.ask-card.ask-wide > :nth-child(3) { grid-column: 2; grid-row: 2; }
+.ask-card.ask-wide > :nth-child(4) { grid-column: 2; grid-row: 3 / span 2; }
+.ask-card.ask-wide > :nth-child(5) { grid-column: 1; grid-row: 3; }
+.ask-card.ask-wide > :nth-child(6) { grid-column: 1; grid-row: 4; }
+.ask-card.ask-wide > .ask-foot { grid-row: 5; }
+.ask-card.ask-wide .ask-pic { width: 72px; height: 72px; }
+.ask-card.ask-wide .tagbox, .ask-card.ask-wide .tag-box { max-height: 120px; overflow-y: auto; }
+/* while tagging, the side windows step away (the tagging panel has the page) */
+html.desktop #tab-add:has(> #tagger:not(.hidden)) > .add-side { display: none; }
+
+/* Browser tile away from the Browser: its own icon back, and a Resume chip bottom-left */
+html.desktop nav [data-tab="discover"].br-away.has-logo::before { display: block; }
+html.desktop nav [data-tab="discover"].br-away .nt-logo { display: none !important; }
+.nt-resume { display: none; position: absolute; left: 12px; bottom: 12px; z-index: 2; align-items: center; gap: 7px; max-width: calc(100% - 92px); height: 34px; padding: 0 14px 0 10px;
+  border-radius: 999px; background: rgba(255, 255, 255, .94); color: #b8326f; font-size: 13px; font-weight: 900; box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .55);
+  transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), box-shadow .2s; animation: nt-resume-in .4s cubic-bezier(.3, 1.6, .5, 1); }
+.nt-resume svg { flex: none; width: 15px; height: 15px; }
+.nt-resume small { font-size: 11.5px; font-weight: 750; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-resume:hover { transform: scale(1.07); box-shadow: 0 0 0 3px rgba(255, 255, 255, .35), 0 10px 22px -8px rgba(0, 0, 0, .6); }
+.nt-resume:active { transform: scale(.95); }
+html.desktop nav [data-tab="discover"].can-resume .nt-resume { display: inline-flex; }
+html.desktop.side-compact nav [data-tab="discover"] .nt-resume { display: none !important; }
+@keyframes nt-resume-in { from { opacity: 0; transform: translateY(8px) scale(.8); } }
+html.motion-off .nt-resume { animation: none; }
+
+/* Library search: the ? stays put and opens a card of search tricks */
+html.desktop .search-help { cursor: pointer; transition: background .15s, color .15s, box-shadow .2s; }
+html.desktop .search-help:active, html.desktop .search-help:hover { transform: translateY(-50%) !important; }
+html.desktop .search-help:hover, html.desktop .search-help.on { color: #fff; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+.search-help-pop { position: absolute; z-index: 60; top: calc(100% + 10px); right: 0; width: 340px; display: grid; gap: 4px; padding: 14px; border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 97%, transparent); border: 1px solid var(--line); box-shadow: 0 22px 50px -12px rgba(0, 0, 0, .65);
+  transform-origin: 92% 0; animation: shp-in .28s cubic-bezier(.3, 1.5, .5, 1); }
+.search-help-pop > b { font-size: 15px; font-weight: 900; margin: 0 4px 6px; }
+.shp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.shp-row:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.shp-row code { font: 700 12.5px Consolas, monospace; padding: 4px 8px; border-radius: 8px; background: var(--bg); color: var(--accent); white-space: nowrap; }
+.shp-row span { font-size: 12.5px; color: var(--dim); text-align: right; }
+@keyframes shp-in { from { opacity: 0; transform: scale(.85) translateY(-6px); } }
+html.motion-off .search-help-pop { animation: none; }
+/* the folded Refine tab sits at the edge: the grid keeps clear of it */
+html.desktop .tags-folded .lib-main { padding-right: 34px; }
+.ask-card.ask-wide .ask-levels { gap: 4px; }
+.ask-card.ask-wide .ask-lv { min-width: 0; padding-left: 0; padding-right: 0; }
+.ask-card.ask-wide .ask-face svg, .ask-card.ask-wide .ask-face img { max-width: 100%; }
+.ask-card.ask-wide .ask-face { width: min(34px, 90%); height: auto; aspect-ratio: 1; }
+
+/* centred by `translate`, so the app's hover/press scale can't knock them sideways */
+.fs-fold { transform: none; translate: -50% 0; transition: bottom .25s cubic-bezier(.3, 1.3, .5, 1), opacity .2s, scale .15s; }
+.fs-fold:hover { transform: none !important; scale: 1.08; }
+.fs-fold:active { transform: none !important; scale: .94; }
+html.desktop .search-help { transform: none !important; translate: 0 -50%; }
+html.desktop .search-help:active { scale: .92; }
+
+/* the small tool icons (Stats, Clean up, Settings) aren't tilted, so their hover moves don't tilt them either */
+html.desktop nav :is([data-tab="stats"], [data-tab="cleanup"], [data-tab="settings"]):hover::before { transform: none; animation: none; }
+html.desktop nav [data-tab="stats"]:hover::before { transform-origin: 50% 100%; animation: nt-bars-flat .5s ease-out; }
+html.desktop nav [data-tab="cleanup"]:hover::before { animation: nt-wiggle-flat .45s ease-in-out; }
+html.desktop nav [data-tab="settings"]:hover::before { transform: rotate(90deg); }
+@keyframes nt-bars-flat { 0% { transform: scaleY(.5); } 60% { transform: scaleY(1.12); } 100% { transform: none; } }
+@keyframes nt-wiggle-flat { 0%, 100% { transform: none; } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+
+/* the You button: a person when no picture is chosen, and a squishy press */
+.tb-me-man { display: grid; place-items: center; width: 100%; height: 100%; color: var(--accent); }
+.tb-me-man svg { width: 64%; height: 64%; margin-top: 18%; }
+.tb-me:hover .tb-me-man svg { transform: translateY(-1px); }
+.tb-me.tb-press { animation: tb-press .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes tb-press { 0% { transform: scale(1); } 25% { transform: scale(.82); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.tb-me.tb-press::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--accent); animation: tb-ring .5s ease-out forwards; pointer-events: none; }
+@keyframes tb-ring { to { transform: scale(1.7); opacity: 0; } }
+html.motion-off .tb-me.tb-press, html.motion-off .tb-me.tb-press::after { animation: none; }
+
+/* a new version: a small card bottom-right */
+.upd-card { position: fixed; z-index: 170; right: 22px; bottom: 22px; display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 22px;
+  background: color-mix(in srgb, var(--panel) 97%, transparent); border: 1px solid var(--line); box-shadow: 0 22px 50px -12px rgba(0, 0, 0, .65);
+  animation: upd-in .45s cubic-bezier(.3, 1.5, .5, 1); }
+.upd-card.out { opacity: 0; transform: translateY(14px); transition: .25s; }
+.upd-ico { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-size: 20px; color: #fff; background: var(--accent); animation: upd-bob 1.6s ease-in-out infinite; }
+.upd-txt { display: grid; gap: 2px; margin-right: 6px; }
+.upd-txt b { font-size: 15px; font-weight: 900; }
+.upd-txt small { font-size: 12px; color: var(--dim); }
+.upd-card .btn { height: 42px; border-radius: 999px; padding: 0 18px; font-weight: 850; }
+@keyframes upd-in { from { opacity: 0; transform: translateY(30px) scale(.9); } }
+@keyframes upd-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+html.motion-off .upd-card, html.motion-off .upd-ico { animation: none; }

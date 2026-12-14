@@ -1717,6 +1717,16 @@ fn serve(vault: &Vault, req: &HttpRequest<Vec<u8>>) -> Response<Vec<u8>> {
             Err(e) => fail(502, e),
         };
     }
+    // /watch/<path>: a file in the folder Add keeps in sync (only that folder: see watch_folder)
+    if let Some(rest) = req.uri().path().strip_prefix("/watch/") {
+        let rel = PathBuf::from(percent_decode_str(rest).decode_utf8_lossy().into_owned());
+        let base = WATCHED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let ok = rel.components().all(|c| matches!(c, Component::Normal(_)));
+        return match base.filter(|_| ok).map(|b| fs::read(b.join(&rel))) {
+            Some(Ok(body)) => cors(200).header("Content-Type", phone::inbox_type(&rel.to_string_lossy())).header("Content-Length", body.len().to_string()).body(body).unwrap(),
+            _ => fail(404, "Not in the synced folder".into()),
+        };
+    }
     // /inbox/<name>: a picture or video shared to the app on a phone, waiting to be added (phone.rs)
     if let Some(rest) = req.uri().path().strip_prefix("/inbox/") {
         let name = percent_decode_str(rest).decode_utf8_lossy().into_owned();
@@ -2047,6 +2057,64 @@ fn open_pack(app: tauri::AppHandle, vault: State<'_, Arc<Vault>>) -> Res<Value> 
 }
 const B64S: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
+// Add → Sync a folder: the folder whose new pictures and videos are queued for tagging.
+// Only files inside it are served (vault://…/watch/<path>).
+static WATCHED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+const WATCH_KINDS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "mp4", "m4v", "mov", "webm", "mkv"];
+
+// pick: show the folder picker; else path: the folder chosen before (from the last run); "" stops.
+// Returns the folder now synced, or "" for none.
+#[tauri::command(async)]
+fn watch_folder(app: tauri::AppHandle, pick: bool, path: String) -> String {
+    let chosen: Option<PathBuf> = if pick {
+        #[cfg(desktop)]
+        {
+            use tauri_plugin_dialog::DialogExt;
+            match app.dialog().file().set_title("A folder to keep in sync").blocking_pick_folder().and_then(|f| f.into_path().ok()) {
+                Some(p) => Some(p),
+                None => return WATCHED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
+            }
+        }
+        #[cfg(not(desktop))]
+        { let _ = &app; None }
+    } else if path.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(path)).filter(|p| p.is_dir())
+    };
+    let shown = chosen.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+    *WATCHED.lock().unwrap_or_else(|e| e.into_inner()) = chosen;
+    shown
+}
+
+// The synced folder's pictures and videos (subfolders too, a few levels down): [path, size] pairs,
+// path relative to the folder with / between parts.
+#[tauri::command(async)]
+fn watch_scan() -> Vec<(String, u64)> {
+    let Some(base) = WATCHED.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut dirs = vec![(base.clone(), 0)];
+    while let Some((dir, depth)) = dirs.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') { continue; }
+            let p = e.path();
+            let Ok(meta) = e.metadata() else { continue };
+            if meta.is_dir() {
+                if depth < 4 { dirs.push((p, depth + 1)); }
+            } else if WATCH_KINDS.contains(&name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str()) && meta.len() > 0 {
+                if let Ok(rel) = p.strip_prefix(&base) {
+                    out.push((rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"), meta.len()));
+                }
+            }
+            if out.len() >= 5000 { return out; }
+        }
+    }
+    out.sort();
+    out
+}
+
 // "Another folder…" on the welcome screen: the system's folder picker.
 #[tauri::command(async)]
 fn pick_folder(app: tauri::AppHandle) -> Option<String> {
@@ -2196,13 +2264,16 @@ pub fn run() {
             let vault = for_files.clone();
             std::thread::spawn(move || responder.respond(serve(&vault, &request)));
         })
-        .invoke_handler(tauri::generate_handler![api, upload, bot_check, window_ready, window_action, pick_folder, restart_app, set_panic_key, set_panic_mode, pick_cover_video, unlock, export_excel, export_pack, open_pack, maint::install_update, phone::phone_native])
+        .invoke_handler(tauri::generate_handler![api, upload, bot_check, window_ready, window_action, pick_folder, watch_folder, watch_scan, restart_app, set_panic_key, set_panic_mode, pick_cover_video, unlock, export_excel, export_pack, open_pack, maint::install_update, phone::phone_native])
         .setup(move |app| {
             // the window starts hidden (no white flash) in the theme's background colour; the page
             // shows it once it has drawn itself (window_ready), or after 3 s whatever happens
             let theme = for_window.load_settings()["theme"].as_str().unwrap_or("rose").to_string();
             let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
                 .background_color(theme_background(&theme));
+            // it opens filling the screen (maximized: the taskbar stays reachable)
+            #[cfg(desktop)]
+            { window = window.maximized(true); }
             // the page builds every media URL from this one value (vaultUrl in sync-ui.mjs): on the
             // desktop the vault:// origin, on iOS the loopback media server's base (with its token)
             window = window.initialization_script(format!("window.__VAULT_ORIGIN = {};", serde_json::to_string(&vault_origin()).unwrap_or_else(|_| "\"\"".into())));

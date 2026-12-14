@@ -369,6 +369,32 @@
   searchHelp.type = 'button';
   searchHelp.title = 'tag1 tag2: both · -tag: without · ~a ~b: either · blue_*: wildcard · category:x collection:x name:x kind:video tagcount:0 · a: c: s: m: = artist, character, series, meta';
   search.append(make('span', 'search-icon'), searchInput, searchHelp);
+  // the ? opens a small card of what the search understands; a row's example goes into the search
+  {
+    const ROWS = [['beach girl', 'both tags'], ['-spicy', 'without a tag'], ['~cat ~fox', 'either one'], ['blue_*', 'any tag starting so'],
+      ['category:Beach', 'one category'], ['collection:x', 'one collection'], ['kind:video', 'only videos'], ['tagcount:0', 'not tagged yet'],
+      ['a:name  c:name', 'artist, character'], ['s:name  m:name', 'series, meta']];
+    let pop = null;
+    const close = () => { if (pop) { pop.remove(); pop = null; searchHelp.classList.remove('on'); } };
+    searchHelp.removeAttribute('title');
+    searchHelp.setAttribute('aria-label', 'What the search understands');
+    searchHelp.onclick = e => {
+      e.stopPropagation();
+      if (pop) return close();
+      pop = make('div', 'search-help-pop');
+      pop.append(make('b', '', 'Search tricks'));
+      for (const [ex, what] of ROWS) {
+        const r = make('button', 'shp-row'); r.type = 'button';
+        r.append(make('code', '', ex), make('span', '', what));
+        r.onclick = () => { searchInput.value = (searchInput.value.trim() + ' ' + ex.split('  ')[0]).trim(); searchInput.dispatchEvent(new Event('input')); searchInput.focus(); close(); };
+        pop.append(r);
+      }
+      search.append(pop);
+      searchHelp.classList.add('on');
+      setTimeout(() => addEventListener('pointerdown', function away(ev) { if (!pop || !pop.contains(ev.target)) { removeEventListener('pointerdown', away, true); if (ev.target !== searchHelp) close(); } }, true));
+    };
+    addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  }
   libMain.append(search, ...lib.children);
   layout.append(libMain, panel);
   lib.append(layout);

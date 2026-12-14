@@ -788,9 +788,24 @@
     try {
       updateInfo = await api('updateCheck');
       drawMaint();
-      if (updateInfo.newer && !loud) toast(`Lewd Vault ${updateInfo.latest} is out: Settings → Updates`, 'ok');
+      if (updateInfo.newer && !loud) offerUpdate();
       else if (loud) toast(updateInfo.newer ? `Version ${updateInfo.latest} is ready to install` : 'You have the newest version', 'ok');
     } catch (e) { if (loud) toast(errMsg(e), 'err'); }
+  }
+  // a new release: a small card asks once per version; Update now downloads it, installs it and reopens the app
+  function offerUpdate() {
+    const SKIP = 'imageVault.updateSkip';
+    if (!updateInfo || !updateInfo.newer || localStorage.getItem(SKIP) === updateInfo.latest || document.querySelector('.upd-card')) return;
+    const card = make('div', 'upd-card');
+    card.append(make('span', 'upd-ico', '⬆'));
+    const txt = make('div', 'upd-txt');
+    txt.append(make('b', '', `Lewd Vault ${updateInfo.latest} is out`), make('small', '', 'It installs and reopens by itself.'));
+    const go = make('button', 'btn primary', 'Update now'); go.type = 'button';
+    const later = make('button', 'btn', 'Later'); later.type = 'button';
+    go.onclick = () => { card.remove(); runUpdate(); };
+    later.onclick = () => { try { localStorage.setItem(SKIP, updateInfo.latest); } catch (e) {} card.classList.add('out'); setTimeout(() => card.remove(), 250); };
+    card.append(txt, later, go);
+    document.body.append(card);
   }
   async function runUpdate() {
     if (!updateInfo || !updateInfo.url) return;
@@ -813,8 +828,8 @@
   setupReady.then(() => {
     drawMaint();
     // once a day, quietly
-    const last = +(localStorage.getItem('imageVault.updateCheck') || 0);
-    if (Date.now() - last > 864e5) { try { localStorage.setItem('imageVault.updateCheck', String(Date.now())); } catch (e) {} setTimeout(() => checkUpdate(false), 20000); }
+    // at every start (a little after, so start-up stays quick), then every six hours while open
+    if (inTauri) { setTimeout(() => checkUpdate(false), 8000); setInterval(() => checkUpdate(false), 6 * 3600e3); }
   });
 
   // =====================================================================================

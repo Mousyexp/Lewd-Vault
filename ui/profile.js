@@ -89,7 +89,7 @@
   const me = make('button', 'tb-me');
   me.type = 'button';
   me.title = 'You: level, badges, sessions';
-  me.onclick = () => openProfile();
+  me.onclick = () => { me.classList.remove('tb-press'); void me.offsetWidth; me.classList.add('tb-press'); setTimeout(() => me.classList.remove('tb-press'), 500); openProfile(); };
   // the streak, like a game's: a flame and the days in a row (it opens the sessions too)
   const flame = make('button', 'tb-streak');
   flame.type = 'button';
@@ -111,7 +111,12 @@
       if (profile.avatarMoving && it.previewId) { const v = make('video'); Object.assign(v, { muted: true, loop: true, autoplay: true, playsInline: true, src: vaultUrl(it.previewId) }); pic.append(v); }
       else { const im = make('img'); im.src = thumbSrc(it, 240); im.alt = ''; pic.append(im); }
       place(pic.firstChild);
-    } else pic.append(make('span', '', '♥'));
+    } else {
+      // no picture chosen: a person, so it plainly reads as "you"
+      const man = make('span', 'tb-me-man');
+      man.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8.2" r="4.2"/><path d="M3.8 21c.6-4.4 4-7 8.2-7s7.6 2.6 8.2 7z"/></svg>';
+      pic.append(man);
+    }
     me.append(pic);
     const lv = make('i', 'tb-me-lv', String(levelOf(xpOf(statsNow())).level));
     me.append(lv);
