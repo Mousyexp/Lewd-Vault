@@ -8,6 +8,7 @@
   'use strict';
   if (!window.vaultUI) return;
   const { make } = window.vaultUI;
+  const thumbSrc = (item, w) => `${vaultOrigin()}/t/${encodeURIComponent(item.thumb)}?w=${w}`;
   const wrap = (name, after) => {
     const orig = window[name];
     if (typeof orig !== 'function') return;
@@ -183,5 +184,184 @@
     const mark = () => slSub.parentElement.classList.toggle('nt-live', /running/i.test(slSub.textContent));
     new MutationObserver(mark).observe(slSub, { childList: true, characterData: true, subtree: true });
     mark();
+  }
+
+  // =====================================================================================
+  // The sidebar's foot: Continue (the last three things opened, a click picks up where you were) over a
+  // status pill that only shows what's going on (Drive, downloads, a slideshow session, unread chats)
+  // =====================================================================================
+  {
+    const header = document.querySelector('header'), nav = header && header.querySelector('nav');
+    if (nav) {
+      const dock = make('div', 'sd-dock');
+      const cont = make('div', 'sd-cont hidden'), pill = make('div', 'sd-pill hidden');
+      dock.append(cont, pill);
+      nav.after(dock);
+      const KEY = 'imageVault.recent';
+      let recent = [];
+      try { recent = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+      const remember = r => {
+        recent = [r, ...recent.filter(x => !(x.k === r.k && x.id === r.id))].slice(0, 3);
+        try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch (e) {}
+        drawCont();
+      };
+      // what was opened: an item in the full view, or a book in the reader
+      const od = window.openDetail;
+      if (typeof od === 'function') window.openDetail = function (item) { try { if (item && item.id) remember({ k: 'i', id: item.id }); } catch (e) {} return od.apply(this, arguments); };
+      const hookBooks = () => {
+        const C = window.vaultComics;
+        if (!C || C._sd) return !!C;
+        const ob = C.openVaultBook; C._sd = true;
+        C.openVaultBook = function (title) { remember({ k: 'b', id: title }); return ob.apply(this, arguments); };
+        return true;
+      };
+      if (!hookBooks()) { const t = setInterval(() => { if (hookBooks()) clearInterval(t); }, 500); setTimeout(() => clearInterval(t), 20000); }
+      let resume = {};
+      const loadResume = () => api('kvGet', 'resume').then(r => { resume = r || {}; drawCont(); }).catch(() => {});
+      addEventListener('vault-resume-changed', loadResume);
+      const fmt = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+      function drawCont() {
+        if (!library) return;
+        const cards = [];
+        for (const r of recent) {
+          let item, label, frac = 0, open;
+          if (r.k === 'b') {
+            item = library.find(i => i.collection === r.id);
+            if (!item) continue;
+            const pages = library.filter(i => i.collection === r.id).length;
+            const p = window.vaultComics && window.vaultComics.libraryProgress(item, pages);
+            label = p ? `p. ${p.at}` : 'Book'; frac = p ? p.at / p.of : 0;
+            open = () => window.vaultComics.openVaultBook(r.id);
+          } else {
+            item = library.find(i => i.id === r.id);
+            if (!item) continue;
+            const res = resume[item.id];
+            if (item.kind === 'video') { label = res ? fmt(res.t) : fmt(item.duration); frac = res && item.duration ? res.t / item.duration : 0; }
+            else label = item.kind === 'gif' ? 'GIF' : '';
+            open = () => {
+              openDetail(item, [item]);
+              if (res && res.t) { const v = document.getElementById('detailVideo'); v && v.addEventListener('loadedmetadata', () => { if (v.duration > res.t) v.currentTime = res.t; }, { once: true }); }
+            };
+          }
+          const b = make('button', 'sd-card' + (r.k === 'b' ? ' book' : item.kind === 'video' ? ' video' : ''));
+          b.type = 'button'; b.title = item.collection && r.k === 'b' ? item.collection : item.name || '';
+          const im = make('img'); im.alt = ''; im.src = thumbSrc(item, 200); b.append(im);
+          if (label) b.append(make('span', 'sd-lab', label));
+          if (frac > 0) { const bar = make('i', 'sd-bar'); bar.style.width = Math.min(100, frac * 100).toFixed(0) + '%'; b.append(bar); }
+          b.onclick = open;
+          cards.push(b);
+        }
+        cont.classList.toggle('hidden', !cards.length);
+        if (!cards.length) return;
+        const row = make('div', 'sd-row'); row.append(...cards);
+        cont.replaceChildren(make('h5', '', 'Continue'), row);
+      }
+      // the pill: only what's happening right now
+      const go = tab => { const b = document.querySelector(`nav [data-tab="${tab}"]`); if (b) b.click(); };
+      let lastPill = '';
+      function drawPill() {
+        const parts = [];
+        const d = window.vaultDrive && window.vaultDrive.state();
+        if (d && d.connected) {
+          if (d.state === 'syncing') parts.push(['sync busy', '☁️', 'Syncing', 'settings']);
+          else if (d.state === 'error') parts.push(['sync err', '☁️', 'Sync failed', 'settings']);
+          else parts.push(['sync', '☁️', 'Synced', 'settings']);
+        }
+        const chip = document.querySelector('nav [data-tab="discover"] .nt-dl.on');
+        if (chip) parts.push(['dl busy', '⬇', chip.textContent.trim() || '…', 'dl']);
+        const live = document.querySelector('nav .nt-live');
+        if (live) parts.push(['show', '⏱', 'Session', 'slideshow']);
+        const badge = document.querySelector('.ch-navbadge');
+        const n = badge && badge.offsetParent && badge.textContent.trim();
+        if (n) parts.push(['chat', '💬', n, 'chat']);
+        const key = parts.map(p => p.join('|')).join(';');
+        if (key === lastPill) return;
+        lastPill = key;
+        // only Drive "Synced" alone is calm: then the pill stays, quiet
+        pill.classList.toggle('hidden', !parts.length);
+        pill.replaceChildren(...parts.map(([cls, ic, text, to]) => {
+          const b = make('button', 'sd-part ' + cls); b.type = 'button';
+          b.append(make('i', '', ic), make('span', '', text));
+          b.onclick = () => { if (to === 'dl') { const f = document.querySelector('.dl-fab'); if (f) f.click(); } else go(to); };
+          return b;
+        }));
+        if (parts.length) { pill.classList.remove('pop'); void pill.offsetWidth; pill.classList.add('pop'); }
+      }
+      setInterval(() => { if (!document.hidden) drawPill(); }, 1000);
+      (async () => { while (!library) await new Promise(r => setTimeout(r, 100)); loadResume(); drawCont(); drawPill(); })();
+      const rl = window.renderLibrary;
+      if (typeof rl === 'function') { let t = 0; window.renderLibrary = function () { const r = rl.apply(this, arguments); clearTimeout(t); t = setTimeout(drawCont, 300); return r; }; }
+    }
+  }
+
+  // =====================================================================================
+  // The Library's top: a big title with the count, the category as a pill that pops open into the
+  // picture squares, and the search on the same row. Sort, filters and size move to the right pane
+  // ("Refine", over the tags).
+  // =====================================================================================
+  {
+    const lib = document.getElementById('tab-library');
+    const main = lib && lib.querySelector('.lib-main'), search = main && main.querySelector('.searchbar');
+    const frow = main && main.querySelector('.lib-filterrow'), tile = frow && frow.querySelector('.cat-tile');
+    const filters = frow && frow.querySelector('.filters');
+    const panel = lib && lib.querySelector('.tag-panel'), layoutEl = lib && lib.querySelector('.lib-layout');
+    if (search && tile && filters && panel) {
+      lib.classList.add('lh2');
+      const head = make('div', 'lh-head');
+      const title = make('h1', 'lh-title'); const n = make('small', 'lh-n');
+      title.append(make('span', '', 'Library'), n);
+      search.before(head);
+      head.append(title, tile, search);
+      const chipsBox = filters.querySelector('.lf-chips');
+      if (chipsBox) head.append(chipsBox);
+      tile.classList.add('cat-pill');
+      // the count in the title: the number of what's shown
+      const cnt = document.getElementById('count');
+      const drawN = () => { const m = cnt && cnt.textContent.match(/[\d,.\s]+/); n.textContent = m ? m[0].trim() : ''; };
+      if (cnt) new MutationObserver(drawN).observe(cnt, { childList: true, characterData: true, subtree: true });
+      drawN();
+      // Refine: the sort, the filters (out of their popover) and the size, as a box at the top of the pane
+      const refine = make('div', 'rf-box');
+      refine.append(make('h4', '', 'Refine'));
+      const field = id => { const el = document.getElementById(id); return el && el.closest('div'); };
+      for (const id of ['fSort', 'fKind', 'fNsfw', 'fQ', 'fLayout']) { const f = field(id); if (f) { f.classList.add('rf-field'); refine.append(f); } }
+      const zoom = filters.querySelector('.zoom');
+      if (zoom) { const z = make('div', 'rf-field rf-zoom'); z.append(make('label', 'f', 'Size'), zoom); refine.append(z); }
+      const fbtn = filters.querySelector('.lf-btn'); if (fbtn) fbtn.classList.add('hidden');
+      frow.classList.add('hidden');
+      // the pane redraws its insides: keep Refine on top
+      const keep = () => { if (panel.firstChild !== refine) panel.prepend(refine); };
+      new MutationObserver(keep).observe(panel, { childList: true });
+      keep();
+      // the fold button says Refine now, with a dot when a filter is on
+      const fold = layoutEl.querySelector('.tp-fold');
+      const DEF = { fKind: '', fNsfw: '10', fQ: '0' };
+      const drawDot = () => {
+        if (!fold) return;
+        const on = Object.keys(DEF).some(id => document.getElementById(id) && document.getElementById(id).value !== DEF[id]);
+        fold.classList.toggle('rf-on', on);
+        const sm = fold.querySelector('small'); if (sm) sm.textContent = 'Refine';
+      };
+      if (fold) new MutationObserver(drawDot).observe(fold, { childList: true });
+      for (const id of Object.keys(DEF)) { const el = document.getElementById(id); if (el) el.addEventListener('change', drawDot); }
+      drawDot();
+      // the category menu pops open from the pill
+      const pop = document.querySelector('.cat-pop');
+      if (pop) {
+        // (it watches only for the menu opening or closing: its own class changes don't count)
+        let open = false;
+        new MutationObserver(() => {
+          const now = !pop.classList.contains('hidden');
+          if (now === open) return;
+          open = now;
+          tile.classList.toggle('open', now);
+          if (!now) return pop.classList.remove('cp-in');
+          const r = tile.getBoundingClientRect();
+          pop.style.left = r.left + 'px'; pop.style.top = (r.bottom + 10) + 'px';
+          [...pop.children].forEach((c, k) => c.style.setProperty('--k', Math.min(k, 14)));
+          pop.classList.remove('cp-in'); void pop.offsetWidth; pop.classList.add('cp-in');
+        }).observe(pop, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
   }
 })();

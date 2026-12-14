@@ -14,6 +14,7 @@
   const box = make('div', 'st-group gd-box');
   $('storageInfo').parentElement.append(box);
   let st = null, poll = null, lastFinished = null;
+  window.vaultDrive = { state: () => st }; // (the sidebar's status pill reads it)
 
   const btn = (cls, label, fn) => { const b = make('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.onclick = fn; return b; };
   const call = async (name, ...args) => { try { return await api(name, ...args); } catch (e) { toast(errMsg(e), 'err'); return null; } };

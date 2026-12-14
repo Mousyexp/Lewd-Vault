@@ -77,8 +77,14 @@ ones in the chosen category.
 ## The Library
 
 - **Search** by tags: `blue_hair -sketch ~cat ~dog artist:*` (all of, none of, any of, wildcard).
-- **Filters**: category, type, NSFW up to, rating, sort (including a "For you" order), and five
-  layouts (rows, even grid, masonry, big cards, list).
+- **The top row**: the title with how many items are shown, the **category pill** (click it: every
+  category pops open as a square with its pictures) and the search.
+- **Refine** (the right pane, over the tags): sort (including a "For you" order), type, NSFW up to,
+  rating, layout (rows, even grid, masonry, big cards, list) and the picture size. A dot on its
+  folded tab means a filter is on.
+- **The sidebar's foot**: **Continue** shows the last three things you opened (a video where you
+  stopped, a book on its page); a click picks up there. Under it, a small pill shows only what's going
+  on: Google Drive, downloads, a slideshow session, unread chats.
 - **The Tags panel** shows what you're filtering by at the top (click one to drop it), then artists, characters, series, tags and meta as folds of pills sized by how often they appear. Click a pill to show only items with it, right-click it (or its small –) to leave it out, and use **Find a tag** to search the pane. **Tag all shown** is folded at the bottom.
 - **Many at once**: Ctrl/Shift-click to select, then re-rate, re-tag, move or bin them together.
 - **Right-click** a tile for everything else: edit the picture, change category or level, find the
