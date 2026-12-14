@@ -4996,3 +4996,47 @@ html.motion-off :is(.lh-n, .tp-pills > *, .card.lv-bounce, .lv-empty-art, .vp-bl
 html.motion-off .dc-tile::after, html.motion-off #saveBtn::before, html.motion-off #saveBtn::after, html.motion-off #toast::after { animation: none !important; }
 html.motion-off .dc-tile.just-saved::after { display: none; }
 html.motion-off .vp-bloom, html.motion-off .vp-ripple { display: none; }
+
+/* =====================================================================================
+   Hover: a thick pink squircle drawn inside the item's edge, glowing inward
+   ===================================================================================== */
+html.desktop :is(#grid .card, .dc-tile, .ctile, .vd-card .vd-pic, .cm-card .cm-cover) { transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), border-radius .25s ease, filter .2s; }
+.vd-card .vd-pic::after, .cm-card .cm-cover::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; }
+html.desktop :is(#grid .card, .dc-tile, .ctile):hover, html.desktop .vd-card:hover .vd-pic, html.desktop .cm-card:hover .cm-cover {
+  border-radius: 20px; overflow: hidden; box-shadow: none !important; z-index: 3; }
+html.desktop :is(#grid .card, .dc-tile, .ctile):hover::after, html.desktop .vd-card:hover .vd-pic::after, html.desktop .cm-card:hover .cm-cover::after {
+  border-radius: 20px; background: none;
+  box-shadow: inset 0 0 0 5px #ff5fa8, inset 0 0 22px 9px color-mix(in srgb, #ff5fa8 60%, transparent), inset 0 0 0 7px color-mix(in srgb, #fff 25%, transparent) !important;
+  animation: sq-in .3s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes sq-in { from { box-shadow: inset 0 0 0 0 #ff5fa8, inset 0 0 0 0 transparent; opacity: 0; } }
+html.is-scrolling #grid .card:hover::after { box-shadow: none !important; animation: none; }
+html.motion-off :is(#grid .card, .dc-tile, .ctile):hover::after { animation: none; }
+
+/* =====================================================================================
+   The video player: larger, bolder, rounder controls that grow when pointed at
+   ===================================================================================== */
+.vp-bar { padding: 34px 22px 16px; }
+.vp-row { gap: 8px; margin-top: 10px; }
+.vp-btn { height: 48px; min-width: 48px; padding: 0 12px; border-radius: 999px; font-weight: 800; font-size: 14px;
+  background: rgba(255, 255, 255, .1); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+  transition: transform .22s cubic-bezier(.2, 1.6, .4, 1), background .15s, box-shadow .2s, min-width .22s ease; }
+.vp-btn svg { width: 26px; height: 26px; stroke-width: 2.6; }
+.vp-btn:hover, .vp-btn:focus-visible { transform: scale(1.14); background: rgba(255, 255, 255, .22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent); }
+.vp-btn:active { transform: scale(.94); }
+.vp-btn.on { background: var(--accent); color: #fff; box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 70%, transparent); }
+/* play is the big one */
+.vp-btn.vp-play { height: 58px; min-width: 58px; background: var(--accent); color: #fff; box-shadow: 0 6px 20px -4px color-mix(in srgb, var(--accent) 80%, transparent); }
+.vp-btn.vp-play svg { width: 30px; height: 30px; }
+.vp-btn.vp-play:hover { transform: scale(1.12); }
+.vp-time { font-size: 15px; font-weight: 800; margin-left: 10px; padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, .35); }
+/* the bar: thicker, and fatter still under the mouse */
+.vp-track { height: 26px; }
+.vp-track::before, .vp-track :is(.vp-buffered, .vp-played, .vp-loop) { height: 7px !important; transition: height .2s cubic-bezier(.2, 1.5, .4, 1); }
+.vp-track:hover::before, .vp.dragging .vp-track::before, .vp-track:hover :is(.vp-buffered, .vp-played, .vp-loop), .vp.dragging .vp-track :is(.vp-buffered, .vp-played, .vp-loop) { height: 13px !important; }
+.vp-played { border-radius: 99px; box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); }
+.vp-knob { width: 22px; height: 22px; margin-top: -11px; right: -11px; }
+.vp-track:hover .vp-knob, .vp.dragging .vp-knob { transform: scale(1.15); }
+/* the volume slider widens when pointed at */
+.vp-vol { width: 80px; height: 8px; transition: width .25s cubic-bezier(.2, 1.4, .4, 1); }
+.vp-row:has(.vp-vol:hover, .vp-mute:hover) .vp-vol, .vp-vol:focus { width: 140px; }
+html.motion-off .vp-btn:hover { transform: none; }
