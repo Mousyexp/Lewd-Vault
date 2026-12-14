@@ -856,7 +856,14 @@
   // place (at most 1.5 s; the backend shows it after 3 s regardless).
   const firstScreen = async () => {
     for (let i = 0; i < 150; i++) {
-      const imgs = [...document.querySelectorAll('#grid img, #cleanGrid img')].filter(im => { const r = im.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
+      // (only the first screenful: reading the place of every picture in a big vault took most of a second)
+      const imgs = [];
+      for (const im of document.querySelectorAll('#grid img, #cleanGrid img')) {
+        const r = im.getBoundingClientRect();
+        if (r.top >= innerHeight) break;
+        if (r.width && r.bottom > 0) imgs.push(im);
+        if (imgs.length > 60) break;
+      }
       if (!imgs.length && !$('tab-library').classList.contains('hidden') && library && library.length && i < 40) { await sleep(10); continue; }
       if (imgs.every(im => im.complete)) return;
       await sleep(10);

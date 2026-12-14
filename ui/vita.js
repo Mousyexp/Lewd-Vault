@@ -45,7 +45,11 @@
     find.disabled = false; find.textContent = 'Find';
   }
   find.onclick = () => look(false);
-  if (!addr.value) look(true);
+  // (looking scans the network: done the first time the card is on screen, not at every start-up)
+  if (!addr.value) {
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); if (!addr.value) look(true); } });
+    io.observe(box);
+  }
 
   async function connect() {
     if (busy) return;

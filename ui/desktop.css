@@ -1939,7 +1939,9 @@ html.desktop #grid[data-layout="big"] .card.held, html.desktop #grid[data-layout
 
 /* ★★★: pink, gently pulsing */
 .q3-mark { position: absolute; right: 6px; top: 6px; z-index: 2; padding: 1px 6px 2px; border-radius: 99px; font-size: 10.5px; letter-spacing: 1px; pointer-events: none;
-  background: rgba(20, 6, 14, .55); color: #ff4f9a; animation: pink-pulse 1.8s ease-in-out infinite; }
+  background: rgba(20, 6, 14, .55); color: #ff4f9a; text-shadow: 0 0 8px rgba(255, 79, 154, .55); }
+/* (one pulse per card kept the whole grid redrawing 60 times a second while idle: it pulses only on hover) */
+.card:hover .q3-mark { animation: pink-pulse 1.8s ease-in-out infinite; }
 html.is-scrolling .q3-mark { animation: none; }
 #dQ.q3 { color: #ff4f9a; border-color: color-mix(in srgb, #ff4f9a 60%, var(--line)); animation: pink-pulse 1.8s ease-in-out infinite; }
 .stars button[data-q="3"].on { color: #ff4f9a !important; border-color: #ff4f9a !important; animation: pink-pulse 1.8s ease-in-out infinite; }

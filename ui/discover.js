@@ -722,9 +722,10 @@
   const PRESETS = CATALOG; // (older settings used this name)
 
   // ---------- settings (on this PC, see web.rs) ----------
-  let cfg = null;
+  let cfg = null, savedCfg = '';
   async function loadConfig() {
     cfg = await api('loadSources').catch(() => null);
+    if (cfg) savedCfg = JSON.stringify(cfg);
     if (!cfg || !Array.isArray(cfg.sources)) {
       const first = ['danbooru', 'safebooru', 'gelbooru', 'yandere', 'konachan', 'rule34', 'e621', 'bing'];
       cfg = { sources: CATALOG.filter(p => first.includes(p.id)).map(p => ({ ...p, user: '', key: '', enabled: true })), active: 'danbooru', blacklist: '', ratings: [...RATINGS], categories: {} };
@@ -772,7 +773,12 @@
       saveConfig();
     }
   }
-  const saveConfig = () => api('saveSources', cfg).catch(e => toast(errMsg(e), 'err'));
+  // (nothing is written when nothing changed: leaving a source as it was is the usual case)
+  const saveConfig = () => {
+    const now = JSON.stringify(cfg);
+    if (now === savedCfg) return Promise.resolve();
+    return api('saveSources', cfg).then(r => { savedCfg = now; return r; }).catch(e => toast(errMsg(e), 'err'));
+  };
   const enabled = () => cfg.sources.filter(s => s.enabled);
   const sourceById = id => cfg.sources.find(s => s.id === id);
   const ready = s => s.kind === 'reddit' ? true : !s.needsKey || (s.user && s.key); // (Reddit works without an app id, through its public feeds)
