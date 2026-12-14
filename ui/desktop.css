@@ -5187,3 +5187,76 @@ html.desktop .bs-pill:active { scale: .95; }
 .bs-ico img { width: 20px; height: 20px; object-fit: contain; }
 .bs-ico.letter { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); color: var(--text); font-size: 13px; font-weight: 900; }
 .bs-pill.on .bs-ico { box-shadow: 0 0 0 2px rgba(255, 255, 255, .7); }
+
+/* vault location: two big choices, the cloud services only after "cloud" */
+.wl-grid.wl-top { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.wl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(520px, 100%); }
+.wl-big { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 16px 22px;
+  border-radius: 22px; border: 1.5px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); color: inherit;
+  cursor: pointer; transition: border-color .2s, background .2s, translate .25s cubic-bezier(.3, 1.6, .5, 1), box-shadow .25s; }
+.wl-big:hover { translate: 0 -3px; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.wl-big:active { scale: .97; }
+.wl-big.current { border-color: var(--accent); }
+.wl-big-ico { width: 52px; height: 52px; display: grid; place-items: center; }
+.wl-big-ico svg { width: 46px; height: 46px; }
+.wl-big b { font-size: 17px; font-weight: 800; }
+.wl-big small { font-size: 12.5px; opacity: .7; }
+.wl-big .wl-badge { position: absolute; top: 10px; right: 10px; }
+.wl-links { display: flex; gap: 22px; font-size: 13.5px; }
+.wl-back { align-self: flex-start; margin-bottom: 8px; font-size: 14px; }
+.wl-grid.wl-cloud { animation: wl-in .3s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes wl-in { from { opacity: 0; translate: 16px 0; } }
+html.motion-off .wl-grid.wl-cloud { animation: none; }
+
+/* =====================================================================================
+   The full view's details: a floating bar on the right (quick actions); the details panel
+   shows beside it on hover (or I / ✎ pins it), only as tall as it needs, centred on the right.
+   (Replaces scrolling down to the details.)
+   ===================================================================================== */
+html.desktop:not(.phone) #detail, html.desktop:not(.phone) #detail.no-info { overflow: hidden; }
+html.desktop:not(.phone) #detail .big { transform: none; height: calc(100vh - var(--bar, 0px)); }
+html.desktop:not(.phone) #detail .big :is(img, video) { border-radius: 0; }
+html.desktop:not(.phone) #detail .big :is(.filmstrip, .fs-fold, .nav-arrow, .lv-edit-btn) { opacity: 1; }
+html.desktop:not(.phone) #detail .big::after, html.desktop:not(.phone) #detail .info-toggle, html.desktop:not(.phone) #detail .view-bin { display: none !important; }
+.dt-rail { display: none; }
+html.desktop:not(.phone) .dt-rail { position: fixed; z-index: 6; right: 16px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px; border-radius: 26px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 18px 50px -18px rgba(0, 0, 0, .8);
+  animation: dt-rail-in .4s cubic-bezier(.2, 1.3, .4, 1) both; }
+#detail.hidden .dt-rail, html.vp-fullscreen .dt-rail { display: none !important; }
+@keyframes dt-rail-in { from { opacity: 0; translate: 30px -50%; } }
+.dt-b { width: 52px; min-height: 52px; display: grid; place-items: center; border: 0; border-radius: 18px; background: rgba(255, 255, 255, .06); color: var(--text);
+  cursor: pointer; font-weight: 800; line-height: 1; transition: background .2s, scale .25s cubic-bezier(.3, 1.6, .5, 1), box-shadow .2s; }
+.dt-b:hover { scale: 1.08; background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
+.dt-b:active { scale: .92; }
+.dt-b svg { width: 22px; height: 22px; }
+.dt-like { gap: 1px; padding: 6px 0; }
+.dt-like span { font-size: 22px; color: var(--accent); }
+.dt-like i { font-style: normal; font-size: 11px; opacity: .8; }
+.dt-like.on { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.dt-stars span { font-size: 13px; color: #ffd166; letter-spacing: -1px; }
+.dt-stars[data-q="3"] { box-shadow: inset 0 0 0 2px rgba(255, 209, 102, .55); }
+.dt-nsfw { gap: 1px; padding: 6px 0; }
+.dt-nsfw small { font-size: 9px; letter-spacing: .06em; opacity: .7; }
+.dt-nsfw b { font-size: 18px; color: hsl(var(--h, 320) 90% 70%); }
+.dt-del:hover { background: rgba(255, 80, 100, .22); box-shadow: inset 0 0 0 2px rgba(255, 80, 100, .6); color: #ff8094; }
+.dt-sep { width: 26px; height: 1px; background: var(--line); margin: 2px 0; }
+.dt-b.pop { animation: dt-pop .4s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes dt-pop { 40% { scale: 1.25; } }
+html.desktop #detail.dt-pin .dt-edit { background: var(--accent); color: #fff; }
+/* the panel: beside the bar, its own height, centred */
+html.desktop:not(.phone) #detail aside, html.desktop:not(.phone) #detail.no-info aside {
+  position: fixed; z-index: 5; right: 92px; top: 50%; left: auto; bottom: auto; width: 340px; max-width: none; min-height: 0; max-height: 82vh; margin: 0;
+  overflow-y: auto; padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 24px;
+  background: color-mix(in srgb, var(--panel) 95%, transparent); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .85);
+  opacity: 0; pointer-events: none; translate: 18px -50%; scale: .97; transform-origin: 100% 50%;
+  transition: opacity .2s, translate .3s cubic-bezier(.2, 1.2, .4, 1), scale .3s cubic-bezier(.2, 1.2, .4, 1); }
+html.desktop:not(.phone) #detail aside::before { display: none; }
+html.desktop:not(.phone) #detail:is(.dt-show, .dt-pin) aside { opacity: 1; pointer-events: auto; translate: 0 -50%; scale: 1; }
+html.desktop:not(.phone) #detail aside > :first-child { margin-top: 0; }
+html.desktop:not(.phone) #detail aside .filename { margin: 0 0 10px; font-size: 16px; overflow-wrap: anywhere; }
+html.desktop:not(.phone) #detail aside .actions { margin-top: 10px; }
+html.vp-fullscreen #detail aside { display: none !important; }
+html.motion-off .dt-rail, html.motion-off .dt-b.pop { animation: none; }
+html.motion-off #detail aside { transition: none; }

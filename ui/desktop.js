@@ -660,6 +660,66 @@
   });
   $('saveBtn').textContent = 'Save';
 
+  // ---------- full view: a floating bar on the right; its details panel shows on hover ----------
+  // (no scrolling down to the details any more: the bar holds the quick actions, hovering it, or I,
+  // brings the full details next to it, as short as they are, centred on the right side)
+  {
+    const SV = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const rail = make('div', 'dt-rail');
+    const rb = (cls, tip, html, on) => { const b = make('button', 'dt-b ' + cls); b.type = 'button'; b.title = tip; b.innerHTML = html; b.onclick = on; rail.append(b); return b; };
+    const likeB = rb('dt-like', 'Appreciate (A)', '<span>♥</span><i></i>', () => { $('dLike').click(); drawRail(); likeB.classList.remove('pop'); void likeB.offsetWidth; likeB.classList.add('pop'); });
+    const starB = rb('dt-stars', 'Rating: click to change', '<span></span>', () => quick({ quality: (current.quality || 1) % 3 + 1 }));
+    const nsfwB = rb('dt-nsfw', 'NSFW level: details', '<small>NSFW</small><b></b>', () => pin(true, $('dNsfw')));
+    rail.append(make('span', 'dt-sep'));
+    rb('dt-edit', 'Details (I)', SV('<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'), () => pin(!detailEl.classList.contains('dt-pin')));
+    rb('dt-open', 'Open with its default program', SV('<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/>'), () => openBtn.click());
+    rb('dt-folder', 'Show in folder', SV('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'), () => $('dOpen').click());
+    rb('dt-del', 'Delete (Del)', SV('<path d="M3.5 6.5h17"/><path d="M9 6.5V4h6v2.5"/><path d="M5.5 6.5l1.2 13.5h10.6l1.2-13.5"/><path d="M10 10.5v6M14 10.5v6"/>'), () => bigBin.click());
+    detailEl.append(rail);
+    function drawRail() {
+      if (!current) return;
+      const n = likesOf(current.id);
+      likeB.querySelector('i').textContent = n ? fmtN(n) : '';
+      likeB.classList.toggle('on', n > 0);
+      const q = current.quality || 1;
+      starB.querySelector('span').textContent = '★'.repeat(q);
+      starB.dataset.q = q;
+      nsfwB.querySelector('b').textContent = current.nsfw || 1;
+      nsfwB.style.setProperty('--h', Math.round(330 - (current.nsfw || 1) * 9));
+    }
+    // stars change straight away (the full Save closes the view)
+    async function quick(f) {
+      if (!current) return;
+      const it = current, next = { category: it.category, nsfw: it.nsfw, quality: it.quality, ...f };
+      try {
+        const r = await api('updateImage', it.id, next);
+        Object.assign(it, next, { uid: r.item.uid, file: r.item.file });
+        libraryWritten(r);
+        if (current === it) { $('dQ').value = it.quality; drawRail(); }
+        starB.classList.remove('pop'); void starB.offsetWidth; starB.classList.add('pop');
+      } catch (e) { toast(errMsg(e), 'err'); }
+    }
+    // the panel: shown while the mouse is on the bar or on it; I (or ✎) pins it open
+    let hideT = 0;
+    const show = () => { clearTimeout(hideT); detailEl.classList.add('dt-show'); };
+    const hideSoon = () => { clearTimeout(hideT); hideT = setTimeout(() => {
+      if (!aside.matches(':hover') && !rail.matches(':hover') && !aside.contains(document.activeElement)) detailEl.classList.remove('dt-show');
+    }, 280); };
+    function pin(on, focus) {
+      detailEl.classList.toggle('dt-pin', on);
+      if (on) { show(); if (focus) setTimeout(() => focus.focus(), 60); } else { detailEl.classList.remove('dt-show'); document.activeElement && aside.contains(document.activeElement) && document.activeElement.blur(); }
+    }
+    for (const el of [rail, aside]) { el.addEventListener('mouseenter', show); el.addEventListener('mouseleave', hideSoon); }
+    aside.addEventListener('focusout', hideSoon);
+    infoBtn.onclick = () => pin(!detailEl.classList.contains('dt-pin'));
+    new MutationObserver(() => { if (detailEl.classList.contains('hidden')) { if (detailEl.matches('.dt-pin, .dt-show')) detailEl.classList.remove('dt-pin', 'dt-show'); } else drawRail(); })
+      .observe(detailEl, { attributes: true, attributeFilter: ['class'] });
+    const od = window.openDetail;
+    window.openDetail = function () { const r = od.apply(this, arguments); Promise.resolve(r).then(drawRail, () => {}); setTimeout(drawRail, 0); return r; };
+    $('dLike').addEventListener('click', () => setTimeout(drawRail, 0));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && detailEl.classList.contains('dt-pin') && !detailEl.classList.contains('hidden')) { e.stopImmediatePropagation(); pin(false); } }, true);
+  }
+
   // ---------- slideshow: only items matching a tag search ----------
   const SHOW_KEY = 'imageVault.showTags';
   const showBox = make('div', 'show-tags');
@@ -1148,8 +1208,7 @@
     <div class="wl-card">
       <img class="wl-icon" src="/app-icon.png" alt="">
       <h1 class="wl-title"></h1>
-      <p class="wl-lead">Choose where your library lives. In a cloud service, Lewd Vault makes its own folder,
-        <b>${storageFolderName()}</b>, and the service's app keeps it backed up and in sync. Everything still opens straight from this PC, so it stays fast, even offline.</p>
+      <p class="wl-lead">You can move it later in Settings.</p>
       <div class="wl-step wl-choose">
         <div class="wl-grid"></div>
         <p class="wl-hint">Installed a cloud app just now? <button class="linkish wl-recheck" type="button">Check again</button></p>
@@ -1226,7 +1285,59 @@
       const picked = await tauriInvoke('pick_folder').catch(() => null);
       if (picked) confirmOption(await api('storageForPicked', picked));
     };
-    wl('.wl-grid').replaceChildren(...cards.filter(c => !c.classList.contains('custom')), other);
+    // two big choices first (this PC / a cloud folder); the cloud services only after "cloud" is picked;
+    // Untraceable and another folder as small links underneath
+    const isCloud = c => !['local', 'untraceable', 'custom'].some(id => c.querySelector('.s-' + id)) || c === web;
+    const cloudCards = cards.filter(c => !c.classList.contains('custom') && isCloud(c));
+    const opt = id => wlData.options.find(x => x.id === id);
+    const local = opt('local'), untr = opt('untraceable');
+    const big = (ico, title, sub, on, cur) => {
+      const b = make('button', 'wl-big' + (cur ? ' current' : ''));
+      b.type = 'button';
+      const i = make('span', 'wl-big-ico'); i.innerHTML = ico;
+      b.append(i, make('b', '', title), make('small', '', sub));
+      if (cur) b.append(make('span', 'wl-badge', 'Now'));
+      b.onclick = on;
+      return b;
+    };
+    const cloudIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>';
+    const cloudNow = wlData.options.some(o => o.current && !['local', 'untraceable', 'custom'].includes(o.id));
+    const found = cloudCards.filter(c => !c.classList.contains('missing') && c !== web).length;
+    const showCloud = () => {
+      const back = make('button', 'linkish wl-back', '‹ Back');
+      back.type = 'button';
+      back.onclick = () => drawTop();
+      const grid = make('div', 'wl-grid wl-cloud');
+      grid.append(...cloudCards);
+      wl('.wl-grid').replaceWith(grid);
+      grid.before(back);
+      wl('.wl-hint').classList.remove('hidden');
+    };
+    const drawTop = () => {
+      welcome.querySelectorAll('.wl-back').forEach(x => x.remove());
+      const pcCard = big(SERVICE_ICONS.local, 'On this PC', 'Only here, nothing online',
+        () => local && local.found ? confirmOption(local) : toast((local && local.why) || 'Not available', 'err'), local && local.current);
+      const cl = big(cloudIco, 'In a cloud folder', found ? `The same vault on every PC · ${found} found` : 'The same vault on every PC', showCloud, cloudNow);
+      const two = make('div', 'wl-two');
+      two.append(pcCard, cl);
+      const links = make('div', 'wl-links');
+      if (untr) {
+        const u = make('button', 'linkish', '🕵 Untraceable');
+        u.type = 'button';
+        u.title = untr.why || 'Encrypted and hidden, nothing else on this PC';
+        u.onclick = () => untr.found ? confirmOption(untr) : toast(untr.why || 'Needs the portable app', 'err');
+        links.append(u);
+      }
+      const f = make('button', 'linkish', '📁 Another folder…');
+      f.type = 'button';
+      f.onclick = other.onclick;
+      links.append(f);
+      const grid = make('div', 'wl-grid wl-top');
+      grid.append(two, links);
+      wl('.wl-grid').replaceWith(grid);
+      wl('.wl-hint').classList.add('hidden');
+    };
+    drawTop();
   }
 
   // "Google Drive in your browser": where the vault itself lives, then the sign-in after the restart
