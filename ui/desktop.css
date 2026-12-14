@@ -1906,7 +1906,7 @@ html.desktop .lib-filterrow > .filters { flex: 1; margin: 0; align-content: cent
 .cat-card .cat-text { right: 10px; }
 
 /* the Tags panel: as wide as you drag it; folded away to a tab */
-html.desktop .lib-layout { grid-template-columns: minmax(0, 1fr) var(--tagw, 280px); }
+html.desktop .lib-layout { grid-template-columns: minmax(0, 1fr) var(--tagw, 220px); }
 html.desktop .lib-layout.tags-folded { grid-template-columns: minmax(0, 1fr) 0; }
 html.desktop .lib-layout.tags-folded > .tag-panel { visibility: hidden; overflow: hidden; border: 0; padding: 0; }
 /* Narrow windows put the Tags panel on top (the @media (max-width: 1150px) block above). Re-assert the
@@ -1915,12 +1915,12 @@ html.desktop .lib-layout.tags-folded > .tag-panel { visibility: hidden; overflow
 @media (max-width: 1150px) {
   html.desktop .lib-layout, html.desktop .lib-layout.tags-folded { grid-template-columns: minmax(0, 1fr); }
 }
-.tp-grip { position: fixed; top: var(--bar); bottom: 0; right: calc(var(--tagw, 280px) - 5px); width: 10px; cursor: col-resize; z-index: 19; }
+.tp-grip { position: fixed; top: var(--bar); bottom: 0; right: calc(var(--tagw, 220px) - 5px); width: 10px; cursor: col-resize; z-index: 19; }
 .tags-folded .tp-grip, #tab-library.hidden .tp-grip { display: none; }
 .tp-grip::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 44px; border-radius: 3px; background: var(--line); transform: translateY(-50%); transition: background .15s, height .2s; }
 .tp-grip:hover::after, .tp-resizing .tp-grip::after { background: var(--accent); height: 96px; }
 .tp-resizing, .tp-resizing * { cursor: col-resize !important; user-select: none; }
-.tp-fold { position: fixed; z-index: 20; top: calc(var(--bar) + 54px); right: calc(var(--tagw, 280px) - 13px); width: 26px; height: 46px; display: grid; place-items: center; padding: 0;
+.tp-fold { position: fixed; z-index: 20; top: calc(var(--bar) + 54px); right: calc(var(--tagw, 220px) - 13px); width: 26px; height: 46px; display: grid; place-items: center; padding: 0;
   border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--dim); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; transition: color .15s, border-color .15s, right .2s; }
 .tp-fold:hover { color: var(--text); border-color: var(--accent); }
 .tags-folded .tp-fold { right: 0; width: 30px; height: 84px; border-radius: 12px 0 0 12px; border-right: 0; align-content: center; gap: 4px; }
@@ -4420,3 +4420,8 @@ html.motion-off .pin-lock::before, html.motion-off .pin-lock .pin-card { animati
 @keyframes sp-out { to { opacity: 0; transform: scale(1.04); } }
 @keyframes sp-burst { 40% { transform: scale(.9); } to { transform: scale(1.5); opacity: 0; } }
 #splash .sp-bar { display: none; }
+/* the narrower tags pane: a little tighter inside */
+.tag-panel { padding: 14px 10px 16px; }
+.tp-pills { gap: 5px; }
+.tp-pill { min-height: 28px; padding: 0 9px; font-size: 12.5px; gap: 5px; }
+.tp-group > summary { padding: 0 6px; }

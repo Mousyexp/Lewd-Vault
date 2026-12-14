@@ -984,18 +984,18 @@
       layout.append(grip, fold); // (outside the panel, which redraws its insides)
       const relayout = () => dispatchEvent(new Event('resize'));
       const apply = () => {
-        layout.style.setProperty('--tagw', (pref.w || 280) + 'px');
+        layout.style.setProperty('--tagw', (pref.w || 220) + 'px');
         layout.classList.toggle('tags-folded', !!pref.folded);
         fold.innerHTML = pref.folded ? '<span>‹</span><small>Tags</small>' : '<span>›</span>';
         fold.title = pref.folded ? 'Show the tags' : 'Fold the tags away';
       };
       fold.onclick = () => { pref.folded = !pref.folded; keep(); apply(); relayout(); };
-      grip.addEventListener('dblclick', () => { pref.w = 280; keep(); apply(); relayout(); });
+      grip.addEventListener('dblclick', () => { pref.w = 220; keep(); apply(); relayout(); });
       grip.addEventListener('pointerdown', e => {
         grip.setPointerCapture(e.pointerId);
-        const x0 = e.clientX, w0 = pref.w || 280;
+        const x0 = e.clientX, w0 = pref.w || 220;
         layout.classList.add('tp-resizing');
-        const move = ev => { pref.w = Math.round(Math.max(200, Math.min(620, w0 + (x0 - ev.clientX)))); apply(); };
+        const move = ev => { pref.w = Math.round(Math.max(180, Math.min(620, w0 + (x0 - ev.clientX)))); apply(); };
         const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); layout.classList.remove('tp-resizing'); keep(); relayout(); };
         grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
       });
