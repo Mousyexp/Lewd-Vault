@@ -317,7 +317,7 @@
   const clearTags = make('button', 'linkish', 'Clear tags');
   clearTags.type = 'button';
   clearTags.onclick = () => { taggerBox.set([]); drawTagHints(); taggerBox.input.focus(); };
-  const tagHelp = make('p', 'hint', 'Space or Enter finishes a tag; use _ inside one. Prefixes give it a type: a: artist, c: character, s: series, m: meta.');
+  const tagHelp = make('p', 'hint', 'Space or Enter ends a tag. a: artist, c: character, s: series.');
   $('catChips').after(tagLabel, taggerBox.el, hints, tagHelp);
   tagLabel.append(clearTags);
 
@@ -1246,7 +1246,7 @@
       scrub.append(sc, make('span', '', 'Clear what Lewd Vault kept on this PC before (thumbnail and web caches, the built-in browser\'s data)'));
       box.append(scrub);
       box.append(make('p', 'wl-note wl-tip', 'Tip: Windows remembers the names of programs that ran and installed. The portable app (renamed to something dull, say "Notes.exe") leaves less behind than the installer, which shows in the Start menu and in Settings → Apps.'));
-      if (extra.drive) box.append(make('p', 'wl-note', 'After this, Lewd Vault restarts and you sign in to Google Drive in your web browser. In Drive, the vault stays encrypted too.'));
+      if (extra.drive) box.append(make('p', 'wl-note', 'Lewd Vault restarts, then you sign in to Google Drive. It stays encrypted there.'));
       const actions = make('div', 'wl-actions');
       const back = make('button', 'btn', 'Back');
       const go = make('button', 'btn primary', fresh ? 'Make it untraceable' : 'Open that vault');

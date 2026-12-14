@@ -23,6 +23,7 @@
     return s < 90 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} minutes ago` : s < 86400 ? `${Math.round(s / 3600)} hours ago` : new Date(iso).toLocaleString();
   }
 
+  let wasSyncing = false, justSynced = null;
   async function refresh() {
     try { st = await api('driveStatus'); } catch (e) { return; }
     // chosen on the welcome screen ("Google Drive in your browser"): the sign-in, once
@@ -51,6 +52,12 @@
     }
     closeSheet();
     draw();
+    if (st.finished && st.finished === lastFinished && st.state !== 'error' && justSynced !== st.finished && wasSyncing && st.state !== 'syncing') {
+      justSynced = st.finished;
+      const at = box && box.querySelector('.btn.primary');
+      if (at && window.vaultUI.doneTick) window.vaultUI.doneTick(at);
+    }
+    wasSyncing = st.state === 'syncing';
     const busy = st.state === 'syncing' || st.state === 'signing-in';
     clearTimeout(poll);
     // (out of sight, no polling: it starts again when the app comes back)

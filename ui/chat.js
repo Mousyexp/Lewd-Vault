@@ -342,7 +342,7 @@
   const ttlName = s => (TTLS.find(([v]) => v === s) || [0, s >= 86400 ? Math.round(s / 86400) + ' days' : Math.round(s / 60) + ' minutes'])[1];
   function ttlSheet(c) {
     const { body, close } = sheet('Disappearing messages');
-    body.append(make('p', 'ch-help', `New messages in this chat vanish from both phones after the time you choose, and the relays are asked to drop them too. For both of you: ${c.name} sees the change.`));
+    body.append(make('p', 'ch-help', `New messages vanish for both of you after this time. ${c.name} sees the change.`));
     const list = make('div', 'ch-choices');
     for (const [v, t] of TTLS) {
       const b = make('button', 'ch-choice' + ((c.ttl || 0) === v ? ' on' : ''), t); b.type = 'button';
@@ -1016,7 +1016,7 @@
       if (!share) { packs.append(make('p', 'ch-help', 'Share packs are not available here.')); return; }
       const list = share.sources().map(x => ({ ...x, n: x.items().length })).filter(x => x.n);
       if (!list.length) { packs.append(make('p', 'ch-help', 'Add something to your vault first, then send it as a pack.')); return; }
-      packs.append(make('p', 'ch-help', 'A whole set at once, with its tags, scores and sources. It goes straight from your device to theirs, and they add it to their vault with one click.'));
+      packs.append(make('p', 'ch-help', 'A whole set with its tags and sources. They add it with one click.'));
       const rows = make('div', 'ch-packs');
       let chosen = null;
       const name = make('input', 'ch-pack-name'); Object.assign(name, { type: 'text', placeholder: 'The pack\'s name', maxLength: 40 });
@@ -1054,8 +1054,8 @@
     }
     function drawBig() {
       big.dataset.done = '1';
-      if (!dm) { big.append(make('p', 'ch-help', 'Videos and big files go to one person, straight from your device to theirs: open a private chat.')); return; }
-      big.append(make('p', 'ch-help', 'Full size, straight from your device to theirs (not through the relays): they get it while both of you have Lewd Vault open. Each of you sees the other\'s internet address.'));
+      if (!dm) { big.append(make('p', 'ch-help', 'Videos and big files: open a private chat.')); return; }
+      big.append(make('p', 'ch-help', 'Full size, sent directly while both of you have the app open.'));
       const list = make('div', 'ch-grid');
       const vids = (typeof library !== 'undefined' && Array.isArray(library) ? library : []).filter(i => i.kind === 'video' || i.kind === 'gif' || i.kind === 'image')
         .slice().sort((a, b) => (a.kind === 'video' ? -1 : 0) - (b.kind === 'video' ? -1 : 0) || String(b.added || '').localeCompare(String(a.added || ''))).slice(0, 120);
@@ -1246,7 +1246,7 @@
       else {
         const get = make('button', 'btn small primary', t.error ? 'Try again' : 'Get it'); get.type = 'button';
         get.onclick = e => { e.stopPropagation(); getFile(openId, f); };
-        el.append(get, make('small', 'ch-file-note', 'Comes straight from their device: they need Lewd Vault open. They see your internet address.'));
+        el.append(get, make('small', 'ch-file-note', 'Straight from their device, while their app is open.'));
       }
     };
     el.__draw = draw;

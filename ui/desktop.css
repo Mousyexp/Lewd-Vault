@@ -2652,7 +2652,7 @@ html.pin-locked .bg-motion { display: none; }
 .pin-msg { min-height: 18px; margin: 0; color: #ff8a8a; font-weight: 700; font-size: 13px; }
 
 /* ---------- 10. maintenance ---------- */
-.mt-row { display: flex !important; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.mt-row:not(.st-hide) { display: flex !important; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .mt-row .s-label { flex: 1 1 280px; }
 .mt-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .mt-notes { flex-basis: 100%; margin: 0; padding: 10px 12px; border-radius: var(--r-m); background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--dim); font-size: 13px; white-space: pre-wrap; }
@@ -3952,3 +3952,125 @@ html.motion-off :is(.nd-knob, .sp3-star, .sp3-host button) { animation: none !im
 .bc-card.waiting .bc-shield { animation: bc-bob 1s ease-in-out infinite; }
 @keyframes bc-bob { 50% { transform: translateY(-8px) scale(1.06); } }
 .bc-card.passed .bc-shield { animation: nd-pop .4s cubic-bezier(.3, 1.6, .5, 1); }
+
+/* =====================================================================================
+   You page, compact: a lower banner, one strip of numbers, the graph and best badges together
+   ===================================================================================== */
+.pf-banner { height: 170px; }
+.pf-who { margin-top: -58px; }
+.pf-edit { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 15px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .25); transition: transform .2s cubic-bezier(.3, 1.6, .5, 1), background .2s; }
+.pf-edit:hover { transform: scale(1.12) rotate(-8deg); }
+.pf-overview.pf-compact { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 18px 32px 8px; }
+.pf-compact .pf-ov-heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.pf-compact .pf-ov-head { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
+  padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line);
+  animation: pf-chip-in .5s cubic-bezier(.2, .9, .3, 1.2) both; transition: transform .2s, border-color .2s; }
+.pf-compact .pf-ov-head:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.pf-compact .pf-ov-head > i { grid-row: span 2; font-style: normal; font-size: 22px; }
+.pf-compact .pf-ov-head > span { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.pf-compact .pf-ov-head > b { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-compact .pf-ov-head:nth-child(2) { animation-delay: .05s; } .pf-compact .pf-ov-head:nth-child(3) { animation-delay: .1s; }
+.pf-compact .pf-ov-head:nth-child(4) { animation-delay: .15s; } .pf-compact .pf-ov-head:nth-child(5) { animation-delay: .2s; }
+.pf-compact .pf-ov-head:nth-child(6) { animation-delay: .25s; }
+@keyframes pf-chip-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+.pf-sharefold > summary { margin-top: 4px; }
+.pf-sharefold .sh-box { margin: 10px 0 0; }
+
+/* Settings: five groups as pills, like the tab switcher */
+.st-groups { position: relative; display: flex; gap: 6px; padding: 5px; margin: 10px 0 6px; width: max-content; max-width: 100%; overflow-x: auto;
+  border-radius: 999px; background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line);
+  backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); scrollbar-width: none; }
+.st-group-pill { display: flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 999px; border: 0; background: transparent; color: var(--dim);
+  font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .25s, color .25s, transform .15s; }
+.st-group-pill i { font-style: normal; transition: transform .35s cubic-bezier(.3, 1.8, .5, 1); }
+.st-group-pill:hover { color: var(--text); }
+.st-group-pill:hover i { transform: scale(1.25) rotate(-10deg); }
+.st-group-pill:active { transform: scale(.94); }
+.st-group-pill.on { background: var(--accent); color: #fff; box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 45%, transparent); animation: st-pill-pop .35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes st-pill-pop { 0% { transform: scale(.9); } 100% { transform: none; } }
+.st-groups.st-searching { opacity: .55; }
+#tab-settings .st-out, #tab-settings .st-out + .st-hide { display: none !important; }
+#tab-settings h3.st-acc:not(.st-out) { animation: st-sec-in .35s ease both; }
+@keyframes st-sec-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* =====================================================================================
+   Motion round: ticks, skeletons, ghosts, the viewer zoom, lock, sliders, chat, comics, badges
+   ===================================================================================== */
+/* a tick that draws itself */
+.mo-tick { position: fixed; z-index: 400; width: 64px; height: 64px; translate: -50% -50%; pointer-events: none; animation: mo-tick-life 1.3s ease forwards; }
+.mo-tick svg { width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--accent) 60%, transparent)); }
+.mo-tick circle { stroke: var(--accent); stroke-width: 3; fill: color-mix(in srgb, var(--panel) 85%, transparent); stroke-dasharray: 145; stroke-dashoffset: 145; animation: mo-draw .45s ease-out forwards; }
+.mo-tick path { stroke: var(--accent); stroke-width: 4.5; stroke-dasharray: 40; stroke-dashoffset: 40; animation: mo-draw .35s .35s ease-out forwards; }
+@keyframes mo-draw { to { stroke-dashoffset: 0; } }
+@keyframes mo-tick-life { 0% { transform: scale(.6); opacity: 0; } 15% { transform: scale(1.08); opacity: 1; } 25% { transform: none; } 80% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+/* skeleton cards */
+.mo-skel { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); width: 100%; }
+.mo-skel.portrait { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.mo-skel i, #grid > i { display: block; aspect-ratio: 1; border-radius: 14px; animation: mo-shimmer 1.4s ease-in-out infinite;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--text) 6%, var(--panel)) 30%, color-mix(in srgb, var(--text) 14%, var(--panel)) 50%, color-mix(in srgb, var(--text) 6%, var(--panel)) 70%);
+  background-size: 300% 100%; }
+.mo-skel.portrait i { aspect-ratio: 2 / 3; }
+@keyframes mo-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.mo-skel-text { display: block; margin: 0 0 10px; color: var(--dim); font-size: 13px; }
+.dc-more .mo-skel { margin-top: 10px; }
+/* the Library's leaving cards, and the viewer shrinking back */
+.mo-ghost { position: fixed !important; z-index: 60; margin: 0 !important; pointer-events: none; }
+.mo-zoom { position: fixed; z-index: 300; object-fit: contain; pointer-events: none; transform-origin: 0 0; border-radius: 14px; }
+/* comics: the book tilts toward you, its reading bar fills in */
+#grid .card.comic-book { transition: transform .35s cubic-bezier(.2, .9, .3, 1.2), box-shadow .35s; transform-style: preserve-3d; }
+#grid .card.comic-book:hover { transform: perspective(700px) rotateY(-11deg) rotateX(3deg) translateY(-4px); box-shadow: 14px 18px 30px -12px rgba(0, 0, 0, .6); }
+.lv-track i { transform-origin: left; animation: mo-fill .9s .15s cubic-bezier(.2, .9, .3, 1) both; }
+.cm-progress { transform-origin: left; animation: mo-fill .9s .15s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes mo-fill { from { transform: scaleX(0); } }
+/* sliders: a springy thumb that grows while held; toggles as switches that slide */
+html.desktop input[type=range]::-webkit-slider-thumb { transition: transform .25s cubic-bezier(.3, 1.8, .5, 1), box-shadow .25s; }
+html.desktop input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.12); box-shadow: 0 3px 0 var(--ledge), 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); }
+html.desktop input[type=range]:active::-webkit-slider-thumb { transform: scale(1.3); box-shadow: 0 3px 0 var(--ledge), 0 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent); }
+html.desktop .setting input[type=checkbox] { -webkit-appearance: none; appearance: none; position: relative; width: 44px; height: 24px; flex: none; margin: 0; border-radius: 99px; cursor: pointer;
+  background: color-mix(in srgb, var(--text) 16%, var(--panel)); border: 1px solid var(--line); transition: background .3s, border-color .3s, box-shadow .3s; }
+html.desktop .setting input[type=checkbox]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .35); transition: transform .35s cubic-bezier(.3, 1.7, .5, 1), width .2s; }
+html.desktop .setting input[type=checkbox]:active::after { width: 24px; }
+html.desktop .setting input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+html.desktop .setting input[type=checkbox]:checked::after { transform: translateX(20px); }
+html.desktop .setting input[type=checkbox]:checked:active::after { transform: translateX(14px); }
+html.desktop .setting select, html.desktop .setting input[type=number] { transition: border-color .2s, box-shadow .2s, transform .15s; }
+html.desktop .setting select:focus, html.desktop .setting input[type=number]:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+/* downloads: the button's ring fills with the overall progress; finished rows draw a tick */
+.dl-fab::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); }
+.dl-fab.busy::after { opacity: 1; }
+.dl-tick { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.dl-tick svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: mo-draw .4s .1s ease-out forwards; }
+/* sync bars: smooth, with a moving sheen while they run */
+.vt-bar > i, .pv-progress i { position: relative; overflow: hidden; transition: width .5s cubic-bezier(.2, .9, .3, 1); }
+.vt-bar > i::after, .pv-progress i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent); background-size: 60% 100%; background-repeat: no-repeat; animation: mo-sheen 1.3s linear infinite; }
+@keyframes mo-sheen { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+/* chat: messages come in from their own side; a pack unfolds; the typing dots hop */
+.ch-msg { animation-name: ch-msg-side !important; }
+.ch-msg.mine { animation-name: ch-msg-side-mine !important; }
+@keyframes ch-msg-side { from { opacity: 0; transform: translateX(-22px) scale(.94); } }
+@keyframes ch-msg-side-mine { from { opacity: 0; transform: translateX(22px) scale(.94); } }
+.ch-file.pack { transform-origin: top center; animation: ch-unfold .55s cubic-bezier(.2, .9, .3, 1.15) both; }
+@keyframes ch-unfold { from { opacity: 0; transform: perspective(600px) rotateX(-75deg); } }
+.ch-typing i { animation-name: ch-hop !important; }
+@keyframes ch-hop { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-6px); opacity: 1; } }
+/* lock: the card shakes on a wrong PIN; unlocking slides the lock away */
+.pin-card.shake { animation: pin-shake .45s cubic-bezier(.36, .07, .19, .97); }
+@keyframes pin-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-8px); } 40%, 60% { transform: translateX(8px); } }
+.pin-lock.pin-out { animation: pin-away .48s cubic-bezier(.6, 0, .4, 1) forwards; pointer-events: none; }
+@keyframes pin-away { to { opacity: 0; transform: translateY(-40px) scale(1.04); filter: blur(6px); } }
+.pin-key { transition: transform .15s cubic-bezier(.3, 1.6, .5, 1), background .2s; }
+.pin-key:active { transform: scale(.88); }
+/* badges: confetti, and the toast's icon spins in */
+.badge-confetti { position: fixed; z-index: 130; width: 8px; height: 12px; border-radius: 2px; pointer-events: none; translate: -50% -50%; animation: badge-conf 1.4s cubic-bezier(.2, .7, .3, 1) forwards; }
+@keyframes badge-conf { 0% { transform: scale(.4); opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--x), calc(var(--y) + 120px)) rotate(var(--r)); opacity: 0; } }
+.badge-toast .badge-toast-ico { animation: badge-spin .8s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes badge-spin { from { transform: scale(0) rotate(-200deg); } }
+.pf-badge.on { animation: pf-badge-in .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes pf-badge-in { from { transform: scale(.7); opacity: 0; } }
+html.motion-off :is(.mo-tick, .badge-confetti, .mo-zoom, .mo-ghost) { display: none !important; }
+html.motion-off :is(.mo-skel i, #grid > i, .lv-track i, .cm-progress, .ch-file.pack, .pin-card.shake, .vt-bar > i::after, .pv-progress i::after) { animation: none !important; }
+.st-group-pill.hidden { display: none; }

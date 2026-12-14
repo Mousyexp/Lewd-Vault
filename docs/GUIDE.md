@@ -140,10 +140,15 @@ and until you choose otherwise the Browser opens on an anime site and Videos on 
   The encryption is ChaCha20 with a PBKDF2-SHA256 key (`src-tauri/src/crypt.rs`); it keeps files
   unreadable, it does not detect tampering.
 
+## Settings
+
+Five groups, picked with the pills at the top: **Look**, **Vault & privacy**, **Sync**, **Browser** and
+**Advanced**. The search box looks through all of them.
+
 ## You, Stats and the coach
 
-**You** is your profile: XP, levels with unlocks, badges, a streak and your time. **Stats** charts
-your viewing. **Share packs** bundle a collection into one `.zip` with a preview card, and open
+**You** is your profile: XP, levels with unlocks, one strip of your numbers, badges and your time. **Stats** charts
+your viewing. **Share packs** (folded at the bottom of You) bundle a collection into one `.zip` with a preview card, and open
 packs from friends, and Chat's + menu sends a pack straight to a contact, who adds it to their
 vault in one click. **The coach** is a small companion for Kegel workouts and JOI sessions (text
 lines and an optional beat click).

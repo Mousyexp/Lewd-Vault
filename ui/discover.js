@@ -674,35 +674,35 @@
   const CATALOG = [
     // anime boorus
     { id: 'danbooru', name: 'Danbooru', kind: 'danbooru', base: 'https://danbooru.donmai.us', cat: 'anime', userLabel: 'Login name',
-      help: 'Optional. Without an account a search can use 2 tags at most. Your login name and API key are under My Account → API Key.' },
+      help: 'Optional: more than 2 tags per search. My Account → API Key.' },
     { id: 'safebooru-donmai', name: 'Safebooru (Danbooru)', kind: 'danbooru', base: 'https://safebooru.donmai.us', cat: 'art', help: 'Danbooru\'s all-ages half.' },
     { id: 'safebooru', name: 'Safebooru', kind: 'gelbooru', base: 'https://safebooru.org', cat: 'art', help: 'All-ages pictures only. No account needed.' },
     { id: 'gelbooru', name: 'Gelbooru', kind: 'gelbooru', base: 'https://gelbooru.com', cat: 'hentai', needsKey: true, userLabel: 'User ID',
-      help: 'Gelbooru needs your API key: gelbooru.com → My Account → Options → API Access Credentials (the user_id and api_key in it).' },
+      help: 'Needs your API key: My Account → Options → API Access.' },
     { id: 'yandere', name: 'Yande.re', kind: 'moebooru', base: 'https://yande.re', cat: 'anime', help: 'High-resolution scans. No account needed.' },
     { id: 'konachan', name: 'Konachan.net', kind: 'moebooru', base: 'https://konachan.net', cat: 'art', help: 'Anime wallpapers, all-ages. No account needed.' },
     { id: 'konachan-com', name: 'Konachan.com', kind: 'moebooru', base: 'https://konachan.com', cat: 'anime', help: 'Anime wallpapers, all ratings. No account needed.' },
     { id: 'aibooru', name: 'AIBooru', kind: 'danbooru', base: 'https://aibooru.online', cat: 'anime', help: 'AI-made anime art. No account needed.' },
-    { id: 'tbib', name: 'TBIB', kind: 'gelbooru', base: 'https://tbib.org', cat: 'anime', help: 'The Big ImageBoard: a huge mirror of many boorus. No account needed.' },
+    { id: 'tbib', name: 'TBIB', kind: 'gelbooru', base: 'https://tbib.org', cat: 'anime', help: 'A mirror of many boorus. No account needed.' },
     { id: 'xbooru', name: 'Xbooru', kind: 'gelbooru', base: 'https://xbooru.com', cat: 'hentai', help: 'Hentai. No account needed.' },
     { id: 'rule34', name: 'Rule34', kind: 'gelbooru', base: 'https://api.rule34.xxx', pageBase: 'https://rule34.xxx', cat: 'hentai', needsKey: true, userLabel: 'User ID',
-      help: 'Rule34 needs your API key: rule34.xxx → My Account → Options → API Access Credentials.' },
+      help: 'Needs your API key: My Account → Options → API Access.' },
     { id: 'paheal', name: 'Rule34 Paheal', kind: 'shimmie', base: 'https://rule34.paheal.net', cat: 'hentai', help: 'Rule 34 of everything, all explicit. No account needed.' },
     { id: 'hypnohub', name: 'Hypnohub', kind: 'gelbooru', base: 'https://hypnohub.net', cat: 'hypno', help: 'Hypnosis and mind-control art. No account needed.' },
     // furry and pony
     { id: 'e621', name: 'e621', kind: 'e621', base: 'https://e621.net', cat: 'furry', userLabel: 'Username',
-      help: 'Furry art, all ratings. Optional account (username + API key from Account → Manage API Access) shows more.' },
+      help: 'Furry art. Optional API key shows more.' },
     { id: 'e926', name: 'e926', kind: 'e621', base: 'https://e926.net', cat: 'furry', help: 'e621\'s all-ages half.' },
     { id: 'furbooru', name: 'Furbooru', kind: 'philomena', base: 'https://furbooru.org', cat: 'furry', filter: '2', help: 'Furry art. Optional API key (Account → API key).' },
-    { id: 'derpibooru', name: 'Derpibooru', kind: 'philomena', base: 'https://derpibooru.org', cat: 'pony', filter: '56027', help: 'Pony art. Uses the "Everything" filter; optional API key shows your own filters.' },
+    { id: 'derpibooru', name: 'Derpibooru', kind: 'philomena', base: 'https://derpibooru.org', cat: 'pony', filter: '56027', help: 'Pony art. Optional API key.' },
     // short clips
     { id: 'redgifs', name: 'RedGifs', kind: 'redgifs', base: 'https://api.redgifs.com', cat: 'real', help: 'Short porn clips and GIFs, in RedGifs\' niches. No account needed.' },
     { id: 'erome', name: 'Erome', kind: 'erome', base: 'https://www.erome.com', cat: 'real', help: 'Amateur albums of pictures and videos. No account needed.' },
     // the web
     { id: 'bing', name: 'Web images', kind: 'bing', base: 'https://www.bing.com', cat: 'web', icon: 'https://www.bing.com/favicon.ico',
-      help: 'Searches pictures on the whole web (through Bing; Google and DuckDuckGo no longer let apps search, so there are buttons that open them in your browser). Filters: size, type, shape, colour, time.' },
+      help: 'Pictures from the whole web, through Bing.' },
     // Reddit (needs your Reddit app, see Sources → Reddit)
-    { ...R('', 'real', 'Reddit'), id: 'reddit', help: 'Every Reddit community in one tab: pick one from the list under the search (or type r/name), pin the ones you like. Your home feed once you log in with an app id.' },
+    { ...R('', 'real', 'Reddit'), id: 'reddit', help: 'Any subreddit: pick one or type r/name.' },
     ...['gonewild', 'RealGirls', 'Amateur', 'nsfw', 'NSFW_GIF', 'nsfw_gifs', 'holdthemoan', 'BustyPetite', 'curvy', 'ass', 'boobs', 'PetiteGoneWild', 'gonewildcurvy',
       'OnOff', 'GirlsFinishingTheJob', 'cumsluts', 'porn', 'collegesluts', 'Blowjobs', 'pussy', 'thick', 'palegirls', 'Hotwife', 'milf', 'AsiansGoneWild', 'latinas',
       'ebony', 'TittyDrop', 'gonewild30plus', 'Nudes', 'GWCouples', 'RealPublicNudity', 'bigasses', 'Boobies'].map(s => R(s, 'real')),
@@ -2212,7 +2212,7 @@
     const own = make('div', 'dc-srccard dc-addsrc st-own');
     const ownBtn = make('button', 'btn primary', '✨ Build your own site');
     ownBtn.onclick = () => editRecipe(null);
-    own.append(make('b', '', 'Any other site, with its own pages'), make('p', 'dc-srchelp', 'Give its addresses (front page, search, categories) and the app reads its pictures and clips, with your own orders, categories and Random. Try it before saving; recipes can be copied and shared.'), ownBtn);
+    own.append(make('b', '', 'Any other site, with its own pages'), make('p', 'dc-srchelp', 'Give its addresses and the app reads its pictures and clips. Try it before saving.'), ownBtn);
     body.append(own);
     // tags never to show (on top of the built-in ones)
     const bl = make('div', 'dc-srccard');

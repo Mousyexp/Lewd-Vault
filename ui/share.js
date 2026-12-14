@@ -78,11 +78,11 @@
   // ---------- the section on the You page ----------
   function section(tab, who) {
     const box = make('section', 'sh-box');
-    box.append(make('h3', 'pf-h', 'Share'));
+    // (the heading is the fold's summary on the You page)
     const grid = make('div', 'sh-grid');
     // make a pack
     const mk = make('div', 'sh-card');
-    mk.append(make('h4', '', 'Make a share pack'), make('p', 'sh-sub', 'One .zip with the files, their tags, scores and sources, and a picture of the pack, to give to a friend however you like.'));
+    mk.append(make('h4', '', 'Make a share pack'), make('p', 'sh-sub', 'One .zip with the files, tags and sources.'));
     const sel = make('select');
     const srcs = sources();
     srcs.forEach(s => { const n = s.items().length; if (n) sel.add(new Option(`${s.label} (${n})`, s.key)); });
@@ -125,10 +125,10 @@
     if (!sel.options.length) mk.append(make('p', 'sh-sub', 'Add something to your vault first, then pack it up here.'));
     else {
       const form = make('div', 'sh-form');
-      form.append(make('h4', '', 'Make a pack'), make('p', 'sh-sub', 'One .zip with the files, their tags, scores and sources, and a card like the one on the right, to give to a friend however you like.'), sel, title, go);
+      form.append(make('h4', '', 'Make a pack'), make('p', 'sh-sub', 'One .zip with the files, tags and sources.'), sel, title, go);
       mk.append(form, preview);
     }
-    box.append(mk, make('p', 'sh-note', 'Packs are the way to share for now: a shared online space would need a server, sign-ups and age checks.'));
+    box.append(mk, make('p', 'sh-note', 'Packs can also be sent in Chat.'));
     void grid;
     tab.append(box);
     if (sel.options.length) redraw();

@@ -114,6 +114,7 @@
     fill.style.width = '100%';
     const del = len(plan.deleteHere) + len(plan.deleteThere), ch = len(plan.editsHere) + len(plan.editsThere);
     const parts = [got && `${fmtN(got)} in`, sent && `${fmtN(sent)} out`, fin && del && `${fmtN(del)} deleted`, fin && ch && n(ch, 'change', 'changes')].filter(Boolean);
+    if (!bad && window.vaultUI.doneTick) window.vaultUI.doneTick(bar);
     toast(`Synced with the Vita${parts.length ? ': ' + parts.join(', ') : ''}${bad ? ` · ${fmtN(bad)} didn't go (${lastErr})` : ''}`, bad ? 'err' : 'ok');
     if (fin || got) { try { await loadLibrary(); } catch (e) {} }
     window.dispatchEvent(new Event('vault-resume-changed'));

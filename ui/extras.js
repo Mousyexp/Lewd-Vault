@@ -88,14 +88,33 @@
   const search = make('div', 'st-search');
   search.innerHTML = '<span class="search-icon"></span><input type="search" id="stFind" placeholder="Find a setting: preview, theme, key, backup…" spellcheck="false" autocomplete="off">';
   const index = make('div', 'st-index');
-  settingsTab.prepend(search, index);
+  // the sections in five groups, one shown at a time (a search looks through all of them)
+  const GROUPS = [
+    ['look', 'Look', '✨', /theme|look|decor|library|slideshow|playback|show|view|level|lust|pace|coach|minute|session/i],
+    ['vault', 'Vault & privacy', '🔒', /privacy|pin|lock|disguise|untrace|emergency|clean|trash|dupl|backup|health|vault|folder|storage/i],
+    ['sync', 'Sync', '☁️', /drive|cloud|sync|vita|wi-?fi|chat|share/i],
+    ['browser', 'Browser', '🧭', /browser|discover|site|source|key|account|plan/i],
+    ['advanced', 'Advanced', '⚙️', /./]
+  ];
+  const ADVANCED = /loading|upload|update|start/i;
+  const groupOf = name => ADVANCED.test(name) ? 'advanced' : GROUPS.find(g => g[3].test(name))[0];
+  let group = 'look';
+  try { group = localStorage.getItem('imageVault.settingsGroup') || 'look'; } catch (e) {}
+  const groups = make('div', 'st-groups');
+  for (const [id, label, icon] of GROUPS) {
+    const b = make('button', 'st-group-pill'); b.type = 'button'; b.dataset.group = id;
+    b.append(make('i', '', icon), make('span', '', label));
+    b.onclick = () => { group = id; try { localStorage.setItem('imageVault.settingsGroup', id); } catch (e) {} findInput.value = ''; applyFind(); settingsTab.scrollTop = 0; };
+    groups.append(b);
+  }
+  settingsTab.prepend(search, groups, index);
   const findInput = search.querySelector('input');
   // the page's blocks, in order: headings start a section, the rest are its settings
   function blocks() {
     const out = [];
     const walk = parent => {
       for (const n of parent.children) {
-        if (n === search || n === index || n.classList.contains('decor-rail')) continue;
+        if (n === search || n === index || n === groups || n.classList.contains('decor-rail')) continue;
         if (n.id === 'settingsForm' || n.classList.contains('st-group') || n.querySelector(':scope > .setting, :scope > h3')) { walk(n); continue; }
         out.push(n);
       }
@@ -144,13 +163,21 @@
   };
   function applyFind() {
     const q = findInput.value.trim().toLowerCase();
-    let head = null, headText = '', shownInSection = 0, open = true;
+    let head = null, headText = '', shownInSection = 0, open = true, inGroup = true;
+    // a group with no sections has no pill (and the one shown falls back to the first that has some)
+    const used = new Set(blocks().filter(n => n.tagName === 'H3').map(h => groupOf(headName(h))));
+    const cur = used.has(group) ? group : GROUPS.map(g => g[0]).find(g => used.has(g)) || group;
+    for (const b of groups.children) b.classList.toggle('on', !q && b.dataset.group === cur);
+    groups.classList.toggle('st-searching', !!q);
     const heads = [];
     const finish = () => { if (head) head.classList.toggle('st-hide', !!q && !shownInSection); };
     for (const n of blocks()) {
       if (n.tagName === 'H3') {
         iconize(n);
-        finish(); head = n; headText = n.textContent.toLowerCase(); shownInSection = 0; heads.push(n);
+        finish(); head = n; headText = n.textContent.toLowerCase(); shownInSection = 0;
+        inGroup = !!q || groupOf(headName(n)) === cur;
+        n.classList.toggle('st-out', !inGroup);
+        if (inGroup) heads.push(n);
         open = opened.has(headName(n));
         n.classList.add('st-acc'); n.classList.toggle('st-closed', !open && !q);
         n.tabIndex = 0; n.setAttribute('role', 'button'); n.setAttribute('aria-expanded', String(open || !!q));
@@ -162,11 +189,12 @@
         }
         continue;
       }
-      const hit = q ? headText.includes(q) || n.textContent.toLowerCase().includes(q) : open;
+      const hit = q ? headText.includes(q) || n.textContent.toLowerCase().includes(q) : open && inGroup;
       n.classList.toggle('st-hide', !hit);
       if (hit) shownInSection++;
     }
     finish();
+    for (const b of groups.children) b.classList.toggle('hidden', !used.has(b.dataset.group));
     index.replaceChildren(...heads.filter(h => !h.classList.contains('st-hide')).map(h => {
       const b = make('button', 'st-jump'); b.type = 'button';
       b.innerHTML = stIcon(headName(h)); b.append(headName(h));
@@ -178,6 +206,13 @@
   findInput.addEventListener('keydown', e => { if (e.key === 'Escape') { findInput.value = ''; applyFind(); } });
   wrapGlobal('renderSettings', () => applyFind());
   applyFind();
+  // rows that arrive later (a PIN's state, Backup's buttons, Updates) join their section and group
+  let findQueued = false;
+  new MutationObserver(muts => {
+    if (findQueued || !muts.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && !n.classList.contains('st-jump')))) return;
+    findQueued = true;
+    requestAnimationFrame(() => { findQueued = false; applyFind(); });
+  }).observe(settingsTab, { childList: true, subtree: true });
 
   // =====================================================================================
   // 4. A friendly empty Library
@@ -465,6 +500,8 @@
       if (badge && badge !== lastBadge) fab.querySelector('b').classList.add('bump');
       lastBadge = badge;
       fab.classList.toggle('busy', !!run);
+      const fr = active().filter(d => d.frac != null);
+      fab.style.setProperty('--p', run ? String(Math.round((fr.length ? fr.reduce((a, d) => a + d.frac, 0) / fr.length : 0) * 100)) : '0');
       if (panel.classList.contains('hidden')) return;
       const head = make('div', 'dl-head');
       head.append(make('b', '', 'Downloads'), make('span', '', run ? `${run} going` : 'All done'),
@@ -483,6 +520,7 @@
         bar.append(fill); mid.append(bar);
         const acts = make('div', 'dl-acts');
         if (d.state === 'failed' && d.retry) acts.append(button('primary', 'Retry', () => { list.splice(list.indexOf(d), 1); draw(); d.retry(); }));
+        if (d.state === 'done') { const tk = make('span', 'dl-tick'); tk.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; acts.append(tk); }
         if (d.state !== 'running') acts.append(button('dl-x', '×', () => { list.splice(list.indexOf(d), 1); draw(); }));
         r.append(im, mid, acts);
         return r;
@@ -537,7 +575,7 @@
     if (!pinSet() || locked) return;
     locked = true;
     html.classList.add('pin-locked');
-    lockScreen.classList.remove('hidden');
+    lockScreen.classList.remove('hidden', 'pin-out');
     pinInput.value = ''; pinErr.textContent = '';
     document.querySelectorAll('video, audio').forEach(m => { try { m.pause(); } catch (e) {} });
     setTimeout(() => pinInput.focus(), 50);
@@ -547,7 +585,8 @@
   function unlockNow() {
     locked = false; tries = 0;
     html.classList.remove('pin-locked');
-    lockScreen.classList.add('hidden');
+    lockScreen.classList.add('pin-out');
+    setTimeout(() => { if (!locked) lockScreen.classList.add('hidden'); lockScreen.classList.remove('pin-out'); }, 480);
     lastSeen = Date.now();
   }
   // a PIN typed somewhere else (the calculator look): true when it opened the app
@@ -569,6 +608,7 @@
       tries++;
       dispatchEvent(new CustomEvent('vault-pin', { detail: { ok: false, tries } }));
       pinInput.value = '';
+      const card = lockScreen.querySelector('.pin-card'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
       pinErr.textContent = tries >= 5 ? 'Wrong PIN. Wait a moment before trying again.' : 'Wrong PIN';
       if (tries >= 5) { pinInput.disabled = true; setTimeout(() => { pinInput.disabled = false; pinInput.focus(); pinErr.textContent = ''; }, 30000); }
     }
@@ -926,4 +966,154 @@
       if (b.dataset.q === '3' && window.vaultUI && window.vaultUI.burst) setTimeout(() => window.vaultUI.burst(b, 14), 140);
     });
   })();
+
+  // =====================================================================================
+  // Motion: the Library reflows instead of jumping, the viewer grows out of its card and back,
+  // hearts burst, finished things draw a tick, skeleton cards while things load
+  // =====================================================================================
+  const calm = () => html.classList.contains('motion-off') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // a tick that draws itself over an element (a sync or a download that finished)
+  function doneTick(el) {
+    if (calm() || !el || !el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    const t = make('div', 'mo-tick');
+    t.innerHTML = '<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>';
+    Object.assign(t.style, { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px' });
+    document.body.append(t);
+    setTimeout(() => t.remove(), 1300);
+  }
+  // skeleton cards: n shimmering tiles in a grid's shape
+  function skeleton(n, shape = 'card') {
+    const box = make('div', 'mo-skel ' + shape);
+    for (let k = 0; k < n; k++) { const c = make('i'); c.style.animationDelay = `${(k % 12) * 55}ms`; box.append(c); }
+    return box;
+  }
+  Object.assign(window.vaultUI, { doneTick, skeleton });
+
+  // the Library: where each card was, so a new layout can glide there (FLIP), new cards pop in,
+  // and cards that went shrink away where they stood
+  {
+    const grid = $('grid');
+    let was = new Map(), ghosts = [];
+    const idOf = c => c._item && c._item.id;
+    const remember = () => {
+      const g = grid.getBoundingClientRect();
+      was = new Map();
+      for (const c of grid.querySelectorAll(':scope > .card')) {
+        const id = idOf(c); if (!id) continue;
+        const r = c.getBoundingClientRect();
+        if (r.bottom < -400 || r.top > innerHeight + 400) continue;
+        was.set(id, { x: r.left - g.left, y: r.top - g.top, w: r.width, h: r.height, el: c });
+      }
+    };
+    let pending = false;
+    new MutationObserver(muts => {
+      if (calm() || !was.size) { requestAnimationFrame(remember); return; }
+      const removed = [];
+      for (const m of muts) for (const n of m.removedNodes) if (n.classList && n.classList.contains('card') && idOf(n)) removed.push(n);
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        const g = grid.getBoundingClientRect();
+        const now = new Set();
+        let moved = 0, fresh = 0;
+        for (const c of grid.querySelectorAll(':scope > .card')) {
+          const id = idOf(c); if (!id) continue;
+          now.add(id);
+          const r = c.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > innerHeight) continue;
+          const o = was.get(id);
+          if (o) {
+            const dx = o.x - (r.left - g.left), dy = o.y - (r.top - g.top);
+            if ((dx || dy) && Math.abs(dx) + Math.abs(dy) < 2400 && moved++ < 120)
+              c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+          } else if (was.size && fresh++ < 40) {
+            c.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.04)', offset: .7 }, { transform: 'none' }],
+              { duration: 380, delay: fresh * 25, easing: 'ease-out', fill: 'backwards' });
+          }
+        }
+        // the ones that went: a copy where each stood, shrinking away
+        const gone = [...was].filter(([id]) => !now.has(id));
+        if (gone.length && gone.length <= 24 && now.size) {
+          for (const [, o] of gone) {
+            const ghost = (removed.find(n => idOf(n) && was.get(idOf(n)) === o) || o.el).cloneNode(true);
+            ghost.classList.add('mo-ghost');
+            Object.assign(ghost.style, { left: g.left + o.x + 'px', top: g.top + o.y + 'px', width: o.w + 'px', height: o.h + 'px' });
+            document.body.append(ghost);
+            ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.3) rotate(-8deg)' }], { duration: 360, easing: 'ease-in', fill: 'forwards' })
+              .onfinish = () => ghost.remove();
+          }
+        }
+        remember();
+      });
+    }).observe(grid, { childList: true });
+    addEventListener('scroll', () => { if (!pending) requestAnimationFrame(remember); }, { passive: true, capture: true });
+    addEventListener('resize', () => requestAnimationFrame(remember));
+    // skeleton cards until the Library first draws
+    if (!grid.children.length) grid.append(...skeleton(18).children);
+  }
+
+  // the viewer grows out of the card you clicked, and shrinks back into it when closed
+  {
+    const detail = $('detail'), big = detail.querySelector('.big');
+    let from = null, lastBig = null, openId = null;
+    document.addEventListener('pointerdown', e => {
+      const c = e.target.closest && e.target.closest('#grid .card, .comic-book');
+      from = c ? { el: c, r: c.getBoundingClientRect(), at: Date.now() } : from;
+    }, true);
+    const media = () => { const v = $('detailVideo'), im = $('detailImg'); return v && !v.classList.contains('hidden') ? v : im; };
+    wrapGlobal('openDetail', item => {
+      openId = item && item.id;
+      if (calm() || !from || Date.now() - from.at > 1500) return;
+      const f = from.r; from = null;
+      requestAnimationFrame(() => {
+        const b = big.getBoundingClientRect(); lastBig = b;
+        const sx = f.width / b.width, sy = f.height / b.height;
+        big.animate([
+          { transform: `translate(${f.left + f.width / 2 - (b.left + b.width / 2)}px, ${f.top + f.height / 2 - (b.top + b.height / 2)}px) scale(${sx}, ${sy})`, opacity: .6, borderRadius: '18px' },
+          { transform: 'none', opacity: 1, borderRadius: '0px' }], { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+      });
+    });
+    new MutationObserver(() => {
+      if (!detail.classList.contains('hidden')) { lastBig = big.getBoundingClientRect(); return; }
+      if (calm() || !openId || !lastBig) return;
+      const card = [...document.querySelectorAll('#grid .card')].find(c => c._item && c._item.id === openId);
+      const m = media(); openId = null;
+      if (!card || !m || !m.src) return;
+      const r = card.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      const ghost = make('img', 'mo-zoom'); ghost.src = m.tagName === 'VIDEO' ? (card.querySelector('img') || {}).src || '' : m.src;
+      if (!ghost.src) return;
+      const b = lastBig;
+      Object.assign(ghost.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
+      document.body.append(ghost);
+      ghost.animate([{ transform: 'none', opacity: 1 },
+        { transform: `translate(${r.left - b.left}px, ${r.top - b.top}px) scale(${r.width / b.width}, ${r.height / b.height})`, opacity: .85 }],
+        { duration: 320, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).onfinish = () => {
+        ghost.remove();
+        card.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      };
+    }).observe(detail, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // hearts and favourites burst wherever they're clicked
+  document.addEventListener('click', e => {
+    const h = e.target.closest && e.target.closest('.dc-save, .vt-fav, .vd-fav, .vd-later, .cm-fav, .ch-react, .site-fav, [data-fav]');
+    if (h && !calm() && window.vaultUI.burst) window.vaultUI.burst(h, 10);
+  });
+
+  // the Browser: skeleton tiles while a page loads, and while more loads at the bottom
+  {
+    const tab = $('tab-discover');
+    if (tab) new MutationObserver(() => {
+      for (const el of tab.querySelectorAll('.dc-more, .dc-status')) {
+        const t = el.textContent;
+        if (/^(Looking on|Loading more)/.test(t) && !el.querySelector('.mo-skel')) {
+          const text = make('span', 'mo-skel-text', t);
+          el.replaceChildren(text, skeleton(el.classList.contains('dc-more') ? 6 : 12, 'portrait'));
+        }
+      }
+    }).observe(tab, { childList: true, subtree: true, characterData: true });
+  }
 })();

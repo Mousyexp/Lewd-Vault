@@ -362,6 +362,19 @@
     n.append(ico, make('div', '', ''));
     n.lastChild.append(make('b', '', `Badge earned: ${b.name}`), make('span', '', b.desc));
     document.body.append(n);
+    // confetti from the badge
+    requestAnimationFrame(() => {
+      if (document.documentElement.classList.contains('motion-off')) return;
+      const r = ico.getBoundingClientRect();
+      for (let k = 0; k < 26; k++) {
+        const c = make('i', 'badge-confetti');
+        const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 110;
+        Object.assign(c.style, { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px', background: ['#ff4f9a', '#ffd36b', '#8fd3ff', '#c58bff', '#7dffb0'][k % 5] });
+        c.style.setProperty('--x', Math.cos(a) * d + 'px'); c.style.setProperty('--y', Math.sin(a) * d - 40 + 'px'); c.style.setProperty('--r', Math.random() * 720 - 360 + 'deg');
+        document.body.append(c);
+        setTimeout(() => c.remove(), 1400);
+      }
+    });
     setTimeout(() => n.classList.add('out'), 4200);
     setTimeout(() => n.remove(), 4800);
   }
@@ -430,7 +443,7 @@
     const bItem = profile.bannerId && byId(profile.bannerId);
     if (bItem) banner.append(media(bItem, profile.bannerMoving, 'pf-banner-media'));
     else banner.style.background = (BANNERS.find(b => b[0] === profile.banner) || BANNERS[0])[1];
-    const bBtn = make('button', 'btn pf-edit', 'Change banner'); bBtn.onclick = () => chooseBanner(L.level);
+    const bBtn = make('button', 'pf-edit', '✎'); bBtn.title = 'Change banner'; bBtn.onclick = () => chooseBanner(L.level);
     banner.append(make('span', 'pf-banner-shine'));
     banner.append(bBtn);
     // who
@@ -464,20 +477,20 @@
     lvl.append(ring, xpText);
     names.append(name, title, lvl);
     who.append(av, names);
-    // the overview: headline numbers and your time as a graph on the left, every number as a list on the right
+    // the overview: one strip of numbers, your time as a graph, and your best badges
     const got = BADGES.filter(b => profile.unlocked[b.id]).length;
-    const ov = make('section', 'pf-overview');
-    const main = make('div', 'pf-ov-main');
+    const ov = make('section', 'pf-overview pf-compact');
     const heads = make('div', 'pf-ov-heads');
-    for (const [k, v] of [['Time looking', fmtLen(S.look)], ['Items', fmtN(S.items)], ['Streak', `${S.streak} ${S.streak === 1 ? 'day' : 'days'}`]]) {
-      const h = make('div', 'pf-ov-head'); h.append(make('span', '', k), make('b', '', v)); heads.append(h);
+    for (const [k, v, i] of [['Items', fmtN(S.items), '🖼️'], ['Time looking', fmtLen(S.look), '👀'], ['Streak', `${S.streak} ${S.streak === 1 ? 'day' : 'days'}`, '🔥'],
+      ['Appreciations', fmtN(S.likes), '💗'], ['Favourite', S.favourite || '–', '⭐'], ['Badges', `${got} / ${BADGES.length}`, '🏅']]) {
+      const h = make('div', 'pf-ov-head'); h.append(make('i', '', i), make('span', '', k), make('b', '', v)); heads.append(h);
     }
-    main.append(heads, timeGraph());
-    // the three best badges you have (the later ones in the list are the harder ones), the rest folded below
+    const main = make('div', 'pf-ov-main');
+    main.append(timeGraph());
     const earned = BADGES.map((b, k) => ({ b, k, on: profile.unlocked[b.id] })).filter(x => x.on).sort((a, c) => c.k - a.k).slice(0, 3);
     const top = make('div', 'pf-topbadges');
     top.append(make('span', 'pf-ov-label', 'Best badges'));
-    if (!earned.length) top.append(make('span', 'pf-topbadge-none', 'None yet: keep going!'));
+    if (!earned.length) top.append(make('span', 'pf-topbadge-none', 'None yet'));
     for (const { b, on } of earned) {
       const c = make('div', 'pf-topbadge'); c.title = `${b.desc} · earned ${new Date(on).toLocaleDateString()}`;
       const ico = make('span', 'pf-badge-ico'); ico.innerHTML = badgeArt(b.id, true);
@@ -485,12 +498,7 @@
       top.append(c);
     }
     main.append(top);
-    const list = make('dl', 'pf-ov-list');
-    const row = (k, v) => { list.append(make('dt', '', k), make('dd', '', v)); };
-    row('Items', fmtN(S.items)); row('Time looking', fmtLen(S.look)); row('Time in the app', fmtLen(S.appTime)); row('Longest session', fmtLen(S.longest));
-    row('Streak', `${S.streak} ${S.streak === 1 ? 'day' : 'days'} (best ${S.bestStreak})`); row('Appreciations', fmtN(S.likes)); row('Favourite', S.favourite || '–');
-    row('Slideshows', fmtLen(S.showSecs)); row('Badges', `${got} of ${BADGES.length}`); row('XP', fmtN(xp));
-    ov.append(main, list);
+    ov.append(heads, main);
     // every badge, folded away (it remembers if you left it open)
     const all = make('details', 'pf-allbadges');
     try { all.open = localStorage.getItem('imageVault.fold.badges') === '1'; } catch (e) {}
@@ -508,7 +516,13 @@
     }
     all.append(badges);
     tab.append(banner, who, ov, road(L.level, L), all);
-    if (window.vaultShare) window.vaultShare.section(tab, { name: profile.name || 'My vault', level: L.level, title: profile.title, avatarId: profile.avatarId });
+    // share packs (also in Chat's + menu), folded like the badges
+    if (window.vaultShare) {
+      const fold = make('details', 'pf-allbadges pf-sharefold');
+      fold.append(make('summary', '', 'Share packs'));
+      tab.append(fold);
+      window.vaultShare.section(fold, { name: profile.name || 'My vault', level: L.level, title: profile.title, avatarId: profile.avatarId });
+    }
   }
   function chooseBanner(level) {
     const box = make('div', 'dc-sheet');
@@ -516,7 +530,7 @@
     card.innerHTML = '<div class="dc-sheet-head"><h2>Your banner</h2><button class="btn" type="button">Close</button></div><div class="dc-sheet-body"></div>';
     card.querySelector('.btn').onclick = () => box.remove();
     const body = card.querySelector('.dc-sheet-body');
-    body.append(make('p', 'dc-sheet-lead', `A colour (more come with levels), or, from level ${UNLOCKS.vaultBanner}, any picture or clip from your vault.`));
+    body.append(make('p', 'dc-sheet-lead', `A colour, or from level ${UNLOCKS.vaultBanner} anything from your vault.`));
     const row = make('div', 'pf-banners');
     for (const [id, bg, lv] of BANNERS) {
       const b = make('button', 'pf-bannerpick' + (lv > level ? ' locked' : ''));

@@ -615,18 +615,18 @@ const SETTINGS = [
   { section: 'Library', key: 'previewSpeed', label: 'Moving preview speed', type: 'select', def: 1.5,
     options: [[1, '1×'], [1.25, '1.25×'], [1.5, '1.5×'], [2, '2×']] },
   { section: 'Library', key: 'maxPlaying', label: 'Most moving previews playing at once', help: 'Lower this if scrolling stutters.', type: 'number', min: 4, max: 60, step: 1, def: 24 },
-  { section: 'Loading', key: 'loaderScreen', label: 'Show the loading screen at start-up', help: 'When off, preloading still happens, in the background.', type: 'toggle', def: true },
+  { section: 'Loading', key: 'loaderScreen', label: 'Show the loading screen at start-up', help: 'Preloading still runs when off.', type: 'toggle', def: true },
   { section: 'Loading', key: 'preloadClips', label: 'Preload every moving preview', type: 'toggle', def: true },
-  { section: 'Loading', key: 'loaderSeconds', label: 'Longest the loading screen waits (seconds)', help: 'Preloading carries on in the background after it closes.', type: 'number', min: 5, max: 600, step: 5, def: 40 },
-  { section: 'Loading', key: 'preloadStarts', label: 'Preload the first seconds of every video', help: 'So any video starts playing the moment you open it.', type: 'toggle', def: true },
-  { section: 'Loading', key: 'preloadFull', label: 'Full-size photos and GIFs to preload', help: 'Most viewed and appreciated first, then best rated, then newest. Stops early when browser storage is full.', type: 'number', min: 0, max: 100000, step: 100, def: 5000 },
-  { section: 'Loading', key: 'categoryPreload', label: 'Preload a whole category when you pick it in the Library', help: 'Every item in it at full size, so it opens instantly.', type: 'toggle', def: true },
-  { section: 'Loading', key: 'categoryVideos', label: '… including full-length videos', help: 'Videos can be large. When off, only photos and GIFs are preloaded.', type: 'toggle', def: true },
-  { section: 'Loading', key: 'cacheGB', label: 'Browser storage to use (GB)', help: 'When this fills up, full-size files are removed first (oldest first), thumbnails last. Capped at half of the space the browser allows.', type: 'number', min: 0.5, max: 100, step: 0.5, def: 10 },
-  { section: 'Uploading', key: 'webpQuality', label: 'Photo quality (1–100)', help: '92 looks the same as the original. Lower is smaller.', type: 'number', min: 50, max: 100, step: 1, def: 92 },
+  { section: 'Loading', key: 'loaderSeconds', label: 'Longest the loading screen waits (seconds)', help: 'Preloading carries on after.', type: 'number', min: 5, max: 600, step: 5, def: 40 },
+  { section: 'Loading', key: 'preloadStarts', label: 'Preload the first seconds of every video', help: 'Videos start instantly.', type: 'toggle', def: true },
+  { section: 'Loading', key: 'preloadFull', label: 'Full-size photos and GIFs to preload', help: 'Most viewed first.', type: 'number', min: 0, max: 100000, step: 100, def: 5000 },
+  { section: 'Loading', key: 'categoryPreload', label: 'Preload a whole category when you pick it in the Library', help: 'Opens instantly.', type: 'toggle', def: true },
+  { section: 'Loading', key: 'categoryVideos', label: '… including full-length videos', help: 'Videos can be large.', type: 'toggle', def: true },
+  { section: 'Loading', key: 'cacheGB', label: 'Browser storage to use (GB)', help: 'Oldest full-size files go first when full.', type: 'number', min: 0.5, max: 100, step: 0.5, def: 10 },
+  { section: 'Uploading', key: 'webpQuality', label: 'Photo quality (1–100)', help: '92 looks like the original.', type: 'number', min: 50, max: 100, step: 1, def: 92 },
   { section: 'Uploading', key: 'videoQuality', label: 'Video quality when re-encoding', type: 'select', def: 'QUALITY_VERY_HIGH',
     options: [['QUALITY_VERY_HIGH', 'Very high'], ['QUALITY_HIGH', 'High'], ['QUALITY_MEDIUM', 'Medium']] },
-  { section: 'Uploading', key: 'keepVideoCodec', label: 'Keep videos in their original codec when this browser plays it', help: 'HEVC (iPhone), VP9 and AV1 are copied untouched instead of re-encoded to H.264: no quality loss and smaller files, but they may not play in Firefox, QuickTime or older players.', type: 'toggle', def: true },
+  { section: 'Uploading', key: 'keepVideoCodec', label: 'Keep videos in their original codec when this browser plays it', help: 'No quality loss; may not play in older players.', type: 'toggle', def: true },
   { section: 'Uploading', key: 'previewSeconds', label: 'Moving preview length (seconds)', type: 'number', min: 3, max: 60, step: 1, def: 15 },
   { section: 'Clean up', key: 'cleanupCount', label: 'How many items to list', type: 'number', min: 10, max: 2000, step: 10, def: 100 },
   { section: 'Clean up', key: 'cleanupGraceDays', label: 'Leave out items added in the last … days', help: 'New things haven\'t had a chance to be viewed yet.', type: 'number', min: 0, max: 3650, step: 1, def: 30 },
@@ -2795,6 +2795,9 @@ function saveSettingsSoon() {
 function renderOptions(box, specs, values, onChange) {
   box.replaceChildren();
   let section = '';
+  // each section's settings together, in the order the sections first appear
+  const order = [...new Set(specs.map(s => s.section))];
+  specs = order.flatMap(sec => specs.filter(s => s.section === sec));
   for (const spec of specs) {
     if (spec.section !== section) { section = spec.section; box.append(el('h3', '', section)); }
     const row = el('label', 'setting');
@@ -3051,7 +3054,7 @@ const SHOW_OPTIONS = [
     options: [['hold', 'Keep going at the last level'], ['end', 'End the slideshow and the session']] },
   { section: 'Session', key: 'clock', label: 'The level timer runs', type: 'select', def: 'session',
     options: [['session', 'All session long, also while browsing'], ['playing', 'Only while the slideshow plays']] },
-  { section: 'Session', key: 'lockLibrary', label: 'Blur and lock higher levels everywhere else', help: 'In the Library, Clean up and Stats, until the session reaches them.', type: 'toggle', def: true },
+  { section: 'Session', key: 'lockLibrary', label: 'Blur and lock higher levels everywhere else', help: 'Until the session reaches them.', type: 'toggle', def: true },
   { section: 'Pace', key: 'startSeconds', basic: true, label: 'Seconds per slide at the start', type: 'number', min: 0.5, max: 120, step: 0.5, def: 8 },
   { section: 'Pace', key: 'endSeconds', basic: true, label: 'Seconds per slide at the end', type: 'number', min: 0.3, max: 120, step: 0.1, def: 1.5 },
   { section: 'Pace', key: 'curve', label: 'Speeding up', type: 'select', def: 'accel',

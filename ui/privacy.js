@@ -17,11 +17,11 @@
   // ---------- the settings this adds (kept in settings.json, read by the app at start) ----------
   SETTINGS.push(
     { section: 'Privacy', key: 'panicOn', label: 'Emergency key', type: 'toggle', def: true,
-      help: 'One key combination, pressed anywhere (even in another app), pauses everything playing and turns Lewd Vault into something harmless at once. Press it again to come back.' },
+      help: 'Works anywhere. Pauses and hides the app; press again to return.' },
     { section: 'Privacy', key: 'panicMode', label: 'The emergency key shows', type: 'select', def: 'screensaver',
       options: [['screensaver', 'A screensaver (a clock on soft colours)'], ['video', 'A cat video (or a video you pick)'], ['hide', 'Nothing: the app disappears from the screen and taskbar']] },
     { section: 'Privacy', key: 'panicCover', label: 'Come back behind a cover', type: 'toggle', def: false,
-      help: 'When the emergency key brings the app back, it shows a plain cover first; click it (or press any key) to see your vault again.' });
+      help: 'Shows a plain cover first when you come back.' });
   const savedLocal = (() => { try { return JSON.parse(localStorage.getItem('imageVault.settings')) || {}; } catch (e) { return {}; } })();
   settings.panicOn = savedLocal.panicOn !== false;
   settings.panicCover = savedLocal.panicCover === true;

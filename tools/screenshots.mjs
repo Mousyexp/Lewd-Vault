@@ -468,9 +468,10 @@ await step('emergency', async () => {
 // you, stats, the coach, settings
 await step('stats', async () => { await tab('stats'); await sleep(800); await shot('stats'); });
 await step('you', async () => { await page.evaluate(() => window.vaultProfile && window.vaultProfile.open()); await sleep(1500); await shot('you'); await page.keyboard.press('Escape'); await sleep(500); });
-await step('settings', async () => { await tab('settings'); await shot('settings'); });
+await step('settings', async () => { await tab('settings'); await page.click('.st-group-pill[data-group="look"]'); await sleep(500); await shot('settings'); });
 await step('drive', async () => {
   await tab('settings');
+  await page.click('.st-group-pill[data-group="sync"]'); await sleep(400);
   await page.evaluate(() => { const h = [...document.querySelectorAll('#tab-settings h3')].find(x => /google drive/i.test(x.textContent)); if (h) { h.click(); h.scrollIntoView({ block: 'start' }); window.scrollBy(0, -20); } });
   await sleep(900);
   await shot('drive');

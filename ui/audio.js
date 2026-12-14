@@ -286,7 +286,7 @@
   function customiseFind() {
     const S = window.vaultSites, A = acfg.audio;
     S.sheet('Customise Find', (body, close) => {
-      body.append(make('p', 'dc-sheet-lead', 'Which places to look for audio, in what order. Your own sites can be changed or removed here.'));
+      body.append(make('p', 'dc-sheet-lead', 'Where to look for audio, in order.'));
       const list = make('div', 'st-sites');
       const order = () => Object.keys(FIND).sort((a, b) => (A.order.indexOf(a) + 1 || 999) - (A.order.indexOf(b) + 1 || 999));
       const drawList = () => {

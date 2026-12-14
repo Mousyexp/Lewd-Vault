@@ -33,12 +33,12 @@
       options: Object.entries(FONTS).map(([k, [name]]) => [k, name]) },
     { section: 'Look', key: 'uiSize', label: 'Size of everything', type: 'select', def: '1.1',
       options: [['1', 'Normal'], ['1.1', 'Big'], ['1.2', 'Bigger'], ['1.3', 'Biggest']],
-      help: 'Makes the whole app larger: text, buttons, icons and pictures, for easier clicking.' },
+      help: 'Makes everything larger.' },
     { section: 'Look', key: 'cursor', label: 'Mouse pointer', type: 'select', def: 'system', options: CURSORS },
     { section: 'Look', key: 'bgMotion', label: 'Moving background', type: 'toggle', def: true });
   after('maxPlaying',
     { section: 'Library', key: 'fastGpu', label: 'Use the faster graphics card', type: 'toggle', def: false,
-      help: 'On a laptop with two graphics chips (Intel plus NVIDIA or AMD), draws the app with the stronger one. Uses more battery. Takes effect the next time Lewd Vault starts.' });
+      help: 'Uses the stronger graphics chip. After a restart.' });
   for (const key of ['font', 'uiSize', 'cursor', 'bgMotion', 'fastGpu']) {
     const spec = SETTINGS.find(s => s.key === key);
     settings[key] = saved[key] !== undefined ? cleanSetting(spec, saved[key]) : spec.def;
@@ -371,22 +371,22 @@
 
   // ---------- every setting says plainly what it does ----------
   const HELP = {
-    splash: 'On: a big pink heart fills up while your vault opens, so start-up never looks frozen. Off: the app opens straight to your last tab (a little faster).',
-    motion: 'Always: everything glides and fades. Follow Windows: animations stop when Windows has "Show animations" turned off. Off: nothing moves (fastest, easiest on old PCs).',
-    decor: 'The little anime girls standing beside pages, peeking over boxes and waiting in empty screens. Click one and she bounces. Off hides every one of them.',
-    font: 'The typeface for all the text (menus, tags, buttons, settings). Nunito is round and soft. Only the "Lewd Vault" name uses the handwritten script.',
-    cursor: "Windows' own is the normal arrow. Pink heart and Paw replace it everywhere in the app (in the theme's colour); text boxes keep the I-beam so you can still click into text.",
-    bgMotion: 'Faint hearts and sparkles drift slowly up behind every page, with a soft glow appearing now and then. It pauses on its own while a picture is open, during the slideshow, and when the app is in the background.',
-    libraryLayout: 'Rows: every picture whole, in rows of the same height (nothing cut off). Even grid: same-size squares, so wide and tall pictures are cropped to fit.',
-    previewSpeed: 'How fast videos and GIFs play inside their Library tiles (the moving previews). Opening one full size always plays it at normal speed.',
-    maxPlaying: 'How many tiles can play their moving preview at the same time. Tiles past this number show a still picture until you scroll. Lower it if scrolling stutters; raise it on a fast PC.',
-    webpQuality: 'When you add a photo it is saved as WebP at this quality. 92 looks identical to the original at about a third of the size. 80 is noticeably smaller and still looks good. 100 keeps almost every detail (big files).',
-    videoQuality: 'When a video has to be converted (Windows cannot play its format), this is how much detail the new copy keeps. Very high is closest to the original but biggest; Medium saves the most space.',
-    keepVideoCodec: 'On: iPhone (HEVC), VP9 and AV1 videos are kept exactly as they are when this PC can play them: no quality lost, smaller files. Off: every video is converted to H.264, which plays everywhere but is bigger.',
-    previewSeconds: 'Each video gets a short silent clip made when you add it, played in its Library tile. Longer clips show more but take more space and time to make. Only affects videos added from now on.',
-    cleanupCount: 'Clean up lists the items you look at the least, so you can decide what to delete. This is how many it lists at once.',
-    cleanupGraceDays: 'Things added in the last this-many days are never listed in Clean up, because you have not had time to look at them yet.',
-    likeWeight: 'Clean up ranks items by how much you use them. Each Appreciate click on an item counts as this many views, so the things you love are kept off the list.'
+    splash: 'A filling heart while the vault opens.',
+    motion: 'Follow Windows stops them when Windows does.',
+    decor: 'The anime girls beside pages and in empty screens.',
+    font: 'The typeface for all text.',
+    cursor: 'Text boxes keep the I-beam.',
+    bgMotion: 'Faint hearts drifting behind every page.',
+    libraryLayout: 'Rows: whole pictures. Grid: cropped squares.',
+    previewSpeed: 'How fast tiles play their previews.',
+    maxPlaying: 'Lower it if scrolling stutters.',
+    webpQuality: '92 looks like the original.',
+    videoQuality: 'For videos that need converting.',
+    keepVideoCodec: 'No quality loss; may not play in older players.',
+    previewSeconds: 'The short clip each video tile plays.',
+    cleanupCount: 'How many least-used items Clean up lists.',
+    cleanupGraceDays: 'New items are left out this long.',
+    likeWeight: 'How much an appreciation counts in Clean up.',
   };
   for (const spec of SETTINGS) if (HELP[spec.key]) spec.help = HELP[spec.key];
 

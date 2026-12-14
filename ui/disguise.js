@@ -13,7 +13,7 @@
 
   SETTINGS.push({ section: 'Privacy', key: 'pinLook', label: 'The PIN lock looks like', type: 'select', def: 'pad',
     options: [['pad', 'A PIN pad'], ['clock', 'A lock screen with a clock'], ['calc', 'A calculator (type the PIN, then =)']],
-    help: 'Only with a PIN set. The clock shows the PIN pad on a click or any key; the calculator works as one, and opens on the PIN followed by =.' });
+    help: 'Needs a PIN. Calculator: type the PIN, then =.' });
   // (the page fills in defaults before this file adds its setting: this one's start value by hand)
   try { const v = (JSON.parse(localStorage.getItem('imageVault.settings')) || {}).pinLook; settings.pinLook = ['pad', 'clock', 'calc'].includes(v) ? v : 'pad'; } catch (e) { settings.pinLook = 'pad'; }
   
@@ -131,7 +131,7 @@
 
   function askDecoy() {
     return window.vaultSites.sheet(decoySet() ? 'Change the decoy PIN' : 'Set a decoy PIN', (body, close) => {
-      body.append(make('p', 'dc-sheet-lead', 'A second PIN for the lock. It opens Lewd Vault onto an empty Library, with the Browser, Chat, Slideshow and Stats out of sight, until the real PIN is typed. It has to differ from the real one.'));
+      body.append(make('p', 'dc-sheet-lead', 'A second PIN that opens an empty, harmless-looking vault.'));
       const a = make('input'); Object.assign(a, { type: 'password', inputMode: 'numeric', placeholder: 'Decoy PIN', maxLength: 12 });
       const b = make('input'); Object.assign(b, { type: 'password', inputMode: 'numeric', placeholder: 'The same again', maxLength: 12 });
       const msg = make('p', 'pin-msg');
