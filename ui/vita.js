@@ -17,7 +17,7 @@
   (links || drop).after(side);
   if (links) side.append(links);
   const box = make('aside', 'add-links add-vita');
-  box.innerHTML = `<b>PS Vita</b><span class="add-links-sub">On the Vita, open Wi-Fi Transfer, then type the pair code it shows.</span>
+  box.innerHTML = `<b><i>🎮</i>PS Vita</b><span class="add-links-sub">Open Wi-Fi Transfer on the Vita, then type its pair code.</span>
     <div class="vt-fields"><input class="vt-addr" type="text" spellcheck="false" placeholder="192.168.1.20"><input class="vt-code" type="text" inputmode="numeric" maxlength="7" placeholder="Pair code"></div>
     <div class="vt-acts"><button class="btn primary vt-go" type="button">Connect</button><button class="btn vt-find" type="button">Find</button></div><div class="vt-out"></div>`;
   side.append(box);

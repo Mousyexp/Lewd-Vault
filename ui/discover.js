@@ -2363,7 +2363,7 @@
   {
     const add = document.getElementById('tab-add'), drop = document.getElementById('drop');
     const box = make('aside', 'add-links');
-    box.innerHTML = `<b>Paste links</b><span class="add-links-sub">One or many, one per line: pictures, GIFs and videos, RedGifs, Imgur, booru posts, Eporner, Rule34Video and Hypnotube pages.</span>
+    box.innerHTML = `<b><i>🔗</i>Paste links</b><span class="add-links-sub">One per line: pictures, videos, booru, RedGifs, Imgur…</span>
       <textarea spellcheck="false" placeholder="https://…&#10;https://…"></textarea><button class="btn primary" type="button">＋ Add these</button><div class="add-links-list"></div>`;
     drop.after(box);
     const area = box.querySelector('textarea'), go = box.querySelector('.btn'), list = box.querySelector('.add-links-list');
