@@ -151,6 +151,9 @@
       // (a drag that starts on a card works too: cards aren't dragged anywhere else; a plain click still opens)
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !window.vaultPick || !e.target.closest('#tab-library')) return;
       if (e.target.closest('button:not(.card), input, select, textarea, a, label, video[controls], .tag-panel, .lh-head, .cat-pop, [contenteditable]')) return;
+      // (not on a scroll bar: there, the pointer is outside the element's content box)
+      const t = e.target;
+      if (t instanceof HTMLElement && (e.offsetX > t.clientWidth || e.offsetY > t.clientHeight)) return;
       const g = grid.getBoundingClientRect();
       if (e.clientX < g.left - 40 || e.clientX > g.right + 40 || e.clientY < g.top - 40) return;
       start = { x: e.clientX, y: e.clientY };
@@ -249,6 +252,7 @@
       dots.append(b);
     }
     rf.append(row);
+    addEventListener('vault-clear-filters', () => { wantHue = ''; [...dots.children].forEach(x => x.classList.remove('on')); });
     return true;
   };
   if (!addDots()) { const t = setInterval(() => { if (addDots()) clearInterval(t); }, 600); setTimeout(() => clearInterval(t), 30000); }
@@ -346,7 +350,7 @@
     f.style.setProperty('--grow', Math.min(1.5, 1 + n * 0.05).toFixed(2));
     f.classList.toggle('hot', n >= 3);
   };
-  setInterval(flameSize, 5000); setTimeout(flameSize, 1500);
+  setInterval(() => { if (!document.hidden) flameSize(); }, 5000); setTimeout(flameSize, 1500);
   let lastLv = +(localStorage.getItem('imageVault.lastLevel') || 0);
   function checkLevel() {
     const el = document.querySelector('.tb-me-lv');
@@ -356,7 +360,7 @@
     lastLv = lv;
     try { localStorage.setItem('imageVault.lastLevel', String(lv)); } catch (e) {}
   }
-  setInterval(checkLevel, 3000);
+  setInterval(() => { if (!document.hidden) checkLevel(); }, 3000);
   function levelUp(lv) {
     const o = make('div', 'dl-level');
     const card = make('div', 'dl-level-card');
@@ -400,4 +404,22 @@
       vt.finished.finally(() => html.classList.remove('dl-ripple'));
     };
   }
+})();
+
+// ---------- any window (a "sheet") closes with Escape or a click outside it, the same as its own
+// Close/Done button, so none can trap you ----------
+(() => {
+  const top = () => { const all = [...document.querySelectorAll('.dc-sheet')].filter(s => s.isConnected && !s.classList.contains('hidden') && s.getClientRects().length); return all[all.length - 1]; };
+  const closeBtn = s => s.querySelector('.dc-sheet-head .btn, .dc-sheet-head button');
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const s = top(), b = s && closeBtn(s);
+    if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
+  }, true);
+  document.addEventListener('pointerdown', e => {
+    const s = e.target;
+    if (!(s instanceof HTMLElement) || !s.classList.contains('dc-sheet') || s !== top()) return;
+    const b = closeBtn(s);
+    if (b) b.click();
+  });
 })();

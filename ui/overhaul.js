@@ -569,13 +569,14 @@
     // many files: a strip of them along the top, the ones done ticked
     const strip = make('div', 'as-strip');
     top.after(strip);
-    const urls = new WeakMap();
+    const urls = new Map(); // (each file's preview, let go once it leaves the strip)
     function drawStrip() {
       const q = typeof queue !== 'undefined' ? queue : [], at = typeof index !== 'undefined' ? index : 0;
       strip.classList.toggle('hidden', q.length < 2);
+      const from = Math.max(0, Math.min(at - 3, q.length - 9)), shown = q.length < 2 ? [] : q.slice(from, from + 9);
+      for (const [f, u] of urls) if (!shown.includes(f)) { URL.revokeObjectURL(u); urls.delete(f); }
       if (q.length < 2) return strip.replaceChildren();
-      const from = Math.max(0, Math.min(at - 3, q.length - 9));
-      strip.replaceChildren(...q.slice(from, from + 9).map((f, k) => {
+      strip.replaceChildren(...shown.map((f, k) => {
         const n = from + k, b = make('span', 'as-sf' + (n < at ? ' done' : n === at ? ' now' : ''));
         if (f.type && f.type.startsWith('image/')) {
           let u = urls.get(f); if (!u) { u = URL.createObjectURL(f); urls.set(f, u); }

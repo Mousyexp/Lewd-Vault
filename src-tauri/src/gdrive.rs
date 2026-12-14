@@ -837,27 +837,28 @@ fn sync(vault: &Vault) -> Res<()> {
         let seen = local.get(&p).copied();
         let mut act = act;
         if matches!(act, Act::Conflict) {
-            let rr = r.unwrap();
-            if seen.map(|s| s.0) == Some(rr.size) && file_md5(&path) == rr.md5 {
-                act = Act::Same;
+            if let Some(rr) = r {
+                if seen.map(|s| s.0) == Some(rr.size) && file_md5(&path) == rr.md5 {
+                    act = Act::Same;
+                }
             }
         }
         let step: Res<()> = (|| {
             match act {
                 Act::Same => {
-                    let rr = r.unwrap();
-                    let (size, mtime) = seen.unwrap();
+                    let rr = r.ok_or("Drive's copy went missing")?;
+                    let (size, mtime) = seen.ok_or("this PC's copy went missing")?;
                     m.files.insert(p.clone(), Synced { id: rr.id.clone(), size, mtime, md5: rr.md5.clone() });
                 }
                 Act::Up => {
-                    let (size, mtime) = seen.unwrap();
+                    let (size, mtime) = seen.ok_or("this PC's copy went missing")?;
                     let folder = folder_for(vault, parent_dir, &root, &mut folders)?;
                     let (id, md5) = upload(vault, &path, &name, &folder, r.map(|r| r.id.as_str()))?;
                     m.files.insert(p.clone(), Synced { id, size, mtime, md5 });
                     bump("uploaded");
                 }
                 Act::Down => {
-                    let rr = r.unwrap();
+                    let rr = r.ok_or("Drive's copy went missing")?;
                     let tmp = path.with_file_name(format!("{name}.drive.part"));
                     download(vault, &rr.id, &tmp)?;
                     super::crypt::seal(&tmp).map_err(err)?; // (untraceable: nothing lands plain, whatever came)
@@ -871,12 +872,12 @@ fn sync(vault: &Vault) -> Res<()> {
                 }
                 Act::Conflict => {
                     // this PC's copy wins; Drive's is kept beside it
-                    let rr = r.unwrap();
+                    let rr = r.ok_or("Drive's copy went missing")?;
                     let tmp = path.with_file_name(format!("{name}.drive.part"));
                     download(vault, &rr.id, &tmp)?;
                     super::crypt::seal(&tmp).map_err(err)?;
                     fs::rename(&tmp, conflict_path(&path)).map_err(err)?;
-                    let (size, mtime) = seen.unwrap();
+                    let (size, mtime) = seen.ok_or("this PC's copy went missing")?;
                     let (id, md5) = upload(vault, &path, &name, "", Some(&rr.id))?;
                     m.files.insert(p.clone(), Synced { id, size, mtime, md5 });
                     bump("conflicts");
@@ -889,7 +890,7 @@ fn sync(vault: &Vault) -> Res<()> {
                     bump("deletedHere");
                 }
                 Act::DelThere => {
-                    trash_remote(vault, &r.unwrap().id)?;
+                    trash_remote(vault, &r.ok_or("Drive's copy went missing")?.id)?;
                     m.files.remove(&p);
                     bump("deletedThere");
                 }

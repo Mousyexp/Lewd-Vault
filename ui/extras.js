@@ -251,6 +251,7 @@
       const s = document.querySelector('#tab-library .lib-search input, #tab-library input[type=search]');
       if (s && s.value) { s.value = ''; s.dispatchEvent(new Event('input', { bubbles: true })); }
       $('fCat').dispatchEvent(new Event('change', { bubbles: true }));
+      dispatchEvent(new Event('vault-clear-filters')); // (filters other files keep, like the colour dots)
       renderLibrary();
     }));
     else acts.append(button('primary', 'Add files', () => document.querySelector('nav [data-tab="add"]').click()),

@@ -86,7 +86,7 @@ fn find(vault: &Vault) -> Res<Vec<Vec<String>>> {
             });
         }
     });
-    let hashes = hashes.into_inner().unwrap();
+    let hashes = hashes.into_inner().unwrap_or_else(|e| e.into_inner());
     if let Some(dir) = cache_path.parent() {
         let _ = fs::create_dir_all(dir);
         let _ = super::crypt::write(&cache_path, serde_json::to_string(&hashes).unwrap_or_default().as_bytes());
