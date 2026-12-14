@@ -274,10 +274,22 @@
           daily.append(im, make('span', 'sd-lab', '✨ Today'));
           daily.onclick = () => openDetail(item, [item]);
         }
-        cont.classList.toggle('hidden', !cards.length && !daily);
-        if (!cards.length && !daily) return;
+        // always three slots: what you opened, then placeholders that say what goes there
+        const PH = [['▶', 'A video'], ['📖', 'A comic'], ['🖼', 'A picture']];
+        for (let k = cards.length; k < 3; k++) {
+          const b = make('button', 'sd-card sd-ph'); b.type = 'button'; b.title = 'Things you open show up here';
+          b.append(make('i', '', PH[k][0]), make('span', 'sd-lab', PH[k][1]));
+          b.onclick = () => { const t = document.querySelector('nav [data-tab="library"]'); if (t) t.click(); };
+          cards.push(b);
+        }
+        if (!daily) {
+          daily = make('button', 'sd-daily sd-ph'); daily.type = 'button'; daily.title = 'Add pictures and one shows here each day';
+          daily.append(make('i', '', '✨'), make('span', 'sd-lab', 'Today: add a picture'));
+          daily.onclick = () => { const t = document.querySelector('nav [data-tab="add"]'); if (t) t.click(); };
+        }
+        cont.classList.remove('hidden');
         const kids = [];
-        if (cards.length) { const row = make('div', 'sd-row'); row.append(...cards); kids.push(make('h5', '', 'Continue'), row); }
+        { const row = make('div', 'sd-row'); row.append(...cards); kids.push(make('h5', '', 'Continue'), row); }
         if (daily) kids.push(daily);
         cont.replaceChildren(...kids);
         fitDock();
@@ -288,10 +300,12 @@
       const need = () => [...dock.children].filter(c => c.offsetParent).reduce((h, c) => h + c.offsetHeight, 0) + 8 * Math.max(0, [...dock.children].filter(c => c.offsetParent).length - 1);
       function fitDock() {
         const daily = cont.querySelector('.sd-daily');
-        cont.classList.remove('sd-fold'); if (daily) daily.classList.remove('sd-fold');
+        // short windows: Today folds away first, then the cards get flatter; Continue itself always stays
+        cont.classList.remove('sd-compact', 'sd-tiny'); if (daily) daily.classList.remove('sd-fold');
         if (need() <= dock.clientHeight + 1) return;
         if (daily) { daily.classList.add('sd-fold'); if (need() <= dock.clientHeight + 1) return; }
-        cont.classList.add('sd-fold');
+        cont.classList.add('sd-compact'); if (need() <= dock.clientHeight + 1) return;
+        cont.classList.add('sd-tiny');
       }
       new ResizeObserver(() => fitDock()).observe(dock);
       addEventListener('resize', fitDock);

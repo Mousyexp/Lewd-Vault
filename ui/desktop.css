@@ -4467,7 +4467,6 @@ html.motion-off .pin-lock::before, html.motion-off .pin-lock .pin-card { animati
 @keyframes sd-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.04); } }
 @keyframes sd-blink { 50% { opacity: .35; } }
 @keyframes sd-drop { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(2px); } }
-@media (max-height: 760px) { .sd-cont { display: none; } }
 @media (max-width: 900px) { .sd-dock { display: none; } }
 
 /* =====================================================================================
@@ -4840,3 +4839,17 @@ html.desktop nav .nav-tool.on { background: color-mix(in srgb, var(--accent) 14%
   html.desktop nav, html.desktop nav:has([data-tab="chat"]) { gap: 7px; margin: 10px 0 8px; grid-template-rows: clamp(104px, 19vh, 200px) clamp(80px, 15.5vh, 160px) clamp(56px, 9.5vh, 106px) clamp(80px, 14.5vh, 150px) 42px; }
   html.desktop nav .nav-tool { height: 42px; }
 }
+
+/* Continue always shows: placeholders when nothing's been opened yet, flatter cards on short windows */
+.sd-card.sd-ph, .sd-daily.sd-ph { display: grid; place-items: center; background: transparent; border: 1.5px dashed color-mix(in srgb, var(--text) 22%, transparent); color: var(--dim); }
+.sd-card.sd-ph::after { display: none; }
+.sd-card.sd-ph i, .sd-daily.sd-ph i { font-style: normal; font-size: 18px; opacity: .7; }
+.sd-card.sd-ph .sd-lab, .sd-daily.sd-ph .sd-lab { color: var(--dim); text-shadow: none; font-weight: 700; }
+.sd-daily.sd-ph { grid-template-columns: auto auto; gap: 8px; }
+.sd-daily.sd-ph .sd-lab { position: static; }
+.sd-card.sd-ph:hover, .sd-daily.sd-ph:hover { color: var(--text); border-color: var(--accent); }
+.sd-cont.sd-compact .sd-card { aspect-ratio: auto; height: 64px; }
+.sd-cont.sd-tiny h5 { display: none; }
+.sd-cont.sd-tiny { padding: 6px; }
+.sd-cont.sd-tiny .sd-card { height: 42px; }
+.sd-cont.sd-tiny .sd-card.sd-ph i { display: none; }
