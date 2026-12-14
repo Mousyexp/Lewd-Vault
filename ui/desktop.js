@@ -701,14 +701,24 @@
     }
     // the panel: shown while the mouse is on the bar or on it; I (or ✎) pins it open
     let hideT = 0;
-    const show = () => { clearTimeout(hideT); detailEl.classList.add('dt-show'); };
+    let railBox = null; // (where the bar was before it stepped away)
+    const show = () => { clearTimeout(hideT); if (!detailEl.matches('.dt-show, .dt-pin')) railBox = rail.getBoundingClientRect(); detailEl.classList.add('dt-show'); };
     const hideSoon = () => { clearTimeout(hideT); hideT = setTimeout(() => {
-      if (!aside.matches(':hover') && !rail.matches(':hover') && !aside.contains(document.activeElement)) detailEl.classList.remove('dt-show');
+      const inside = el => { const r = el === rail && railBox ? railBox : el.getBoundingClientRect(); return mx >= r.left - 8 && mx <= r.right + 8 && my >= r.top - 8 && my <= r.bottom + 8; };
+      if (inside(aside) || inside(rail) || aside.contains(document.activeElement)) return hideSoon();
+      detailEl.classList.remove('dt-show');
     }, 280); };
+    // (the bar steps away under the mouse, so "still over it" is judged by where the mouse is)
+    let mx = -1, my = -1;
+    detailEl.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; if (detailEl.classList.contains('dt-show')) hideSoon(); }, { passive: true });
     function pin(on, focus) {
       detailEl.classList.toggle('dt-pin', on);
       if (on) { show(); if (focus) setTimeout(() => focus.focus(), 60); } else { detailEl.classList.remove('dt-show'); document.activeElement && aside.contains(document.activeElement) && document.activeElement.blur(); }
     }
+    const unpin = make('button', 'dt-unpin', '×');
+    unpin.type = 'button'; unpin.title = 'Hide details (I)';
+    unpin.onclick = () => pin(false);
+    aside.prepend(unpin);
     for (const el of [rail, aside]) { el.addEventListener('mouseenter', show); el.addEventListener('mouseleave', hideSoon); }
     aside.addEventListener('focusout', hideSoon);
     infoBtn.onclick = () => pin(!detailEl.classList.contains('dt-pin'));

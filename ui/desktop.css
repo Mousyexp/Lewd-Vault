@@ -5260,3 +5260,12 @@ html.desktop:not(.phone) #detail aside .actions { margin-top: 10px; }
 html.vp-fullscreen #detail aside { display: none !important; }
 html.motion-off .dt-rail, html.motion-off .dt-b.pop { animation: none; }
 html.motion-off #detail aside { transition: none; }
+
+/* the details panel takes the bar's place while shown (the bar steps away, the panel sits at the edge) */
+html.desktop:not(.phone) #detail aside, html.desktop:not(.phone) #detail.no-info aside { right: 16px; transform-origin: 100% 50%; }
+html.desktop:not(.phone) .dt-rail { transition: opacity .18s, scale .25s cubic-bezier(.2, 1.2, .4, 1); }
+html.desktop:not(.phone) #detail:is(.dt-show, .dt-pin) .dt-rail { opacity: 0; scale: .9; pointer-events: none; }
+.dt-unpin { display: none; }
+html.desktop:not(.phone) #detail.dt-pin .dt-unpin { display: grid; place-items: center; position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .08); color: var(--text); font-size: 18px; cursor: pointer; }
+html.desktop:not(.phone) #detail.dt-pin aside .filename { padding-right: 34px; }
